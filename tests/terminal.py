@@ -298,6 +298,13 @@ esac
     local_ai.chmod(0o755)
     env["PATH"] = str(commands) + os.pathsep + os.environ["PATH"]
     before_ai = snapshot()
+    config = Path(env["XDG_CONFIG_HOME"]) / "github-desktop-tui" / "models.json"
+    config.parent.mkdir(exist_ok=True)
+    config.write_text('{"saved":[{"id":"demo:1b"}],"preferred":0}')
+    session([(b"", b"AI draft"), (b"g", b"Default"), (b"\r", b"127.0.0.1:11434"),
+             (b"\x19", b"Local test draft"), (b"\x1b", b"Edit draft")])
+    assert before_ai == snapshot()
+    config.unlink()
     session([(b"", b"AI draft"), (click(23, 21), b"demo:1b"),
              (click(11, 4), b"Ctrl-Y send"), (click(101, 23), b"Local test draft"),
              (click(3, 23), b"Edit draft"), (click(19, 21), b"demo:1b"),

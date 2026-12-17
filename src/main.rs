@@ -210,13 +210,12 @@ fn main() -> Result<(), String> {
                     .unwrap_or_else(|_| (false, Err("Model discovery stopped.".into())));
                 chooser.unavailable = !copilot;
                 match local {
-                    Ok(list) => {
-                        if !copilot && !list.is_empty() {
-                            chooser.selected = 1;
-                        }
-                        chooser.local = list;
-                    }
-                    Err(e) => chooser.notice = e,
+                    Ok(list) => chooser.local = list,
+                    Err(e) if chooser.notice.is_empty() => chooser.notice = e,
+                    Err(_) => {}
+                }
+                if chooser.selected == 0 && chooser.models.preferred.is_none() {
+                    chooser.selected = chooser.default_index();
                 }
                 dirty = true;
             }
@@ -479,7 +478,7 @@ fn main() -> Result<(), String> {
                                     app.notice = "Use a new commit draft for AI generation.".into();
                                     continue;
                                 }
-                                app.chooser = Some(github_desktop_tui::ai::Chooser {
+                                let mut chooser = github_desktop_tui::ai::Chooser {
                                     loading: Some(thread::spawn(|| {
                                         use github_desktop_tui::ai::{has_copilot, installed};
                                         (
@@ -488,7 +487,14 @@ fn main() -> Result<(), String> {
                                         )
                                     })),
                                     ..Default::default()
-                                });
+                                };
+                                match github_desktop_tui::ai::models::Models::load(&app.models_file)
+                                {
+                                    Ok(models) => chooser.models = models,
+                                    Err(e) => chooser.notice = e,
+                                }
+                                chooser.selected = chooser.default_index();
+                                app.chooser = Some(chooser);
                                 continue;
                             }
                             if command == "image" {

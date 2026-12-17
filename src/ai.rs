@@ -597,6 +597,34 @@ pub enum Choice<'a> {
 }
 
 impl Chooser {
+    /// Keep explicit defaults visible even when a service is offline.
+    /// Automatic prefers Copilot, then the smallest discovered local model.
+    pub fn default_index(&self) -> usize {
+        if let Some(index) = self
+            .models
+            .preferred
+            .filter(|&i| i < self.models.saved.len())
+        {
+            return index + 1;
+        }
+        if !self.unavailable {
+            return 0;
+        }
+        if let Some(first) = self.local.first() {
+            let saved = self
+                .models
+                .saved
+                .iter()
+                .position(|m| m.endpoint.is_empty() && &m.id == first);
+            return saved.unwrap_or(self.models.saved.len()) + 1;
+        }
+        self.models
+            .saved
+            .iter()
+            .position(|m| !m.endpoint.is_empty())
+            .map_or(0, |i| i + 1)
+    }
+
     /// Keep row indices identical for keyboard navigation, mouse targets
     /// and the command created when the user opens the patch review.
     pub fn choices(&self) -> Vec<Choice<'_>> {
@@ -647,4 +675,42 @@ fn chooser_keeps_saved_order_without_duplicating_installed_ollama_models() {
     );
     chooser.models.saved.pop();
     assert_eq!(chooser.choices()[2], Choice::Local("demo:4b"));
+}
+
+#[test]
+fn saved_default_wins_over_discovery_while_automatic_keeps_the_previous_fallback() {
+    use models::{Model, Models};
+    let mut chooser = Chooser {
+        models: Models {
+            saved: vec![
+                Model {
+                    id: "server".into(),
+                    endpoint: "https://example.invalid/v1/chat/completions".into(),
+                    ..Default::default()
+                },
+                Model {
+                    id: "local".into(),
+                    ..Default::default()
+                },
+                Model {
+                    id: "offline".into(),
+                    ..Default::default()
+                },
+            ],
+            preferred: Some(2),
+        },
+        local: vec!["local".into()],
+        ..Default::default()
+    };
+    assert_eq!(chooser.default_index(), 3);
+    chooser.unavailable = true;
+    assert_eq!(chooser.default_index(), 3);
+    chooser.models.preferred = None;
+    assert_eq!(chooser.default_index(), 2);
+    chooser.local.insert(0, "smallest".into());
+    assert_eq!(chooser.default_index(), 4);
+    chooser.local.clear();
+    assert_eq!(chooser.default_index(), 1);
+    chooser.unavailable = false;
+    assert_eq!(chooser.default_index(), 0);
 }
