@@ -117,13 +117,13 @@ See [history actions][history], [multi-commit operations][operations], and
 - [ ] Show clone progress, cancellation, and recovery from a failed clone.
 - [ ] Publish a local repository with an explicit owner, name, description, and visibility.
 - [x] Inspect and change the remote URL.
-- [ ] Configure a fork's upstream and choose where contributions should go.
+- [x] Configure a fork's upstream and choose where contributions should go.
 - [x] Fetch on demand and show the last fetch time and ahead/behind counts.
 - [x] Allow optional background fetching for known repositories.
 - [x] Pull incoming changes and guide the user through divergence or conflicts.
-- [ ] Publish a new branch and show its upstream.
-- [ ] Push local commits or selected tags only on explicit user action.
-- [ ] Explain rejected pushes, branch rules, and secret protection without exposing secrets.
+- [x] Publish a new branch and show its upstream.
+- [x] Push local commits or selected tags only on explicit user action.
+- [x] Explain rejected pushes, branch rules, and secret protection without exposing secrets.
 - [x] For rewritten history, show the affected remote branch and require separate confirmation.
 
 ### Pull requests and checks

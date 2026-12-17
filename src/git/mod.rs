@@ -96,7 +96,12 @@ pub fn run_git(
     }
     read.map_err(|_| "Cannot read Git output")?;
     if !status.success()
-        && !(status.code() == Some(1) && args.iter().any(|a| a.as_ref() == "--no-index"))
+        && !(status.code() == Some(1)
+            && args.first().is_some_and(|a| a.as_ref() == "diff")
+            && args
+                .iter()
+                .take_while(|a| a.as_ref() != "--")
+                .any(|a| a.as_ref() == "--no-index"))
     {
         let hint = if message.contains("not a git repository") || message.contains("work tree") {
             "Open a Git repository or a directory inside its worktree."
@@ -106,6 +111,14 @@ pub fn run_git(
             "Repository busy. Wait for other Git operations to finish."
         } else if message.contains("would be overwritten") {
             "Commit or stash local edits first."
+        } else if message.contains("Push cannot contain secrets")
+            || message.contains("push protection")
+        {
+            "Secret protection blocked this action. Remove the secret from affected commits and rotate exposed credentials."
+        } else if message.contains("GH013") || message.contains("protected branch") {
+            "Branch rules rejected the update. Check required reviews and checks or publish a separate branch."
+        } else if message.contains("non-fast-forward") || message.contains("stale info") {
+            "Remote tip changed. Fetch and compare upstream commits before trying again."
         } else if message.contains("rejected") {
             "Check branch rules, secrets and upstream changes before retrying."
         } else {

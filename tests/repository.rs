@@ -900,3 +900,83 @@ fn pr_worktree_targets_new_directory_and_local_pr_form_uses_patch() {
     assert!(review(&app, "worktree-pr --bad .").is_err());
     assert!(review(&app, "worktree-pr 1 .").is_err());
 }
+#[test]
+fn local_bare_transport_publishes_only_reviewed_refs_and_rejects_stale_leases() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    let bare = tempfile::tempdir().unwrap();
+    git(bare.path(), &["init", "--bare", "-b", "main"]);
+    git(
+        p,
+        &["remote", "add", "sandbox", bare.path().to_str().unwrap()],
+    );
+    git(p, &["config", "protocol.allow", "never"]);
+    git(p, &["config", "protocol.file.allow", "always"]);
+    git(p, &["commit", "--allow-empty", "-m", "initial"]);
+    git(p, &["tag", "keep-local"]);
+    let apply = |cmd: &str| {
+        let plan = review(&app, cmd).unwrap();
+        execute(&app, &plan).unwrap();
+    };
+    apply("target sandbox");
+    assert_eq!(git(p, &["config", "remote.pushDefault"]), b"sandbox\n");
+    apply("publish-branch sandbox");
+    assert!(inspect(p).unwrap().1.tracking.contains("sandbox/main"));
+    assert!(git(bare.path(), &["tag"]).is_empty());
+    git(p, &["tag", "release"]);
+    apply("push-tag sandbox release");
+    assert_eq!(git(bare.path(), &["tag"]), b"release\n");
+    git(p, &["commit", "--allow-empty", "-m", "second"]);
+    apply("push sandbox");
+    let second = String::from_utf8(git(p, &["rev-parse", "HEAD"]))
+        .unwrap()
+        .trim()
+        .to_string();
+    assert_eq!(git(bare.path(), &["log", "-1", "--format=%s"]), b"second\n");
+    git(p, &["commit", "--amend", "--allow-empty", "-m", "replace"]);
+    let rejected = review(&app, "push sandbox").unwrap();
+    let failure = execute(&app, &rejected).unwrap_err();
+    assert!(failure.contains("upstream") && !failure.contains(&bare.path().display().to_string()));
+    let lease = review(&app, &format!("lease sandbox {second}")).unwrap();
+    git(bare.path(), &["update-ref", "refs/heads/main", "HEAD~1"]);
+    assert!(execute(&app, &lease).is_err());
+    git(bare.path(), &["update-ref", "refs/heads/main", &second]);
+    execute(&app, &lease).unwrap();
+    assert_eq!(
+        git(bare.path(), &["log", "-1", "--format=%s"]),
+        b"replace\n"
+    );
+    git(p, &["switch", "-c", "side"]);
+    apply("publish-branch sandbox");
+    apply("delete-remote sandbox side");
+    assert_eq!(
+        git(bare.path(), &["branch", "--format=%(refname:short)"]),
+        b"main\n"
+    );
+    assert_eq!(git(p, &["branch", "--show-current"]), b"side\n");
+}
+#[test]
+fn rejected_secrets_and_literal_no_index_avoid_misleading_success() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = repo();
+    let p = d.path();
+    let result = run_git(p, &["config", "--get", "--", "--no-index"], None, 1024);
+    assert!(result.is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let hook = dir.path().join("pre-commit");
+    fs::write(
+        &hook,
+        "#!/bin/sh\necho 'Push cannot contain secrets. PRIVATE_EXAMPLE' >&2\nexit 1\n",
+    )
+    .unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    git(
+        p,
+        &["config", "core.hooksPath", dir.path().to_str().unwrap()],
+    );
+    let err = run_git(p, &["commit", "--allow-empty", "-m", "empty"], None, 1024).unwrap_err();
+    assert!(!err.contains("PRIVATE_EXAMPLE") && err.contains("secret"));
+}
