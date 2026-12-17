@@ -1,5 +1,6 @@
 mod accounts;
 mod ai;
+mod clone;
 mod picker;
 use crate::{
     app::App,
@@ -174,7 +175,8 @@ fn patch_lines(
 pub fn render(frame: &mut Frame, app: &App) {
     use crate::input::menu::{MENUS, MenuAction};
     let area = frame.area();
-    let modal = app.chooser.is_some()
+    let modal = app.clone_dialog.is_some()
+        || app.chooser.is_some()
         || app.generating.is_some()
         || app.accounts.is_some()
         || app.picker.is_some()
@@ -286,6 +288,9 @@ pub fn render(frame: &mut Frame, app: &App) {
 }
 
 fn render_content(frame: &mut Frame, area: Rect, app: &App) {
+    if let Some(panel) = &app.clone_dialog {
+        return clone::render_clone(frame, area, app, panel);
+    }
     if app.chooser.is_some() || app.generating.is_some() {
         return ai::render_ai(frame, area, app);
     }
@@ -377,6 +382,10 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(vec![
             " A  ".black().on_cyan().bold(),
             "  GitHub accounts".bold(),
+        ]));
+        lines.push(Line::from(vec![
+            " l  ".black().on_cyan().bold(),
+            "  Clone repository".bold(),
         ]));
         if app.help {
             lines.push(
@@ -1081,4 +1090,39 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str) {
         Paragraph::new(vec![mode, summary, actions]).block(block),
         area,
     );
+}
+#[cfg(test)]
+#[test]
+fn clone_dialog_shows_host_repository_destination_and_explicit_approval() {
+    use crate::app::CloneDialog;
+    let mut app = App::default();
+    app.clone_dialog = Some(CloneDialog {
+        host: "github.com".into(),
+        repos: vec!["org/test".into()],
+        ..Default::default()
+    });
+    let draw = |a: &App| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(94, 19)).unwrap();
+        t.draw(|f| render(f, a)).unwrap();
+        format!("{}", t.backend())
+    };
+    let page = draw(&app);
+    assert!(
+        page.contains("Clone repository")
+            && page.contains("org/test")
+            && page.contains("github.com")
+    );
+    let panel = app.clone_dialog.as_mut().unwrap();
+    panel.source = Some("org/test".into());
+    panel.target = Some("/tmp/new repo".into());
+    let page = draw(&app);
+    for s in [
+        "org/test",
+        "/tmp/new repo",
+        "Ctrl-Y",
+        "Esc",
+        "default branch",
+    ] {
+        assert!(page.contains(s), "{s}");
+    }
 }

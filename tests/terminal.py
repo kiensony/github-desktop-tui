@@ -150,6 +150,10 @@ case "$*" in
   "copilot -- "*)
       test -f changes.txt && grep -q '+editor-test' changes.txt || exit 3
       echo 'Generate sample change' ;;
+  "repo list --limit 200 --json nameWithOwner --jq .[].nameWithOwner")
+    echo demo/test-project ;;
+  "repo clone demo/test-project "*)
+    test "$GH_HOST" = "github.com" && git init -q -b cloned-default "$4" ;;
   "auth status --help") echo '--no-refresh' ;;
   "auth status --no-refresh")
       printf '  ✓ Logged in to github.com account demo-user (keyring)\\n  - Active account: true\\n  - Token: OMIT\\n' >&2 ;;
@@ -203,6 +207,12 @@ esac
              (b"\x19", b"Generating AI draft"), (b"\x1b", b"cancelled")])
     assert before_ai == snapshot()
     with tempfile.TemporaryDirectory() as outside:
+        session([(b"", b"No repository"), (b"m", b"Ctrl-O"), (b"j\r", b"demo/test-project"),
+                 (b"\r", b"New folder"), (b"\x15new folder\r", b"Ctrl-Y clone"),
+                 (b"\x19", b"cloned-default")], cwd=outside)
+        assert (Path(outside) / "new folder" / ".git").is_dir()
+        session([(b"", b"No repository"), (b"l", b"demo/test-project"), (b"\r", b"New folder"),
+                 (b"\x15new folder\r", b"occupied"), (b"\x1b", b"Search"), (b"\x1b", b"No repository")], cwd=outside)
         env["GH_TOKEN"] = "synthetic-override"
         session([(b"", b"No repository"), (b"A", b"demo-user"), (b"\r", b"Ctrl-Y"),
                  (b"\x19", b"Account updated"), (b"\x1b", b"No repository")], cwd=outside)

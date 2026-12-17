@@ -19,9 +19,9 @@ pub(super) fn render_accounts(frame: &mut Frame, area: Rect, app: &App, panel: &
     } else if panel.enterprise.is_some() {
         "Esc cancel  Enter review sign-in"
     } else if app.status.is_some() {
-        "Esc back  Enter choose  l login  e enterprise  d sign out  p use here  u clear override  r refresh"
+        "Esc back  Enter choose  l login  e enterprise  L clone  d sign out  p use here  u unpin  r refresh"
     } else {
-        "Esc back  Enter choose  l login  e enterprise  d sign out  r refresh"
+        "Esc back  Enter choose  l login  e enterprise  L clone  d sign out  r refresh"
     };
     frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
     if let Some(change) = &panel.pending {
