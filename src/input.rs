@@ -4,7 +4,7 @@ use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 pub use menu::menu_event;
 pub const HINTS: &str = "q quit  ? help  Space check  c commit  g AI  Ctrl-A all  i staged  Tab focus  s staged/work  / filter";
-pub const HELP: &str = "m or F10 menu • o open repository • A accounts • g generate AI draft\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
+pub const HELP: &str = "m or F10 menu • o open repository • l clone • A accounts • g AI draft\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump

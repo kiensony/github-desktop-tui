@@ -24,7 +24,11 @@ fn main() -> Result<(), String> {
     let path = args.next().unwrap_or_else(|| ".".into());
     if path == "--help" || path == "-h" {
         println!(
-            "github-desktop-tui [WORKTREE]\n  --clone OWNER/NAME NEW_DIR\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n{}",
+            "github-desktop-tui [WORKTREE]\n  --clone OWNER/NAME NEW_DIR\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n\
+             \nRun without a worktree to use the welcome screen.\n\
+             m or F10 menu   o open repository   l clone from GitHub   A accounts\n\
+             {}\n\
+             Ctrl-S reviews a draft. Ctrl-Y confirms the displayed action. Esc cancels.",
             github_desktop_tui::input::HINTS
         );
         return Ok(());

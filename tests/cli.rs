@@ -16,3 +16,26 @@ fn startup_errors_precede_terminal_setup() {
         assert!(String::from_utf8_lossy(&result.stderr).contains(hint));
     }
 }
+#[cfg(test)]
+#[test]
+fn help_explains_launch_and_desktop_shortcuts_without_opening_git() {
+    let out = Command::new(env!("CARGO_BIN_EXE_github-desktop-tui"))
+        .env("PATH", "/missing")
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    for term in [
+        "F10",
+        "open repository",
+        "clone",
+        "accounts",
+        "AI",
+        "Space",
+        "Ctrl-S",
+        "Ctrl-Y",
+    ] {
+        assert!(text.contains(term), "{term}");
+    }
+}
