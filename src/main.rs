@@ -24,14 +24,21 @@ fn main() -> Result<(), String> {
     let path = args.next().unwrap_or_else(|| ".".into());
     if path == "--help" || path == "-h" {
         println!(
-            "github-desktop-tui [WORKTREE]\n{}",
+            "github-desktop-tui [WORKTREE]\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n{}",
             github_desktop_tui::input::HINTS
         );
         return Ok(());
     }
-    if args.next().is_some() {
-        return Err("Supply one worktree directory.".into());
-    }
+    let path = if path == "--init" {
+        let dir = args.next().ok_or("Supply a new directory.")?;
+        github_desktop_tui::setup::create(std::path::Path::new(&dir), &args.collect::<Vec<_>>())?;
+        dir
+    } else {
+        if args.next().is_some() {
+            return Err("Supply one worktree directory.".into());
+        }
+        path
+    };
     let (root, status) = inspect(&PathBuf::from(path))?;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("Run in an interactive terminal.".into());
