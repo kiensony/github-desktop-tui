@@ -2,6 +2,7 @@ mod accounts;
 mod ai;
 mod clone;
 mod editor;
+mod files;
 mod picker;
 mod review;
 mod welcome;
@@ -623,85 +624,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         } else {
             left
         };
-        let mut list = Vec::new();
-        let rows = left.inner(Margin::new(1, 1));
-        let count = usize::from(rows.height);
-        let offset = app
-            .file_top
-            .min(app.visible.len().saturating_sub(count))
-            .min(app.selected)
-            .max(app.selected.saturating_sub(count.saturating_sub(1)));
-        mouse.regions.push((rows, Target::Files(offset)));
-        let all = if app.visible.is_empty() {
-            ""
-        } else {
-            if left.width >= 6 && left.height > 0 {
-                mouse
-                    .regions
-                    .push((Rect::new(left.x + 2, left.y, 3, 1), Target::Control('a')));
-            }
-            if app.visible.iter().all(|f| app.marked.contains(&f.path)) {
-                "[x] "
-            } else {
-                "[ ] "
-            }
-        };
-        for (i, file) in app.visible.iter().enumerate().skip(offset).take(count) {
-            let rename = file
-                .old
-                .as_ref()
-                .map(|p| format!("{} → ", safe(&p.to_string_lossy())))
-                .unwrap_or_default();
-            let selected = i == app.selected;
-            let label = format!(
-                "{}{} {} {}  {rename}{}",
-                if selected { "›" } else { " " },
-                if app.marked.contains(&file.path) {
-                    "[x]"
-                } else if !app.checked && file.xy[0] != b'.' && !file.conflict {
-                    "[S]"
-                } else {
-                    "[ ]"
-                },
-                file.xy[0] as char,
-                file.xy[1] as char,
-                safe(&file.path.to_string_lossy())
-            );
-            let line = Line::from(label);
-            list.push(if selected {
-                line.black().on_cyan().bold()
-            } else if file.conflict {
-                line.red()
-            } else {
-                line
-            });
-        }
-        if list.is_empty() {
-            list.push(Line::from(if status.files.is_empty() {
-                "Working tree clean"
-            } else {
-                if !rows.is_empty() {
-                    mouse
-                        .regions
-                        .push((Rect { height: 1, ..rows }, Target::Key(KeyCode::Esc)));
-                }
-                "No matches • Esc clear"
-            }))
-        }
-        frame.render_widget(
-            Paragraph::new(list).block(
-                block(
-                    !app.focus_patch,
-                    format!(" {all}Changes • {scope} {} ", safe(&app.filter)),
-                )
-                .title_bottom(if left.width >= 30 {
-                    " Space check • I W status "
-                } else {
-                    " Space check "
-                }),
-            ),
-            left,
-        );
+        files::render_files(frame, left, app, mouse, &scope, status.files.is_empty());
     }
     if wide || app.focus_patch {
         mouse.regions.push((right, Target::Patch));

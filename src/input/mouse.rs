@@ -368,6 +368,23 @@ mod tests {
     }
 
     #[test]
+    fn file_pane_shortcuts_check_a_file_and_clear_the_filter_safely() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        app.update(Action::Refresh(
+            parse_status(b"# branch.head main\0# branch.oid abc\0? a\0? b\0").unwrap(),
+        ));
+        let left = Down(MouseButton::Left);
+        let response = send(&mut app, &mut mouse, left, 6, 11);
+        assert!(matches!(response,Response::Key(k) if k.code==KeyCode::Char(' ')));
+        super::super::workflow_key(&mut app, KeyCode::Char(' ').into());
+        app.update(Action::Filter("b".into()));
+        assert!(matches!(send(&mut app,&mut mouse,left,6,11),
+                         Response::Key(k) if k.code==KeyCode::Esc));
+        assert_eq!(app.marked, ["a".into()].into());
+    }
+
+    #[test]
     fn hovering_highlights_targets_without_activating_or_repainting_each_cell() {
         let mut app = App::default();
         let mut mouse = Mouse::default();
