@@ -234,6 +234,18 @@ pub fn render(frame: &mut Frame, app: &App) {
     } else {
         return;
     };
+    let scope = if app.checked {
+        format!("{} checked", app.marked.len())
+    } else {
+        format!(
+            "{} staged",
+            status
+                .files
+                .iter()
+                .filter(|f| f.xy[0] != b'.' && !f.conflict)
+                .count()
+        )
+    };
     let branch = match &status.branch {
         Branch::Detached(id) => {
             format!("detached HEAD {}", id.chars().take(10).collect::<String>())
@@ -330,11 +342,14 @@ pub fn render(frame: &mut Frame, app: &App) {
             Paragraph::new(lines)
                 .scroll((offset as u16, 0))
                 .wrap(Wrap { trim: false })
-                .block(Block::bordered().title(if app.amend {
-                    " Amend • summary then description "
-                } else {
-                    " Commit • summary then description "
-                })),
+                .block(
+                    Block::bordered()
+                        .title(format!(
+                            " {} • {scope} • summary then description ",
+                            if app.amend { "Amend" } else { "Commit" }
+                        ))
+                        .border_style(Style::new().cyan()),
+                ),
             body,
         );
         return;
@@ -383,13 +398,12 @@ pub fn render(frame: &mut Frame, app: &App) {
                 .unwrap_or_default();
             let selected = i == app.selected;
             let label = format!(
-                "{} {} {}  {rename}{}",
+                "{}{} {} {}  {rename}{}",
+                if selected { "›" } else { " " },
                 if app.marked.contains(&file.path) {
-                    "*"
-                } else if selected {
-                    "›"
+                    "[x]"
                 } else {
-                    " "
+                    "[ ]"
                 },
                 file.xy[0] as char,
                 file.xy[1] as char,
@@ -412,10 +426,17 @@ pub fn render(frame: &mut Frame, app: &App) {
             }))
         }
         frame.render_widget(
-            Paragraph::new(list).block(block(
-                !app.focus_patch,
-                format!(" Changes • I W {} ", safe(&app.filter)),
-            )),
+            Paragraph::new(list).block(
+                block(
+                    !app.focus_patch,
+                    format!(" Changes • {scope} {} ", safe(&app.filter)),
+                )
+                .title_bottom(if left.width >= 30 {
+                    " Space check • I W status "
+                } else {
+                    " Space check "
+                }),
+            ),
             left,
         );
     }
@@ -583,4 +604,34 @@ fn long_repository_names_leave_room_for_branch_and_change_count() {
     app.command = Some("show ".to_owned() + &"a".repeat(45) + "last");
     t.draw(|f| render(f, &app)).unwrap();
     assert!(format!("{}", t.backend()).contains("last▏"));
+}
+#[cfg(test)]
+#[test]
+fn file_list_and_editor_show_checked_scope() {
+    let mut app = App::default();
+    app.update(crate::app::Action::Refresh(
+        crate::git::status::parse_status(
+            b"# branch.head main\0# branch.oid abc\0? first\0? second\0",
+        )
+        .unwrap(),
+    ));
+    let draw = |app: &App| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(105, 18)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        format!("{}", t.backend())
+    };
+    assert!(draw(&app).contains("[ ]"));
+    app.marked.insert("first".into());
+    app.checked = true;
+    let screen = draw(&app);
+    assert!(
+        screen.contains("[x]")
+            && screen.contains("[ ]")
+            && screen.contains("1 checked")
+            && screen.contains("Space")
+    );
+    app.composing = true;
+    assert!(draw(&app).contains("1 checked"));
+    app.checked = false;
+    assert!(draw(&app).contains("staged"));
 }

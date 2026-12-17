@@ -161,3 +161,13 @@ esac
         session([(b"", b"clean"), (f":worktree-pr 18 {destination}\r".encode(), b"Review"), (b"\x19", b"Completed")])
         assert git("branch", "--show-current") == b"pr-17\n"
         assert subprocess.check_output(["git", "branch", "--show-current"], cwd=destination, env=env) == b"pr-18\n"
+
+    # A checked untracked path must not sweep up an unrelated staged edit.
+    file.write_text("queued\n")
+    git("add", "partial")
+    (repo / "chosen").write_text("only this\n")
+    session([(b"", b"Changes"), (b"/chosen\r", b"only this"), (b" ", b"1 checked"),
+             (b"c", b"summary"), (b"checked commit\x13", b"Checked changes"),
+             (b"\x19", b"Completed")])
+    assert git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == b"chosen\n"
+    assert git("diff", "--cached", "--name-only") == b"partial\n"

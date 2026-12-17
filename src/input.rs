@@ -1,6 +1,6 @@
 use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
-pub const HINTS: &str = "q quit  ? help  Tab focus  h history  s staged/work  a stage  c commit  r refresh  / filter  :help guide";
+pub const HINTS: &str = "q quit  ? help  Space check  c commit  Ctrl-A all  i staged  Tab focus  s staged/work  r refresh  / filter";
 pub const HELP: &str = "Esc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
