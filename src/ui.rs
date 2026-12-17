@@ -251,13 +251,20 @@ pub fn render(frame: &mut Frame, app: &App) {
         return;
     }
     if app.composing {
-        let mut lines: Vec<_> = app.draft.split('\n').map(|s| Line::from(safe(s))).collect();
-        if let Some(last) = lines.last_mut() {
-            last.push_span("▏".cyan());
-        }
-        let offset = lines
-            .len()
-            .saturating_sub(body.height.saturating_sub(2) as usize);
+        let mut draft = app.draft.clone();
+        let pos = draft.floor_char_boundary(app.caret.min(draft.len()));
+        draft.insert(pos, '▏');
+        let lines: Vec<_> = draft.split('\n').map(|s| Line::from(safe(s))).collect();
+        let cursor_row = draft[..pos]
+            .split('\n')
+            .map(|s| {
+                Line::from(safe(s))
+                    .width()
+                    .max(1)
+                    .div_ceil(body.width.saturating_sub(2).max(1) as usize)
+            })
+            .sum::<usize>();
+        let offset = cursor_row.saturating_sub(body.height.saturating_sub(2) as usize);
         frame.render_widget(
             Paragraph::new(lines)
                 .scroll((offset as u16, 0))

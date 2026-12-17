@@ -227,6 +227,7 @@ impl App {
             } else {
                 format!("Update {} files including {name}", staged.len())
             };
+            self.caret = self.draft.len();
             self.composing = true;
             self.amend = false;
             return Ok(());
@@ -469,6 +470,7 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct App {
+    pub caret: usize,
     pub images: [Vec<ratatui::text::Line<'static>>; 2],
     pub watches: Vec<Watch>,
     pub plain: bool,

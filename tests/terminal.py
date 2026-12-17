@@ -95,6 +95,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert git("show", ":partial") == b"work-only\n"
     session([(b"", b"work-only"), (b"c", b"summary"), (b"saved\x13", b"confirm"), (b"\x19", b"Completed")])
     assert git("log", "-1", "--format=%s") == b"saved\n"
+    session([(b"",b"clean"),(b"C",b"saved"),(b"\x1b",b"clean")])
     git("config", "desktop.editor", "/bin/true")
     file.write_text("editor-test\n")
     session([(b"", b"editor-test"), (b":edit\r", b"Ctrl-Y"), (b"\x19", b"Completed")])

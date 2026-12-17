@@ -176,6 +176,7 @@ fn only_explicit_confirmation_accepts_writes() {
     assert_eq!(app.draft, "q\nb");
 }
 pub enum Workflow {
+    LoadAmend,
     Complete,
     Pass,
     Stay,
@@ -242,22 +243,72 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Stay;
     }
     if app.composing {
-        match code {
-            Tab => return Complete,
-            Esc => app.composing = false,
+        let at = app
+            .draft
+            .floor_char_boundary(app.caret.min(app.draft.len()));
+        let before = &app.draft[..at];
+        let after = &app.draft[at..];
+        let prev = before.char_indices().next_back().map_or(0, |(i, _)| i);
+        let next = at + after.chars().next().map_or(0, char::len_utf8);
+        let start = before.rfind('\n').map_or(0, |i| i + 1);
+        let end = at + after.find('\n').unwrap_or(after.len());
+        let column = app.draft[start..at].chars().count();
+        let column_byte = |line: &str| {
+            line.char_indices()
+                .nth(column)
+                .map_or(line.len(), |(i, _)| i)
+        };
+        app.caret = match code {
+            Tab if after.is_empty() => return Complete,
+            Esc => {
+                app.composing = false;
+                at
+            }
             Char('s') if ctrl => {
                 app.composing = false;
                 return Command(if app.amend { "amend" } else { "commit" }.into());
             }
-            Char('u') if ctrl => app.draft.clear(),
-            Char('a') if ctrl => app.draft.push_str("\n\nCo-authored-by: "),
-            Char(c) if !ctrl => app.draft.push(c),
-            Backspace => {
-                app.draft.pop();
+            Char('u') if ctrl => {
+                app.draft.clear();
+                0
             }
-            Enter => app.draft.push('\n'),
-            _ => {}
-        }
+            Char('a') if ctrl => {
+                app.draft.push_str("\n\nCo-authored-by: ");
+                app.draft.len()
+            }
+            Char(c) if !ctrl => {
+                app.draft.insert(at, c);
+                at + c.len_utf8()
+            }
+            Backspace => {
+                app.draft.replace_range(prev..at, "");
+                prev
+            }
+            Delete => {
+                app.draft.replace_range(at..next, "");
+                at
+            }
+            Enter => {
+                app.draft.insert(at, '\n');
+                at + 1
+            }
+            Left => prev,
+            Right => next,
+            Home => start,
+            End => end,
+            Up if start > 0 => {
+                let line = app.draft[..start - 1]
+                    .rsplit('\n')
+                    .next()
+                    .unwrap_or_default();
+                start - 1 - line.len() + column_byte(line)
+            }
+            Down if end < app.draft.len() => {
+                let line = app.draft[end + 1..].split('\n').next().unwrap_or_default();
+                end + 1 + column_byte(line)
+            }
+            _ => at,
+        };
         return Stay;
     }
     if let Some(line) = &mut app.command {
@@ -288,6 +339,11 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         }
         Char('c' | 'C') if !ctrl => {
             app.amend = code == Char('C');
+            app.caret = app.draft.len();
+            app.notice.clear();
+            if app.amend && app.draft.is_empty() {
+                return LoadAmend;
+            }
             app.composing = true;
         }
         Char('a') => return Command("stage".into()),
@@ -345,4 +401,31 @@ fn search_wraps_between_patch_matches() {
     assert_eq!(app.scroll, 2);
     send(&mut app, Char('v'));
     assert!(app.split);
+}
+#[cfg(test)]
+#[test]
+fn compose_edits_unicode_inside_a_draft() {
+    let mut app = App::default();
+    let send = |app: &mut App, k| workflow_key(app, KeyEvent::from(k));
+    for k in [
+        Char('c'),
+        Char('a'),
+        Char('é'),
+        Char('b'),
+        Left,
+        Backspace,
+        Char('雪'),
+        Home,
+        Delete,
+        End,
+        Enter,
+        Char('c'),
+    ] {
+        send(&mut app, k);
+    }
+    assert_eq!(app.draft, "雪b\nc");
+    send(&mut app, Esc);
+    assert!(!app.composing);
+    send(&mut app, Char('c'));
+    assert_eq!(app.draft, "雪b\nc");
 }

@@ -163,7 +163,23 @@ fn main() -> Result<(), String> {
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
-                        Workflow::Complete => app.notice = app.complete().err().unwrap_or_default(),
+                        Workflow::Complete => {
+                            app.notice = app.complete().err().unwrap_or_default();
+                            app.caret = app.draft.len();
+                        }
+                        Workflow::LoadAmend => match github_desktop_tui::git::run_git(
+                            &app.root,
+                            &["log", "-1", "--format=%B"],
+                            None,
+                            1 << 20,
+                        ) {
+                            Ok(bytes) => {
+                                app.draft = String::from_utf8_lossy(&bytes).trim_end().to_string();
+                                app.caret = app.draft.len();
+                                app.composing = true;
+                            }
+                            Err(e) => app.notice = e,
+                        },
                         Workflow::Command(command) => {
                             if command == "image" {
                                 if let Err(e) = app.compare_image() {
