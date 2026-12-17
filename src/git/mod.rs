@@ -39,6 +39,23 @@ pub fn run_git(
     input: Option<&[u8]>,
     limit: u64,
 ) -> Result<Vec<u8>, String> {
+    run_indexed(root, args, input, limit, None)
+}
+
+/// Preview writes can use a private index and object directory. During
+/// confirmation, objects must go into the worktree's normal object database.
+pub(crate) struct GitIndex {
+    pub file: PathBuf,
+    pub objects: Option<(PathBuf, PathBuf)>,
+}
+
+pub(crate) fn run_indexed(
+    root: &Path,
+    args: &[impl AsRef<OsStr>],
+    input: Option<&[u8]>,
+    limit: u64,
+    index: Option<&GitIndex>,
+) -> Result<Vec<u8>, String> {
     if !root.is_dir() {
         return Err("Choose an existing repository directory.".into());
     }
@@ -65,6 +82,15 @@ pub fn run_git(
         "GIT_PREFIX",
     ] {
         cmd.env_remove(var);
+    }
+    if let Some(index) = index {
+        cmd.env("GIT_INDEX_FILE", &index.file);
+        if let Some((objects, original)) = &index.objects {
+            let alternate = std::env::join_paths([original])
+                .map_err(|_| "Cannot isolate the Git object directory for this path.")?;
+            cmd.env("GIT_OBJECT_DIRECTORY", objects)
+                .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", alternate);
+        }
     }
     let mut child = cmd.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -161,4 +187,30 @@ mod tests {
                 .contains("large")
         );
     }
+}
+#[cfg(test)]
+#[test]
+fn isolates_preview_objects_and_index() {
+    let repo = tempfile::tempdir().unwrap();
+    let preview = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    run_git(root, &["init", "-b", "main"], None, 4096).unwrap();
+    let idx = GitIndex {
+        file: preview.path().join("index"),
+        objects: Some((preview.path().to_owned(), root.join(".git/objects"))),
+    };
+    std::fs::write(root.join("new"), "sample").unwrap();
+    run_indexed(root, &["add", "--", "new"], None, 4096, Some(&idx)).unwrap();
+    assert!(idx.file.exists());
+    let oid = run_indexed(root, &["rev-parse", ":new"], None, 128, Some(&idx)).unwrap();
+    assert!(
+        run_git(
+            root,
+            &["cat-file", "-t", String::from_utf8_lossy(&oid).trim()],
+            None,
+            256
+        )
+        .is_err()
+    );
+    assert!(!root.join(".git/index").exists());
 }
