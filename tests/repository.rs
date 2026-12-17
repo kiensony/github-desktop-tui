@@ -1612,3 +1612,23 @@ fn offline_suggestion_respects_checked_paths_instead_of_other_staged_names() {
     assert_eq!(app.draft, "Add receipt.txt");
     assert!(app.composing);
 }
+#[test]
+fn repository_account_pins_accept_managed_logins_and_validate_hosts_consistently() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::App,
+        workflow::{execute, review},
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    let change = review(&app, "account enterprise.invalid/reader_team").unwrap();
+    execute(&app, &change).unwrap();
+    assert_eq!(
+        git(p, &["config", "--local", "desktop.account"]),
+        b"enterprise.invalid/reader_team\n"
+    );
+    assert!(review(&app, "account invalid..host/reader").is_err());
+    assert!(review(&app, "account enterprise.invalid/user/more").is_err());
+}

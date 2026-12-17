@@ -101,15 +101,13 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
                 let (host, user) = arg
                     .split_once('/')
                     .ok_or("Use account HOST/USER or account default.")?;
-                if [host, user].iter().any(|s| {
-                    s.is_empty()
-                        || s.starts_with('-')
-                        || !s
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-                }) {
-                    return Err("Invalid gh account.".into());
-                }
+                use crate::github::accounts::{Account, AuthChange};
+                AuthChange::Switch(Account {
+                    host: host.into(),
+                    login: user.into(),
+                    active: false,
+                })
+                .args()?;
                 steps.push(Step::Git(
                     ["config", "--local", "desktop.account", arg]
                         .map(Into::into)
