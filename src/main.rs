@@ -75,16 +75,51 @@ fn main() -> Result<(), String> {
         }
         path
     };
-    let (root, status) = inspect(&PathBuf::from(path))?;
+    let path = PathBuf::from(path);
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        inspect(&path)?;
         if setup {
             return Ok(());
         }
         return Err("Run in an interactive terminal.".into());
     }
     let mut app = App::default();
-    app.root = root;
-    app.preferences();
+    let mut recent_file = env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/state")))
+        .filter(|p| p.is_absolute() && env::var_os("GDT_NO_RECENTS").is_none())
+        .map(|p| p.join("github-desktop-tui/repositories"));
+    if let Some(file) = &recent_file {
+        match github_desktop_tui::app::read_recent(file) {
+            Ok(recent) => app.recent = recent,
+            Err(e) => {
+                recent_file = None;
+                app.notice = e;
+            }
+        }
+    }
+    let remember = |app: &mut App| {
+        if let Some(file) = &recent_file
+            && let Err(e) = app.save_recent(file)
+        {
+            app.notice = e;
+        }
+    };
+    let initial = match app.open_repository(&path) {
+        Ok(req) => {
+            remember(&mut app);
+            req
+        }
+        Err(e) if setup => return Err(e),
+        Err(e) => {
+            app.plain = env::var_os("NO_COLOR").is_some();
+            if !e.contains("Open a Git repository") {
+                app.notice = e;
+            }
+            None
+        }
+    };
     let (tx, rx) = mpsc::channel::<Request>();
     let (done, results) = mpsc::channel();
     thread::spawn(move || {
@@ -106,7 +141,11 @@ fn main() -> Result<(), String> {
     let session = (|| -> io::Result<()> {
         let mut terminal = ratatui::try_init()?;
         execute!(io::stdout(), EnableBracketedPaste)?;
-        let mut action = Some(Action::Refresh(status));
+        if let Some(req) = initial {
+            tx.send(req)
+                .map_err(|_| io::Error::other("Patch worker stopped"))?;
+        }
+        let mut action = None;
         let mut dirty = true;
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
         loop {
@@ -166,7 +205,15 @@ fn main() -> Result<(), String> {
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
                         Workflow::Browse(dir) => {
-                            match github_desktop_tui::app::Picker::browse(&dir, &app.recent) {
+                            let base = if app.status.is_none()
+                                && dir == std::path::Path::new(".")
+                                && path.is_dir()
+                            {
+                                &path
+                            } else {
+                                &dir
+                            };
+                            match github_desktop_tui::app::Picker::browse(base, &app.recent) {
                                 Ok(picker) => app.picker = Some(picker),
                                 Err(e) => {
                                     if let Some(picker) = &mut app.picker {
@@ -178,10 +225,13 @@ fn main() -> Result<(), String> {
                             }
                         }
                         Workflow::Open(path) => match app.open_repository(&path) {
-                            Ok(Some(req)) => tx
-                                .send(req)
-                                .map_err(|_| io::Error::other("Patch worker stopped"))?,
-                            Ok(None) => {}
+                            Ok(req) => {
+                                remember(&mut app);
+                                if let Some(req) = req {
+                                    tx.send(req)
+                                        .map_err(|_| io::Error::other("Patch worker stopped"))?;
+                                }
+                            }
                             Err(e) => {
                                 if let Some(picker) = &mut app.picker {
                                     picker.error = e
@@ -228,10 +278,19 @@ fn main() -> Result<(), String> {
                                 Some("open" | "repos" | "alias" | "group" | "forget" | "locate")
                             ) {
                                 match app.workspace(&command) {
-                                    Ok(Some(req)) => tx
-                                        .send(req)
-                                        .map_err(|_| io::Error::other("Patch worker stopped"))?,
-                                    Ok(None) => {}
+                                    Ok(req) => {
+                                        if matches!(
+                                            command.split_whitespace().next(),
+                                            Some("open" | "forget" | "locate")
+                                        ) {
+                                            remember(&mut app);
+                                        }
+                                        if let Some(req) = req {
+                                            tx.send(req).map_err(|_| {
+                                                io::Error::other("Patch worker stopped")
+                                            })?;
+                                        }
+                                    }
                                     Err(e) => app.notice = e,
                                 }
                                 continue;

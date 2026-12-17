@@ -15,6 +15,9 @@ binary = Path("target/debug/github-desktop-tui").resolve()
 with tempfile.TemporaryDirectory() as directory:
     repo = Path(directory)
     env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", TERM="xterm-256color")
+    state = tempfile.TemporaryDirectory()
+    env["XDG_STATE_HOME"] = state.name
+    env.pop("GDT_NO_RECENTS", None)
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=repo, env=env)
 
@@ -26,11 +29,11 @@ with tempfile.TemporaryDirectory() as directory:
     git("add", "partial")
     git("commit", "-qm", "initial")
 
-    def session(keys):
+    def session(keys, cwd=repo):
         master, slave = pty.openpty()
         termios.tcsetwinsize(slave, (24, 110))
         before = termios.tcgetattr(slave)
-        process = subprocess.Popen([binary], stdin=slave, stdout=slave, stderr=slave, cwd=repo, env=env)
+        process = subprocess.Popen([binary], stdin=slave, stdout=slave, stderr=slave, cwd=cwd, env=env)
         # Ratatui redraws only changed cells. An unchanged letter in a
         # marker may not be sent twice. Reconstruct the rows between frames.
         screen = [[" "] * 110 for _ in range(24)]
@@ -87,6 +90,9 @@ with tempfile.TemporaryDirectory() as directory:
                  (b"\x1b[200~" + os.fsencode(other) + b"\x1b[201~\r", b"another-branch"),
                  (b"o", b"Recent"), (b"\x1b[B\r", b"main"), (b"c", b"keep draft"),
                  (b"\x1b", b"clean")])
+    with tempfile.TemporaryDirectory() as outside:
+        session([(b"", b"No repository"), (b"o", b"Recent"), (b"\r", b"main")], cwd=outside)
+        session([(b"", b"No repository"), (b"o", b"Open repository"), (b"\x1b", b"No repository")], cwd=outside)
     file.write_text("index-only\n")
     git("add", "partial")
     file.write_text("work-only\n")
