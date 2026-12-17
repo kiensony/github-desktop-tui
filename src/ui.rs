@@ -350,6 +350,74 @@ fn confirmation(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, action: &str
     frame.render_widget(Paragraph::new(label).style(style), button);
 }
 
+fn render_header(
+    frame: &mut Frame,
+    top: Rect,
+    root: &std::path::Path,
+    status: &crate::git::status::Status,
+    mouse: &mut Mouse,
+    active: bool,
+) -> String {
+    let branch = match &status.branch {
+        Branch::Detached(id) => {
+            format!("detached HEAD {}", id.chars().take(10).collect::<String>())
+        }
+        Branch::Unborn(name) => format!("{name} (no commits)"),
+        Branch::Named(name) => name.clone(),
+    };
+    let full_name = safe(&root.file_name().unwrap_or_default().to_string_lossy());
+    let cap = usize::from((top.width / 4).clamp(4, 32));
+    let name = if Line::from(full_name.as_str()).width() > cap {
+        let mut short: String = full_name.chars().take(cap - 1).collect();
+        while Line::from(short.as_str()).width() >= cap {
+            short.pop();
+        }
+        format!("{short}…")
+    } else {
+        full_name
+    };
+    let dropdown = if active && top.width >= 54 {
+        " ▾"
+    } else {
+        ""
+    };
+    let repository = format!(" {name}{dropdown} ").black().on_green().bold();
+    let reference = format!("  {}{dropdown}", safe(&branch)).bold();
+    let count = format!("  •  {} changed", status.files.len()).bold();
+    let path = Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray();
+    if active && !top.is_empty() {
+        use crossterm::event::KeyCode::Char;
+        let mut x = top.x;
+        for (label, key) in [(&repository, 'o'), (&reference, 'b'), (&count, 'r')] {
+            let width = label.width().min((top.right() - x).into()) as u16;
+            mouse
+                .regions
+                .push((Rect::new(x, top.y, width, 1), Target::Key(Char(key))));
+            x += width;
+        }
+        if top.height > 1 {
+            let width = path.width().min(top.width.into()) as u16;
+            mouse.regions.push((
+                Rect::new(top.x, top.y + 1, width, 1),
+                Target::Key(Char('o')),
+            ));
+        }
+    }
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from(vec![
+                repository,
+                reference,
+                count,
+                format!("  {}", safe(&status.tracking)).cyan(),
+            ]),
+            path,
+        ]),
+        top,
+    );
+    branch
+}
+
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode;
     if let Some(panel) = &app.clone_dialog {
@@ -457,35 +525,13 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                 .count()
         )
     };
-    let branch = match &status.branch {
-        Branch::Detached(id) => {
-            format!("detached HEAD {}", id.chars().take(10).collect::<String>())
-        }
-        Branch::Unborn(name) => format!("{name} (no commits)"),
-        Branch::Named(name) => name.clone(),
-    };
-    let full_name = safe(&root.file_name().unwrap_or_default().to_string_lossy());
-    let cap = usize::from((area.width / 4).clamp(4, 32));
-    let name = if Line::from(full_name.as_str()).width() > cap {
-        let mut short: String = full_name.chars().take(cap - 1).collect();
-        while Line::from(short.as_str()).width() >= cap {
-            short.pop();
-        }
-        format!("{short}…")
-    } else {
-        full_name
-    };
-    frame.render_widget(
-        Paragraph::new(vec![
-            Line::from(vec![
-                format!(" {name} ").black().on_green().bold(),
-                format!("  {}  •  {} changed", safe(&branch), status.files.len()).bold(),
-                format!("  {}", safe(&status.tracking)).cyan(),
-            ]),
-            Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray(),
-        ]),
-        top,
-    );
+    let active = app.review.is_none()
+        && !app.composing
+        && !app.help
+        && app.menu.is_none()
+        && app.editing.is_none()
+        && app.command.is_none();
+    let branch = render_header(frame, top, root, status, mouse, active);
     if let Some(review) = &app.review {
         if !review.steps.is_empty() && height >= 8 {
             let label = if matches!(

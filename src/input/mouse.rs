@@ -310,6 +310,25 @@ mod tests {
     }
 
     #[test]
+    fn header_controls_use_display_columns_and_stay_inactive_in_the_editor() {
+        let mut app = App::default();
+        app.status = Some(parse_status(b"# branch.head topic\0# branch.oid abc\0").unwrap());
+        app.root = "/work/雪屋".into();
+        let mut mouse = Mouse::default();
+        let click =
+            |a: &mut App, m: &mut Mouse, x, y| match send(a, m, Down(MouseButton::Left), x, y) {
+                Response::Key(k) => Some(k.code),
+                _ => None,
+            };
+        assert_eq!(click(&mut app, &mut mouse, 4, 1), Some(KeyCode::Char('o')));
+        assert_eq!(click(&mut app, &mut mouse, 11, 1), Some(KeyCode::Char('b')));
+        assert_eq!(click(&mut app, &mut mouse, 4, 2), Some(KeyCode::Char('o')));
+        app.composing = true;
+        assert_eq!(click(&mut app, &mut mouse, 4, 1), None);
+        assert_eq!(click(&mut app, &mut mouse, 11, 1), None);
+    }
+
+    #[test]
     fn wrapped_history_and_panned_recent_rows_follow_their_source_index() {
         let mut app = App::default();
         let mut mouse = Mouse::default();
