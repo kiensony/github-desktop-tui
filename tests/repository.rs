@@ -170,3 +170,23 @@ fn commit_review_shows_hidden_index_and_author() {
     app.draft.clear();
     assert!(commit_review(&app, "commit").is_err());
 }
+#[test]
+fn ignore_escapes_globs_and_prevents_symlink_writes() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    fs::write(p.join("a*b"), "new").unwrap();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let plan = review(&app, "ignore").unwrap();
+    assert!(plan.body.contains("/a\\*b"));
+    assert!(!p.join(".gitignore").exists());
+    std::os::unix::fs::symlink("a*b", p.join(".gitignore")).unwrap();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    assert!(review(&app, "ignore *.tmp").is_err());
+    assert!(review(&app, "unknown").is_err());
+}

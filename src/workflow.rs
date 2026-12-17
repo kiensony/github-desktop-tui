@@ -1,3 +1,57 @@
+pub fn review(app: &App, command: &str) -> Result<Review, String> {
+    let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
+    match verb {
+        "commit" | "amend" | "undo" if arg.is_empty() => commit_review(app, command),
+        "stage" | "unstage" | "discard" => changes(app, command),
+        "ignore" => {
+            let (root, status) = inspect(&app.root)?;
+            let path = root.join(".gitignore");
+            if root != app.root || path.is_symlink() || path.exists() && !path.is_file() {
+                return Err("Choose a regular .gitignore file in this worktree.".into());
+            }
+            let mut rule = arg.to_owned();
+            if arg.is_empty() {
+                let f = app
+                    .visible
+                    .get(app.selected)
+                    .ok_or("Select a file or supply a pattern.")?;
+                if f.xy[1] != b'?' {
+                    return Err("Choose an untracked file or enter an ignore pattern.".into());
+                }
+                rule.push('/');
+                for c in f.path.to_str().ok_or("Type a UTF-8 pattern.")?.chars() {
+                    if "\\*?[] ".contains(c) {
+                        rule.push('\\')
+                    }
+                    rule.push(c)
+                }
+            }
+            if rule.chars().any(char::is_control) {
+                return Err("Use a single line ignore pattern.".into());
+            }
+            let guard = if path.exists() {
+                std::fs::read(path).map_err(|_| "Cannot read .gitignore")?
+            } else {
+                vec![]
+            };
+            let prefix = if guard.is_empty() || guard.ends_with(b"\n") {
+                ""
+            } else {
+                "\n"
+            };
+            let body = format!("Append to .gitignore\n+{rule}");
+            Ok(Review {
+                root,
+                status,
+                title: command.into(),
+                body,
+                steps: vec![Step::Ignore(format!("{prefix}{rule}\n"))],
+                guard,
+            })
+        }
+        _ => Err("Unknown command. Press ? for help.".into()),
+    }
+}
 pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
     use crate::git::status::Branch;
     let (root, status) = inspect(&app.root)?;
