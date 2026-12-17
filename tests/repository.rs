@@ -1533,3 +1533,36 @@ fn mixed_checks_cannot_erase_staged_data_when_a_working_file_matches_head() {
     assert!(review(&app, "ai copilot").is_err());
     assert_eq!(git(p, &["show", ":tracked"]), b"queued\n");
 }
+#[test]
+fn checked_partial_files_warn_about_replacing_staged_content_and_survive_hook_failure() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(p.join("one"), "queued\n").unwrap();
+    git(p, &["add", "one"]);
+    fs::write(p.join("one"), "working\n").unwrap();
+    let hooks = p.join(".git/hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    git(p, &["config", "core.hooksPath", hooks.to_str().unwrap()]);
+    fs::write(hooks.join("pre-commit"), "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(hooks.join("pre-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+    let before = fs::read(p.join(".git/index")).unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.draft = "title".into();
+    app.checked = true;
+    app.marked.insert("one".into());
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let plan = review(&app, "commit").unwrap();
+    assert!(plan.body.contains("replaces the staged version") && plan.body.contains("+working"));
+    assert!(!plan.body.contains("1 checked files"));
+    assert!(execute(&app, &plan).is_err());
+    assert_eq!(app.draft, "title");
+    assert_eq!(fs::read(p.join(".git/index")).unwrap(), before);
+    assert!(inspect(p).unwrap().1.oid.is_none());
+}

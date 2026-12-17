@@ -105,7 +105,9 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
                 &app.marked,
                 true,
             )?);
-            body.push_str(&format!("Commit {} checked files, including all working edits. Other staged changes stay in the index.\n",app.marked.len()));
+            let count = app.marked.len();
+            let noun = if count == 1 { "file" } else { "files" };
+            body.push_str(&format!("Commit {count} checked {noun} with all working edits. Other staged changes stay staged.\n"));
         }
         let staged: Vec<_> = status
             .files
@@ -121,7 +123,13 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
         if staged.is_empty() && !amend {
             return Err("Stage changes first.".into());
         }
-        let hidden = staged.iter().filter(|f| !app.visible.contains(f)).count();
+        if app.checked {
+            for file in staged.iter().filter(|f| !f.xy.contains(&b'.')) {
+                body.push_str(&format!("WARNING • {:?} has staged and working edits. Committing the working file replaces the staged version.\n",file.path));
+            }
+        }
+        let visible: std::collections::HashSet<_> = app.visible.iter().map(|f| &f.path).collect();
+        let hidden = staged.iter().filter(|f| !visible.contains(&f.path)).count();
         if hidden > 0 {
             body.push_str(&format!(
                 "WARNING • {hidden} {} paths hidden by your filter.\n",
