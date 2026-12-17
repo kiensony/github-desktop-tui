@@ -1705,3 +1705,19 @@ fn checked_commit_does_not_reset_an_index_after_a_hook_switches_refs() {
     assert_eq!(git(p, &["show", "main:one"]), b"work\n");
     assert_eq!(git(p, &["show", ":one"]), b"stage\n");
 }
+
+#[test]
+fn model_preferences_keep_one_user_path_across_repository_switches() {
+    use github_desktop_tui::app::App;
+    let prefs = tempfile::tempdir().unwrap();
+    let path = prefs.path().join("models.json");
+    let mut app = App::default();
+    app.models_file = path.clone();
+    for tree in [repo(), repo()] {
+        fs::write(tree.path().join("models.json"), "untrusted").unwrap();
+        git(tree.path(), &["config", "desktop.models", "models.json"]);
+        app.open_repository(tree.path()).unwrap();
+        assert_eq!(app.models_file, path);
+        assert!(!path.exists());
+    }
+}

@@ -104,6 +104,7 @@ impl App {
         *self = Self {
             sidebar: self.sidebar,
             old_width: self.old_width,
+            models_file: std::mem::take(&mut self.models_file),
             root,
             draft,
             before_ai,

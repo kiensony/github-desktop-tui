@@ -32,6 +32,8 @@ pub struct App {
     pub sidebar: Option<u16>,
     /// Preferred width of the old revision inside a side-by-side diff.
     pub old_width: Option<u16>,
+    /// User configuration only. A worktree must never choose a provider URL.
+    pub models_file: PathBuf,
     pub clone_dialog: Option<CloneDialog>,
     pub chooser: Option<crate::ai::Chooser>,
     pub generating: Option<crate::ai::Generation>,

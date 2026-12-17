@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory() as directory:
     env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", TERM="xterm-256color")
     state = tempfile.TemporaryDirectory()
     env["XDG_STATE_HOME"] = state.name
+    env["XDG_CONFIG_HOME"] = state.name
     env.pop("GDT_NO_RECENTS", None)
     env.pop("GDT_NO_MOUSE", None)
     def git(*args):

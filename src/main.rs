@@ -101,6 +101,13 @@ fn main() -> Result<(), String> {
         return Err("Run in an interactive terminal.".into());
     }
     let mut app = App::default();
+    app.models_file = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")))
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join("github-desktop-tui/models.json"))
+        .unwrap_or_default();
     let mut recent_file = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
