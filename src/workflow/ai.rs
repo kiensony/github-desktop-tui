@@ -1,5 +1,8 @@
 use super::*;
-use crate::ai::{MAX_PATCH, Provider};
+use crate::ai::{
+    MAX_PATCH, Provider,
+    models::{Model, Models},
+};
 
 /// The model receives exactly the patch in this review. Other staged
 /// contents, repository configuration and the current draft stay out.
@@ -9,26 +12,49 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
         "Send this patch through gh. This can download Copilot CLI and ",
         "use your AI allowance. Check for sensitive information first."
     );
-    let (provider, target) = match command {
-        "ai copilot" => (Provider::Copilot, COPILOT.to_owned()),
-        _ => {
-            let model = command
-                .strip_prefix("ai ollama ")
-                .ok_or("Use ai copilot or ai ollama MODEL.")?;
-            if model.is_empty()
-                || model.len() > 250
-                || model.starts_with('-')
-                || !model
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_.-/:".contains(&b))
-            {
-                return Err("Choose an installed Ollama model.".into());
+    let provider = if command == "ai copilot" {
+        Provider::Copilot
+    } else {
+        let model = if let Some(number) = command.strip_prefix("ai saved ") {
+            let index = number
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| n.checked_sub(1))
+                .ok_or("Choose a saved model number starting at 1.")?;
+            Models::load(&app.models_file)?
+                .saved
+                .into_iter()
+                .nth(index)
+                .ok_or("Model not found. Open Preferences to check saved models.")?
+        } else if let Some(id) = command.strip_prefix("ai ollama ") {
+            Model {
+                id: id.into(),
+                ..Default::default()
             }
-            (
-                Provider::Ollama(model.into()),
-                format!(
-                    "Ollama • {model} • 127.0.0.1:11434\nSend this patch to the local Ollama server."
-                ),
+            .normalized()?
+        } else {
+            return Err("Use ai copilot, ai ollama MODEL or ai saved NUMBER.".into());
+        };
+        if model.endpoint.is_empty() {
+            Provider::Ollama(model.id)
+        } else {
+            Provider::Chat(model)
+        }
+    };
+    let target = match &provider {
+        Provider::Copilot => COPILOT.to_owned(),
+        Provider::Ollama(model) => format!(
+            "Ollama • {model} • 127.0.0.1:11434\nSend this patch to the local Ollama server."
+        ),
+        Provider::Chat(model) => {
+            let key = if model.key_env.is_empty() {
+                "No API key".to_owned()
+            } else {
+                format!("Bearer key from {}", model.key_env)
+            };
+            format!(
+                "Send patch to {}\nModel • {} • {key}\nOnly send to a trusted server. Usage may be billed.",
+                model.endpoint, model.id
             )
         }
     };

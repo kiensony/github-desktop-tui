@@ -1721,3 +1721,74 @@ fn model_preferences_keep_one_user_path_across_repository_switches() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn saved_model_reviews_pin_the_destination_key_variable_and_selected_patch() {
+    use github_desktop_tui::{
+        ai::{self, Provider},
+        app::{Action, App},
+        workflow::{Step, review},
+    };
+    let prefs = tempfile::tempdir().unwrap();
+    let d = repo();
+    let p = d.path();
+    fs::write(p.join("a"), "other staged text\n").unwrap();
+    git(p, &["add", "a"]);
+    fs::write(p.join("b"), "selected working text\n").unwrap();
+    let mut app = App::default();
+    app.models_file = prefs.path().join("models.json");
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.checked = true;
+    app.marked.insert("b".into());
+    app.draft = "existing message".into();
+    for command in [
+        "ai saved 1",
+        "ai saved 0",
+        "ai saved -1",
+        "ai saved 1 extra",
+    ] {
+        assert!(review(&app, command).is_err());
+    }
+    let config = r#"{"saved":[{"id":"org/reviewer","endpoint":"https://models.invalid/api/v1","key_env":"GDT_SAMPLE_KEY"},{"id":"tiny:4b"}]}"#;
+    fs::write(&app.models_file, config).unwrap();
+    let original = fs::read(p.join(".git/index")).unwrap();
+    let request = review(&app, "ai saved 1").unwrap();
+    for text in [
+        "org/reviewer",
+        "https://models.invalid/api/v1/chat/completions",
+        "GDT_SAMPLE_KEY",
+        "+selected working text",
+    ] {
+        assert!(request.body.contains(text));
+    }
+    assert!(
+        !request.body.contains("other staged text") && !request.body.contains("existing message")
+    );
+    assert!(matches!(
+        request.steps.as_slice(),
+        [Step::Generate {
+            provider: Provider::Chat(_),
+            ..
+        }]
+    ));
+    let local = review(&app, "ai saved 2").unwrap();
+    assert!(local.body.contains("127.0.0.1:11434") && local.body.contains("tiny:4b"));
+    assert!(matches!(
+        local.steps.as_slice(),
+        [Step::Generate {
+            provider: Provider::Ollama(_),
+            ..
+        }]
+    ));
+    for changed in [
+        config.replace("models.invalid", "other.invalid"),
+        config.replace("GDT_SAMPLE_KEY", "OTHER_KEY"),
+        "{}".into(),
+    ] {
+        fs::write(&app.models_file, changed).unwrap();
+        assert!(ai::start(&app, request.clone()).is_err());
+    }
+    assert_eq!(app.draft, "existing message");
+    assert_eq!(fs::read(p.join(".git/index")).unwrap(), original);
+}
