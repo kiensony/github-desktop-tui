@@ -17,6 +17,12 @@ transport uses the user's configured Git credentials, separate from gh identity.
 - Stable Rust, edition 2024, Cargo, rustfmt and Clippy. [Cargo.toml](Cargo.toml)
   selects dependencies and [Cargo.lock](Cargo.lock) records exact versions.
 - Ratatui 0.30 with Crossterm 0.29 handles terminal setup, events and drawing.
+  Ratatui's `unstable-rendered-line-info` feature measures wrapped rows for
+  mouse targets. The unicode-segmentation crate maps draft graphemes to
+  terminal cells and UTF-8 byte offsets.
+- The app enables mouse reporting and bracketed paste while it owns the
+  terminal. Use `GDT_NO_MOUSE=1` to keep native text selection or work
+  around a terminal that mishandles mouse reports.
 - Standard library processes, channels and threads handle Git and gh.
   Patches, background fetches, account and repository lists, cloning, model
   discovery and AI drafts use workers. Reviews, ordinary writes and external
@@ -98,6 +104,10 @@ python3 tests/terminal.py
 Use `cargo run -- /path/to/repo` with a disposable worktree. Check
 [Changes](CODEBASE.md#changes-and-navigation) with clean, dirty and partially
 staged paths. Verify terminal cleanup, resize and unchanged index after browsing.
+In a terminal with mouse reporting, click a file and its checkbox, scroll
+the patch and drag both dividers. Try a wide split diff, narrow the window
+below 78 columns, then widen it again. Check that a press on Confirm followed
+by dragging away or resizing cannot approve a review.
 The tests use local repositories and synthetic gh and curl responses. Do not use a
 personal working copy for mutation tests or publish anything to verify setup.
 

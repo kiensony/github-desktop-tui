@@ -1,10 +1,32 @@
-# Keyboard guide
+# Keyboard and mouse guide
 
 Press : then type a command and Enter. Uppercase words stand for values.
 Brackets indicate optional arguments. Paths at the end may contain spaces.
 Escape cancels. Ctrl-Y confirms the displayed write. Review every path.
 Use j/k, PageUp/PageDown and Home/End to scroll a review.
 Left and Right pan long lines. Home resets the view.
+
+## Mouse and pane sizes
+
+- Click a menu or a visible shortcut. Click outside a menu to close it.
+  Click the repository name or path to open another worktree, the branch
+  for branches or the count to refresh. Click a history row for details.
+- Click a file for its patch. Click its checkbox to include the full file.
+  The checkbox next to Changes toggles all visible files. Click Staged or
+  Unstaged above the patch to switch versions of a partially staged file.
+- Scroll files and patches with the wheel. Shift-wheel or horizontal
+  scrolling pans patches and reviews when the terminal reports it.
+- Drag ◀▶ or either edge of the vertical divider. In Changes, [ and ]
+  move it four columns. Below 78 columns or with accessible mode enabled,
+  click a file to open its patch and ← Files to return. Tab switches panes.
+- Click Split or press v. The two revisions appear when the patch has
+  74 columns. Drag the second divider or use { and } to move it.
+  Choose View → Reset pane widths or press \ to restore both defaults.
+  Widths stay in memory across repository switches until you quit.
+- Click the summary to edit a draft, then click in its text to move the caret.
+  Review the displayed target before pressing and releasing on a yellow
+  confirmation button. Drag off to cancel the click. Escape cancels the review.
+- Launch with GDT_NO_MOUSE=1 to keep native terminal text selection.
 
 ## Top menu and welcome screen
 

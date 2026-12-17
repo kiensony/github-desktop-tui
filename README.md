@@ -1,7 +1,7 @@
 # GitHub Desktop TUI
 
-A keyboard-driven Git client for Unix terminals. Open a repository, inspect
-its changes, choose files and write a commit message in one terminal.
+A keyboard-driven Git client with mouse support for Unix terminals.
+Open a repository, inspect changes, choose files and write a commit message.
 Local Git workflows work offline. GitHub accounts and AI drafts are optional.
 
 ## Run
@@ -20,9 +20,9 @@ welcome screen when started outside Git.
 
 ## Start here
 
-Press **m** or **F10** for the top menu. Use the arrows to move, Enter to
-choose and Escape to go back. You can also use Alt and the first letter of
-a menu when your terminal passes that combination through.
+Click a menu at the top or press **m** or **F10**. Use the arrows to move,
+Enter to choose and Escape to go back. You can also use Alt and the first
+letter of a menu when your terminal passes that combination through.
 
 | Key | Action |
 | --- | --- |
@@ -33,8 +33,30 @@ a menu when your terminal passes that combination through.
 | `i` | Return to committing the staged versions in the Git index. |
 | `c` / `g` | Write a commit message / generate an editable AI draft. |
 | `h` / `b` | View history / branches. |
-| `?` / `:help` | Show keyboard shortcuts / open the [command guide](COMMANDS.md) with Enter. |
+| `?` / `:help` | Show keyboard and mouse controls / open the [command guide](COMMANDS.md) with Enter. |
 | `q` | Exit from Changes or the welcome screen. |
+
+### Mouse and pane sizes
+
+Click a filename to preview its patch. Click its checkbox to include the
+full working file, or the checkbox beside **Changes** to toggle visible
+files. Scroll the pane under the pointer. Click the repository name to
+open another worktree, the branch to list branches or the change count
+to refresh.
+
+| Action | Mouse | Keyboard |
+| --- | --- | --- |
+| Resize the file list and patch | Drag **◀▶** or either edge of the divider. | `[` / `]` |
+| Compare revisions side by side | Click **Split** at the bottom of the patch. | `v` |
+| Resize the old and new sides | Drag the divider inside the split patch. | `{` / `}` |
+| Restore both defaults | **View → Reset pane widths** | `\` |
+
+Widths last for the session. Below 78 columns, or in accessible mode, use
+Tab to switch panes or click a file and **← Files** to go back. A split
+diff appears once the patch has at least 74 columns.
+
+Mouse reporting is on by default in supporting terminals. To keep native
+text selection, launch with `GDT_NO_MOUSE=1 cargo run --locked`.
 
 ### Open or clone
 
@@ -58,8 +80,8 @@ host.
 
 ## Commit selected files
 
-1. Select a row with arrows or `j` and `k`. The two status columns show the
-   **index** and **working tree**. A dot means unchanged. `M M` means both
+1. Click a row or select it with arrows or `j` and `k`. The two status columns
+   show the **index** and **working tree**. A dot means unchanged. `M M` means both
    have edits. Press `s` to compare patches and `r` after an external edit.
 2. Press **Space** on each file to include. **[x]** includes its full working
    version, including unstaged edits. Other staged files stay staged.
@@ -67,11 +89,13 @@ host.
 3. For partial staging, press **i**. **[S]** marks the staged versions that
    will be committed. Use `a` or `u` to review staging or unstaging, or
    scroll a hunk header to the top and run `:stage hunk`.
-4. Press **c** to write a summary and optional description, or **g** for AI.
+4. Click the summary or press **c** to write a message. Click **AI draft**
+   or press **g** to generate one.
    Press **Ctrl-S** to review the target branch, message and patch.
    Check warnings for hidden paths or replaced staged versions.
-5. **Ctrl-Y** creates the local commit. Escape cancels the review and keeps
-   the draft. Press `h` to inspect the result.
+5. Press **Ctrl-Y** or click the yellow confirmation button to create the
+   local commit. Dragging off the button cancels the click. Escape cancels
+   the review and keeps the draft. Press `h` to inspect the result.
 
 ### Generate an AI draft
 

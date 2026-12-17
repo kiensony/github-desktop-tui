@@ -34,12 +34,16 @@ Apply these conventions to the Rust application described in [CODEBASE.md](CODEB
 
 - Translate keys into actions in one place. Use the same bindings for help and
   the footer. Give a focused dialog or text field priority over global shortcuts.
+- Record mouse targets from the same rectangles and cell widths used for drawing.
+  Share the keyboard action and review path. Never bind a shortcut based on
+  repository data, editable text or a notice. Ignore stale targets on resize.
 - Keep updates testable without a terminal. Render from state without spawning
   processes or reading the filesystem. Ignore stale worker responses.
 - Handle narrow and short windows explicitly. Keep the focused pane and the
   way to exit visible. Use symbols or text alongside color for status.
-- Restore the cursor, raw mode, and alternate screen on normal exit, errors,
-  and panic unwinding. Print fatal diagnostics after cleanup.
+- Restore the cursor, raw mode, mouse reporting, bracketed paste and alternate
+  screen on normal exit, errors and panic unwinding. Release capture before
+  handing the terminal to an external tool. Print fatal diagnostics after cleanup.
 
 ## Testing
 
@@ -52,6 +56,7 @@ after the behavior they protect, such as `refresh_preserves_selected_path`.
 | Git commands | Disposable repository, literal path characters, staged versus unstaged patch, failure exit |
 | App state | Empty selection, rapid navigation, stale result, selection after refresh |
 | Rendering | Narrow viewport, long paths, loading and error states, visible focus |
+| Mouse | Click boundaries, wheel focus, both divider edges, wrapped rows, modal isolation and cancelled confirmations |
 
 Create fixtures locally with an isolated Git configuration and test identity.
 Avoid network access and dependencies on a developer's Git settings. For a bug

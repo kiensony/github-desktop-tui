@@ -28,6 +28,8 @@ for limitations.
 - [x] Explain how to recover when Git is missing or the path is outside a repository.
 - [x] **TUI** Launch outside a worktree and open a folder or recent repository with Ctrl-O.
 - [x] **TUI** Navigate the desktop menu bar with F10, arrows, Enter and Escape.
+- [x] **TUI** Click menus, repository controls, file checkboxes, dialogs and draft actions. Scroll with the wheel and confirm writes with a deliberate click.
+- [x] **TUI** Resize the file list and patch by dragging the divider or using the keyboard. Keep the choice across repository switches.
 - [x] Show the repository name, worktree path, current branch, and changed-file count.
 - [x] Distinguish a clean tree, a branch with no commits, and a detached HEAD.
 - [x] List added, modified, renamed, deleted, untracked, and conflicted paths.
@@ -171,6 +173,7 @@ and [check runs][checks].
 ### Diff tools and large files
 
 - [x] Toggle unified and side-by-side views when terminal width permits.
+- [x] **TUI** Resize the old and new revision panes independently of the file list and reset both widths.
 - [x] Hide whitespace-only changes and adjust tab width.
 - [x] Expand surrounding context or show the entire file.
 - [x] Search within a patch and jump between matches.

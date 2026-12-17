@@ -19,11 +19,14 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [Image comparison](src/app/image.rs) | Bounded before and after thumbnails |
 | [Drafts](src/app/suggestions.rs) | Local suggestions, completion and application of fresh AI results |
 | [AI worker](src/ai.rs) | Model detection, provider requests, output validation and cancellation |
-| [src/input.rs](src/input.rs) | Keyboard bindings and modal focus |
+| [src/input.rs](src/input.rs) | Terminal capture, keyboard bindings, divider shortcuts and modal focus |
+| [Mouse](src/input/mouse.rs) | Clicks, hover, drag, scrolling, caret placement and confirmation presses |
 | [Menu](src/input/menu.rs) and [clone controls](src/input/clone.rs) | Shortcut routing and review transitions |
 | [Picker](src/ui/picker.rs) and [clone view](src/ui/clone.rs) | Folder navigation, owned repositories and progress |
 | [Accounts](src/ui/accounts.rs) and [model picker](src/ui/ai.rs) | Authentication and message-generation screens |
-| [src/ui.rs](src/ui.rs) | Stateless Ratatui rendering, escaping, numbered and paired patches |
+| [src/ui.rs](src/ui.rs) | Ratatui layout, interactive regions, escaping, numbered and paired patches |
+| [Welcome](src/ui/welcome.rs) and [Changes](src/ui/files.rs) | Recent paths, file rows, checkboxes and list scrolling |
+| [Editor](src/ui/editor.rs) and [reviews](src/ui/review.rs) | Grapheme-aware draft caret, wrapped history and review rows |
 | [src/git/mod.rs](src/git/mod.rs) | Git process boundary and worktree discovery |
 | [src/git/status.rs](src/git/status.rs) | NUL-delimited porcelain v2 parser |
 | [src/git/diff.rs](src/git/diff.rs) | File patches and line or hunk selection |
@@ -63,6 +66,18 @@ longer match. Rendering never runs Git. History opens as a scrollable view,
 leaving Changes intact. Per-repository session settings are independent of
 the Git index.
 
+`render_with_mouse` records clickable rectangles as it draws each frame.
+The last matching rectangle wins. Menus and prompts block the controls
+under them. Clicks use the same actions as keyboard shortcuts. Approval
+requires pressing and releasing on the same confirmation button.
+Changing the viewport cancels a pending press or drag.
+
+`App::sidebar_width` and `App::revision_width` clamp session preferences
+to the available columns. The file list starts at 35% and needs 27 columns,
+leaving at least 32 for the patch. A split patch starts at half width and
+keeps at least 28 columns on each side. A temporary window resize preserves
+both preferences. See the [control guide](COMMANDS.md#mouse-and-pane-sizes).
+
 ## Checked commits and message generation
 
 Space starts explicit file selection. The normal index mode preserves staged
@@ -85,8 +100,8 @@ patch preserves the previous draft. Applying a result opens the editor.
 - Unit tests beside production code cover parsers, state, input and TestBackend.
 - [Repository tests](tests/repository.rs) exercise disposable worktrees and
   local transport. [CLI tests](tests/cli.rs) verify startup errors.
-- [Terminal scenarios](tests/terminal.py) use a pseudo-terminal, actual Git
-  and test-only gh and curl substitutes for GitHub and AI workflows.
+- [Terminal scenarios](tests/terminal.py) use a pseudo-terminal, SGR mouse
+  reports, actual Git and test-only gh and curl substitutes for GitHub and AI.
 - [Technology and checks](TECHSTACK.md), [conventions](CODING_CONVENTION.md)
   and [function commits](HOW_TO_IMPLEMENT_FUNCTION.md) describe development.
   See [AGENTS.md](AGENTS.md) for repository instructions.
