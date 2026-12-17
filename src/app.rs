@@ -1,3 +1,5 @@
+mod clone;
+pub use clone::{CloneDialog, CloneJob};
 mod fetch;
 mod image;
 mod picker;
@@ -26,6 +28,7 @@ pub struct Request {
 
 #[derive(Default)]
 pub struct App {
+    pub clone_dialog: Option<CloneDialog>,
     pub chooser: Option<crate::ai::Chooser>,
     pub generating: Option<crate::ai::Generation>,
     pub before_ai: Option<String>,
@@ -275,4 +278,23 @@ fn successful_actions_only_reset_selection_when_applied_to_files() {
     assert_eq!(app.draft, "message");
     app.applied("commit", Some(String::new()));
     assert!(app.draft.is_empty() && app.before_ai.is_none());
+}
+#[cfg(test)]
+#[test]
+fn clone_destination_resolves_relative_folders_and_rejects_existing_or_missing_parents() {
+    let d = tempfile::tempdir().unwrap();
+    let mut clone = CloneDialog {
+        base: d.path().into(),
+        destination: "new repo".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        clone.resolve().unwrap(),
+        d.path().canonicalize().unwrap().join("new repo")
+    );
+    std::os::unix::fs::symlink("missing", d.path().join("link")).unwrap();
+    for name in ["", ".", "..", "missing/child", "link"] {
+        clone.destination = name.into();
+        assert!(clone.resolve().is_err(), "{name}");
+    }
 }
