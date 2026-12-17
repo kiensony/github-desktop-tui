@@ -147,6 +147,9 @@ with tempfile.TemporaryDirectory() as directory:
     cli = commands / "gh"
     cli.write_text("""#!/bin/sh
 case "$*" in
+  "copilot -- "*)
+      test -f changes.txt && grep -q '+editor-test' changes.txt || exit 3
+      echo 'Generate sample change' ;;
   "auth status --help") echo '--no-refresh' ;;
   "auth status --no-refresh")
       printf '  ✓ Logged in to github.com account demo-user (keyring)\\n  - Active account: true\\n  - Token: OMIT\\n' >&2 ;;
@@ -172,7 +175,33 @@ case "$*" in
 esac
 """)
     cli.chmod(0o755)
+    local_ai = commands / "curl"
+    local_ai.write_text("""#!/bin/sh
+case "$*" in
+  *api/tags)
+    echo '{"models":[{"name":"demo:1b","size":18000000},{"name":"slow:1b","size":19000000}]}' ;;
+  *api/generate)
+    request=$(cat)
+    case "$request" in
+      *slow:1b*) sleep 30 ;;
+      *demo:1b*editor-test*) echo '{"done":true,"response":"Local test draft"}' ;;
+      *) exit 2 ;;
+    esac ;;
+  *) exit 2 ;;
+esac
+""")
+    local_ai.chmod(0o755)
     env["PATH"] = str(commands) + os.pathsep + os.environ["PATH"]
+    before_ai = snapshot()
+    session([(b"", b"Changes"), (b"c", b"Ctrl-G"), (b"original\x07", b"GitHub Copilot"),
+             (b"\r", b"Ctrl-Y send"), (b"\x19", b"Generate sample change"),
+             (b"\x1a", b"original"), (b"\x1b", b"Changes")])
+    session([(b"", b"Changes"), (b" ", b"1 checked"), (b"g", b"demo:1b"),
+             (b"j\r", b"Ctrl-Y send"), (b"\x19", b"Local test draft"),
+             (b" edited\x13", b"Local test draft edited"), (b"\x1b", b"Changes")])
+    session([(b"", b"Changes"), (b":ai ollama slow:1b\r", b"Ctrl-Y send"),
+             (b"\x19", b"Generating AI draft"), (b"\x1b", b"cancelled")])
+    assert before_ai == snapshot()
     with tempfile.TemporaryDirectory() as outside:
         env["GH_TOKEN"] = "synthetic-override"
         session([(b"", b"No repository"), (b"A", b"demo-user"), (b"\r", b"Ctrl-Y"),

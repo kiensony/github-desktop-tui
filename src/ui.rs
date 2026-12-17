@@ -301,11 +301,12 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
         Constraint::Length(1),
     ])
     .areas(area);
-    let hints = if app.composing {
-        format!(
-            "Esc keep  Ctrl-S review  Ctrl-A co-author  Tab # @ :  {}",
-            safe(&app.notice)
-        )
+    let hints = if app.composing && app.review.is_none() {
+        if app.notice.is_empty() {
+            "Esc keep  Ctrl-S review  Ctrl-G AI  Ctrl-A co-author  Tab complete".into()
+        } else {
+            format!("Esc keep  Ctrl-S review  {}", safe(&app.notice))
+        }
     } else if let Some(plan) = &app.review {
         if app.armed {
             "Esc cancel • Ctrl-Y again to confirm".into()
@@ -317,6 +318,11 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
             }
         } else if height < 8 || area.width < 40 {
             "Esc cancel • enlarge terminal".into()
+        } else if matches!(
+            plan.steps.as_slice(),
+            [crate::workflow::Step::Generate { .. }]
+        ) {
+            "Esc cancel  Ctrl-Y send patch  j/k scroll  PgUp/PgDn".into()
         } else {
             "Esc cancel  Ctrl-Y confirm  j/k scroll  PgUp/PgDn".into()
         }
@@ -943,4 +949,31 @@ fn ai_picker_names_destinations_and_send_is_a_separate_step() {
         assert!(text.contains(s), "{s}");
     }
     assert!(!text.contains("Ctrl-Y"));
+}
+#[cfg(test)]
+#[test]
+fn draft_ai_review_prioritizes_send_consent_over_composer_shortcuts() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.composing = true;
+    let draw = |a: &App| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(96, 16)).unwrap();
+        t.draw(|f| render(f, a)).unwrap();
+        format!("{}", t.backend())
+    };
+    assert!(draw(&app).contains("Ctrl-G"));
+    app.review = Some(crate::workflow::Review {
+        root: "/tmp/demo".into(),
+        status: app.status.clone().unwrap(),
+        title: "ai copilot".into(),
+        body: "Review this patch".into(),
+        guard: vec![],
+        steps: vec![crate::workflow::Step::Generate {
+            provider: crate::ai::Provider::Copilot,
+            patch: "text".into(),
+        }],
+    });
+    let view = draw(&app);
+    assert!(view.contains("Ctrl-Y send") && !view.contains("Ctrl-S"));
 }
