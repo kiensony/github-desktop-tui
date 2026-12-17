@@ -31,7 +31,22 @@ pub fn create(path: &Path, flags: &[OsString]) -> Result<(), String> {
 pub fn clone_repo(
     source: &str,
     dest: &Path,
+    cancelled: impl FnMut() -> bool,
+) -> Result<(), String> {
+    clone_with_progress(source, dest, cancelled, |n| {
+        if n == 100 {
+            eprintln!("\rClone complete 100%   ");
+        } else {
+            eprint!("\rClone phase {n}%   ");
+        }
+    })
+}
+
+pub fn clone_with_progress(
+    source: &str,
+    dest: &Path,
     mut cancelled: impl FnMut() -> bool,
+    mut progress: impl FnMut(u8) + Send + 'static,
 ) -> Result<(), String> {
     use std::{
         io::{BufRead, BufReader},
@@ -75,6 +90,8 @@ pub fn clone_repo(
         .process_group(0)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GH_PROMPT_DISABLED", "1")
+        .env_remove("GH_DEBUG")
+        .env_remove("GH_REPO")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -86,19 +103,20 @@ pub fn clone_repo(
             if let Some(pos) = line.iter().position(|&b| b == b'%') {
                 let digits = &line[pos.saturating_sub(3)..pos];
                 if let Ok(n) = String::from_utf8_lossy(digits).trim().parse::<u8>() {
-                    eprint!("\rClone phase {n}%   ")
+                    progress(n.min(99));
                 }
             }
         }
+        progress
     });
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|_| "Cannot monitor clone.")? {
             break status;
         }
         if cancelled() {
-            let _ = Command::new("kill")
-                .args(["-TERM", "--", &format!("-{}", child.id())])
-                .status();
+            if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
+                let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::TERM);
+            }
             let _ = child.kill();
             let _ = child.wait();
             return Err(
@@ -107,11 +125,13 @@ pub fn clone_repo(
         }
         thread::sleep(Duration::from_millis(80));
     };
-    let _ = reader.join();
+    let mut progress = reader
+        .join()
+        .map_err(|_| "Clone progress stopped. Check the destination.")?;
     if !status.success() {
         return Err("Clone failed. Check gh auth status, access and any partial destination. Retry with a new path.".into());
     }
-    eprintln!("\rClone complete 100%   ");
+    progress(100);
     Ok(())
 }
 

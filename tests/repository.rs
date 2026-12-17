@@ -1476,3 +1476,26 @@ fn empty_checkbox_selection_never_falls_back_to_highlight_for_writes() {
     app.checked = false;
     assert!(review(&app, "stage").is_ok());
 }
+#[test]
+fn clone_worker_reports_progress_without_writing_over_existing_destinations() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::setup::clone_with_progress;
+    git(p, &["commit", "--allow-empty", "-m", "base"]);
+    let base = tempfile::tempdir().unwrap();
+    let dest = base.path().join("copy");
+    let (tx, rx) = std::sync::mpsc::channel();
+    clone_with_progress(
+        p.to_str().unwrap(),
+        &dest,
+        || false,
+        move |percent| {
+            tx.send(percent).unwrap();
+        },
+    )
+    .unwrap();
+    assert_eq!(rx.iter().last(), Some(100));
+    assert!(inspect(&dest).is_ok());
+    assert!(clone_with_progress(p.to_str().unwrap(), &dest, || false, |_| {}).is_err());
+}
