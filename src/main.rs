@@ -125,6 +125,15 @@ fn main() -> Result<(), String> {
                     Workflow::Command(command) => {
                         if matches!(
                             command.split_whitespace().next(),
+                            Some("suggest" | "groups" | "mark-group")
+                        ) {
+                            if let Err(e) = app.suggest(&command) {
+                                app.notice = e
+                            }
+                            continue;
+                        }
+                        if matches!(
+                            command.split_whitespace().next(),
                             Some("open" | "repos" | "alias" | "group" | "forget" | "locate")
                         ) {
                             match app.workspace(&command) {

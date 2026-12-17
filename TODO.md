@@ -177,8 +177,8 @@ and [check runs][checks].
 
 ### Optional assisted workflows
 
-- [ ] Offer an opt-in commit message draft for the reviewed changes.
-- [ ] Preview suggested commit groups and let the user edit each group before committing.
+- [x] Offer an opt-in commit message draft for the reviewed changes.
+- [x] Preview suggested commit groups and let the user edit each group before committing.
 - [ ] Review suggested conflict resolutions per file before applying them.
 
 These items draw on [repository controls][repos], [worktrees][worktrees],

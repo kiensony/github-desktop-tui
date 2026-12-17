@@ -569,3 +569,27 @@ fn local_completion_uses_history_and_preserves_existing_drafts() {
     assert!(app.complete().is_err());
     assert_eq!(app.draft, "Do not overwrite");
 }
+#[test]
+fn offline_suggestions_group_and_mark_files_without_staging() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::app::{Action, App};
+    let mut app = App::default();
+    app.root = p.into();
+    for dir in ["src", "docs"] {
+        fs::create_dir(p.join(dir)).unwrap();
+        fs::write(p.join(dir).join("change"), "a").unwrap()
+    }
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.suggest("groups").unwrap();
+    assert!(app.review.as_ref().unwrap().body.contains("docs"));
+    app.suggest("mark-group 1").unwrap();
+    assert!(app.marked.contains(Path::new("docs/change")));
+    assert_eq!(app.marked.len(), 1);
+    assert!(git(p, &["ls-files"]).is_empty());
+    git(p, &["add", "src"]);
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.suggest("suggest").unwrap();
+    assert!(app.draft.contains("change") && app.composing);
+    assert!(app.suggest("suggest").is_err());
+}
