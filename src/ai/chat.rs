@@ -91,10 +91,16 @@ pub(super) fn complete(model: Model, patch: &str, cancel: &AtomicBool) -> Result
     }
     let json: serde_json::Value = serde_json::from_str(result).map_err(|_| INVALID)?;
     let choice = &json["choices"][0];
-    if choice["finish_reason"] != "stop" || !choice["message"]["tool_calls"].is_null() {
+    let message = &choice["message"];
+    let tools = &message["tool_calls"];
+    if choice["finish_reason"] != "stop"
+        || !(tools.is_null() || tools.as_array().is_some_and(Vec::is_empty))
+        || !message["function_call"].is_null()
+        || !(message["refusal"].is_null() || message["refusal"] == "")
+    {
         return Err("Incomplete model response. Try a smaller change or another model.".into());
     }
-    clean_message(choice["message"]["content"].as_str().ok_or(INVALID)?)
+    clean_message(message["content"].as_str().ok_or(INVALID)?)
 }
 
 #[test]
@@ -115,6 +121,7 @@ fn custom_chat_sends_only_approved_input_and_keeps_secrets_off_command_lines() {
         };
         assert_eq!(send("private", "GDT_SAMPLE_KEY").unwrap(), "Update parser");
         assert_eq!(send("public", "").unwrap(), "Update parser");
+        assert_eq!(send("no-tools", "").unwrap(), "Update parser");
         assert!(
             send("missing", "GDT_ABSENT_KEY")
                 .unwrap_err()
@@ -129,6 +136,9 @@ fn custom_chat_sends_only_approved_input_and_keeps_secrets_off_command_lines() {
             ("bad", "response"),
             ("unsafe", "usable"),
             ("tools", "incomplete"),
+            ("tool-message", "incomplete"),
+            ("function", "incomplete"),
+            ("refusal", "incomplete"),
         ] {
             let error = send(id, "").unwrap_err();
             assert!(error.to_lowercase().contains(hint), "{id} {error}");
@@ -160,7 +170,12 @@ else:
 code = {'auth':401, 'limited':429,'redirect':307}.get(name,200)
 text = 'sensitive' if code != 200 else ('<think>sensitive' if name=='unsafe' else 'Update parser')
 reason = {'long':'length','tools':'tool_calls'}.get(name, 'stop')
-print('sensitive' if name=='bad' else json.dumps(dict(choices=[dict(message=dict(content=text),finish_reason=reason)])))
+message = dict(content=text)
+if name == 'no-tools': message.update(tool_calls=[], function_call=None, refusal=None)
+if name == 'tool-message': message.update(tool_calls=[dict(id='unexpected')])
+if name == 'function': message.update(function_call=dict(name='unexpected'))
+if name == 'refusal': message.update(refusal="sensitive")
+print('sensitive' if name=='bad' else json.dumps(dict(choices=[dict(message=message,finish_reason=reason)])))
 print(code,end='')
 "#).unwrap();
     std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o755)).unwrap();
