@@ -660,12 +660,33 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                 Rect::new(right.x + 1, right.y, width, 1),
                 Target::Key(KeyCode::Char('s')),
             ));
-            if !wide && right.height >= 2 {
-                patch = patch.title_bottom(" ← Files ");
-                mouse.regions.push((
-                    Rect::new(right.x + 1, right.bottom() - 1, 9.min(right.width - 2), 1),
-                    Target::Key(KeyCode::Tab),
-                ));
+            if right.height >= 2 {
+                let mut footer = Rect::new(right.x + 1, right.bottom() - 1, right.width - 2, 1);
+                let back = if wide { "" } else { " ← Files " };
+                if !wide {
+                    let width = (Line::from(back).width() as u16).min(footer.width);
+                    mouse
+                        .regions
+                        .push((Rect { width, ..footer }, Target::Key(KeyCode::Tab)));
+                    footer.x += width;
+                    footer.width -= width;
+                }
+                let toggle = if split.is_some() {
+                    " v Unified "
+                } else if app.split {
+                    " v Split needs 74 cols "
+                } else {
+                    " v Split "
+                };
+                if toggle.len() <= usize::from(footer.width) {
+                    footer.width = toggle.len() as u16;
+                    mouse
+                        .regions
+                        .push((footer, Target::Key(KeyCode::Char('v'))));
+                    patch = patch.title_bottom(format!("{back}{toggle}"));
+                } else if !wide {
+                    patch = patch.title_bottom(back);
+                }
             }
         }
         frame.render_widget(Paragraph::new(lines).block(patch), right);
@@ -736,6 +757,40 @@ fn quick_help_explains_both_drag_handles_and_the_keyboard_fallback() {
         "Esc close help",
     ] {
         assert!(screen.contains(hint), "{hint}");
+    }
+}
+#[cfg(test)]
+#[test]
+fn patch_footer_explains_when_a_selected_split_will_appear() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.focus_patch = true;
+    app.sidebar = Some(34);
+    for (width, split, hint) in [
+        (107, false, "v Split"),
+        (107, true, "v Split needs 74 cols"),
+        (108, true, "v Unified"),
+        (34, true, "v Split needs 74 cols"),
+        (77, true, "v Unified"),
+    ] {
+        app.split = split;
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 18)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let row: String = (0..width)
+            .map(|x| t.backend().buffer()[(x, 16)].symbol())
+            .collect();
+        assert!(row.contains(hint), "{row}");
+        assert_eq!(row.contains("← Files"), width < 78);
+        let end = row.split_once(hint).unwrap().0.chars().count() + hint.len() - 1;
+        assert!(
+            mouse
+                .regions
+                .iter()
+                .any(|(rect, target)| rect.contains((end as u16, 16).into())
+                    && *target == Target::Key(crossterm::event::KeyCode::Char('v')))
+        );
     }
 }
 #[cfg(test)]

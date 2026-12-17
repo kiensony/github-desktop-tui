@@ -165,7 +165,9 @@ with tempfile.TemporaryDirectory() as directory:
              (b"f", b"Find"), (click(89, 23), b"Tab focus"),
              (b":discard", b"discard"), (click(89, 23), b"Tab focus")])
     assert snapshot() == original
-    session([(b"", b"work-only"), (b"[", b"Files 35"), (b"v", b"New"),
+    session([(b"", b"work-only"), (click(44, 22), b"Split needs 74 cols"),
+             (b"[", b"v Unified"), (click(39, 22), b"v Split"),
+             (click(39, 22), b"New"),
              (mouse(72, 9), b"Old 38"), (mouse(82, 9, 32), b"Old 47"),
              (mouse(11, 9, 32), b"Old 28"), (mouse(76, 9, 32), b"Old 42"),
              (mouse(76, 9, release=True), b"Tab focus"),
