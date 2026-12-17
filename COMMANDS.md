@@ -4,13 +4,33 @@ Press : then type a command and Enter. Uppercase words stand for values.
 Brackets indicate optional arguments. Paths at the end may contain spaces.
 Escape cancels. Ctrl-Y confirms the displayed write. Review every path.
 Use j/k, PageUp/PageDown and Home/End to scroll a review.
+Left and Right pan long lines. Home resets the view.
+
+## Top menu and welcome screen
+
+Press m or F10, then Left or Right for a menu and Up or Down for an action.
+Enter selects. Escape cancels. Alt plus a menu initial also works in terminals
+that support it. Disabled entries require an open repository.
+
+- o or Ctrl-O opens recent paths and the folder browser. Type or paste a path,
+  including ~/ paths. Tab switches sections. Right browses, Left goes up,
+  Ctrl-U clears input and Enter opens the selected repository.
+- A opens GitHub Accounts. See the GitHub CLI section below.
+- l lists up to 200 repositories owned by the active GitHub.com account.
+  Type to filter or enter OWNER/REPO. Select with arrows and Enter. Edit
+  the new destination, press Enter to review, then Ctrl-Y to clone and open.
+  Escape during transfer cancels. Inspect any partial directory before retrying.
 
 ## Changes
 
 Tab switches focus. Use j/k to select a file or scroll its patch.
 Use s for staged or worktree changes, r to refresh and / to filter.
 Try :staged, :unstaged, :conflict, :M, :A, :D, :R or :? in the filter.
-Space marks paths across filters. Escape clears marks and filters.
+Space checks a file. Ctrl-A toggles all visible files. Checks survive filtering.
+Escape clears a filter first, then clears checks. Press i to use staged changes.
+[x] includes the full working file, replacing any partially staged version on
+success. Unchecked files keep their staged edits. [S] marks staged versions in
+index mode. An empty checked selection never falls back to the index.
 Use a, u or d for stage, unstage or discard. The index survives discard.
 
 - stage [all|line|hunk]
@@ -23,7 +43,7 @@ New text files support line staging. Use whole paths for mode changes,
 renames, deletions and unstaging newly added files.
 
 - ignore [PATTERN] appends to .gitignore. Defaults to this untracked path.
-- c opens a commit draft. C amends. Enter adds a line. Ctrl-S reviews.
+- c opens a commit draft. C amends staged changes. Enter adds a line. Ctrl-S reviews.
 - Ctrl-A starts a co-author trailer. Backspace edits. Ctrl-U clears.
 - undo returns an unpublished first or single-parent commit to the draft.
   The index stays staged. Clear an existing draft first.
@@ -61,10 +81,11 @@ The conflict estimate checks overlapping paths. Git decides the actual result.
 Rewrites require a linear suffix with a parent. If a sequence stops, refresh
 and inspect its state. Earlier steps can remain applied. Never retry blindly.
 
-## Session repositories and worktrees
+## Recent repositories and worktrees
 
 - open PATH switches repositories. Relative paths start at the worktree root.
-- repos [FILTER] shows this session's recent paths. Use open NUMBER or open ALIAS.
+- repos [FILTER] lists recent paths. Enter opens the top row. Use open NUMBER or open ALIAS.
+  Up to 32 paths persist unless GDT_NO_RECENTS is set. Drafts and aliases last for the session.
 - alias [NAME] and group [LABEL] set or clear labels for the current entry.
 - locate NUMBER PATH repairs a missing entry. forget NUMBER leaves files intact.
 - worktree-add BRANCH PATH checks out an existing local branch.
@@ -84,10 +105,23 @@ and inspect its state. Earlier steps can remain applied. Never retry blindly.
 - During composition, the arrows, Home, End and Delete edit the draft.
   Tab completes a trailing #issue or @login prefix from recent commits or
   an emoji shortcode starting with a colon. Escape retains the draft.
-- suggest starts an editable summary from staged filenames.
+- suggest creates an offline summary from checked or staged filenames.
 - groups suggests folders. mark-group N selects one. Edit marks with Space.
 - resolve ours or resolve theirs previews replacing a conflicted file.
   Compare the proposed contents carefully during rebase. Stage separately.
+
+## AI commit messages
+
+- g or Ctrl-G in a new commit draft opens the model picker. The command ai
+  opens the same picker. Use ai copilot or ai ollama MODEL for direct review.
+- GitHub Copilot sends the diff online through gh copilot. The CLI may download
+  Copilot and use your allowance. Sign in to GitHub.com in Accounts first.
+- Ollama requires curl and a local model served on 127.0.0.1 port 11434.
+- Only checked working files or the staged patch are included. The limit is
+  16 KiB of UTF-8 text. Check context and deleted lines for secrets too.
+- Enter reviews the request. Ctrl-Y sends the displayed patch. Escape cancels
+  but cannot recall sent data. Ctrl-Z restores the previous draft after success.
+- Edit the result. Ctrl-S reviews the commit. Ctrl-Y confirms it separately.
 
 ## Remotes
 
@@ -106,6 +140,17 @@ Use credential helpers. Never include credentials or URL tokens in commands.
   Fetch and compare first. Use the full reviewed remote tip. Ctrl-Y still applies.
 
 ## GitHub CLI
+
+Press A to manage accounts from any repository or from the welcome screen.
+- l starts GitHub.com sign-in. e accepts an Enterprise hostname.
+  Use Ctrl-Y to confirm, then follow gh's browser prompts.
+- Use arrows to select a saved account. Enter or s switches the global active
+  account. d requests local sign-out. Confirm after checking host and login.
+  This affects other gh users on this machine sharing the same configuration.
+- r refreshes saved accounts. L lists repositories for the active account
+  on the selected host. Environment credentials can override normal gh queries.
+- p pins a selected saved identity to this repository. u clears the override.
+  Clones and Copilot use the active saved account on the relevant host.
 
 - login HOST opens gh login. whoami shows the active login. my-repos lists repos.
 - switch-account HOST/USER changes the global gh account on that host.

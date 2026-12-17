@@ -17,13 +17,39 @@ transport uses the user's configured Git credentials, separate from gh identity.
 - Stable Rust, edition 2024, Cargo, rustfmt and Clippy. [Cargo.toml](Cargo.toml)
   selects dependencies and [Cargo.lock](Cargo.lock) records exact versions.
 - Ratatui 0.30 with Crossterm 0.29 handles terminal setup, events and drawing.
-- Standard library processes, channels and threads handle Git and gh. Patch
-  requests and optional background fetches run off the input thread. Manual
-  reviews, writes and external tool handoffs run synchronously.
+- Standard library processes, channels and threads handle Git and gh.
+  Patches, background fetches, account and repository lists, cloning, model
+  discovery and AI drafts use workers. Reviews, ordinary writes and external
+  tool handoffs run synchronously.
+- tempfile creates private preview indexes and Copilot workspaces. rustix
+  signals worker process groups on Unix. serde_json encodes model requests
+  and decodes Ollama responses.
 - The image crate decodes bounded PNG, JPEG, GIF and WebP thumbnails.
   The base64 crate encodes terminal clipboard requests.
-- TestBackend, tempfile and the Python 3.11+ standard library support tests.
+- TestBackend and the Python 3.11+ standard library support tests.
   The Unix pseudo-terminal suite uses the debug binary under target/debug.
+
+## Optional integrations
+
+- GitHub features use the installed GitHub CLI. Accounts reads names from
+  [gh auth status](https://cli.github.com/manual/gh_auth_status) on demand.
+  Browser login temporarily hands the terminal to gh. Local sign-out checks
+  [gh auth logout](https://cli.github.com/manual/gh_auth_logout) for
+  `--no-revoke` or the older local-only behavior.
+- [gh copilot](https://cli.github.com/manual/gh_copilot) runs with a private
+  working directory, a temporary `COPILOT_HOME`, a text attachment and
+  [CLI restrictions](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
+  on tools, instructions, logs and session syncing. The TUI checks help
+  locally before offering the command. No provider receives a patch unless
+  the user confirms a dedicated request.
+- Local AI uses curl with its configuration and proxies disabled. The fixed
+  loopback service supplies [Ollama models](https://docs.ollama.com/api/tags)
+  and [generation](https://docs.ollama.com/api/generate). Model discovery
+  excludes cloud tags and remote aliases. Only an installed model can be
+  selected. Input travels over standard input. Results are bounded.
+- The last 32 repository paths are stored as NUL-separated Unix paths in a
+  mode-0600 file in the XDG state directory. Set `GDT_NO_RECENTS=1` to
+  disable disk history. No draft content or credentials are saved there.
 
 ## Git read operations
 
@@ -72,8 +98,14 @@ python3 tests/terminal.py
 Use `cargo run -- /path/to/repo` with a disposable worktree. Check
 [Changes](CODEBASE.md#changes-and-navigation) with clean, dirty and partially
 staged paths. Verify terminal cleanup, resize and unchanged index after browsing.
-The tests use local repositories and synthetic gh responses. Do not use a
+The tests use local repositories and synthetic gh and curl responses. Do not use a
 personal working copy for mutation tests or publish anything to verify setup.
+
+To stress terminal output handling, use
+`GDT_TEST_READ_SIZE=7 python3 tests/terminal.py`. Check the optimized binary
+with `cargo build --locked --offline --release` when dependencies are cached.
+For AI smoke tests, use only synthetic files in a disposable repository.
+Verify that generating a message alone leaves HEAD, the index and files intact.
 
 For documentation-only changes, check relative links, headings, and whitespace.
 Use `git diff --check` for tracked edits and check newly created files separately.

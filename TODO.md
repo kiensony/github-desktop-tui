@@ -3,7 +3,7 @@
 This backlog maps user-facing workflows from [GitHub Desktop at `aff8f71`][desktop]
 to the Rust TUI. The order follows the [project map](CODEBASE.md#changes-and-navigation).
 **TUI** marks terminal-specific additions or changes to Desktop's interaction model.
-Assisted workflows are opt-in and run locally.
+AI drafts are opt-in and can use GitHub Copilot or an installed Ollama model.
 
 Check a box after verifying the behavior. A feature can take several [function commits](HOW_TO_IMPLEMENT_FUNCTION.md).
 The remote actions below describe product features. They give agents no permission
@@ -14,7 +14,8 @@ to push this project.
 Checked entries cover the implemented terminal workflow. Local Git tests use
 disposable repositories, including a bare remote. GitHub-specific screens and
 actions were exercised offline with synthetic CLI responses and command plans.
-Live authentication, hosted checks, forks, browser forms and publishing still
+Local Ollama generation was exercised with a synthetic diff. Live GitHub account
+sign-in, Copilot, hosted checks, forks, browser forms and publishing still
 need a separate end-to-end check with an authorized account. No project branch
 was pushed. See [COMMANDS.md](COMMANDS.md) for usage and [HANDOFF.md](HANDOFF.md)
 for limitations.
@@ -25,6 +26,8 @@ for limitations.
 
 - [x] **TUI** Open the current directory or a supplied path, including a subdirectory of a worktree.
 - [x] Explain how to recover when Git is missing or the path is outside a repository.
+- [x] **TUI** Launch outside a worktree and open a folder or recent repository with Ctrl-O.
+- [x] **TUI** Navigate the desktop menu bar with F10, arrows, Enter and Escape.
 - [x] Show the repository name, worktree path, current branch, and changed-file count.
 - [x] Distinguish a clean tree, a branch with no commits, and a detached HEAD.
 - [x] List added, modified, renamed, deleted, untracked, and conflicted paths.
@@ -53,6 +56,7 @@ References include the [Changes sidebar][changes], [diff viewers][diff], and
 ### What goes into the commit
 
 - [x] Include or exclude one file, multiple selected files, or the entire change list.
+- [x] Commit checked working files directly while preserving other staged paths.
 - [x] Include or exclude individual hunks and lines in a text diff.
 - [x] **TUI** Stage and unstage selections without losing existing partial changes.
 - [x] Filter by inclusion status and warn when a filter hides changes about to be committed.
@@ -123,6 +127,7 @@ See [history actions][history], [multi-commit operations][operations], and
 - [x] Create a repository with optional README, ignore template, and license.
 - [x] Add an existing local repository, including one without a GitHub remote.
 - [x] Clone by URL or choose a repository from an authenticated account.
+- [x] **TUI** Review the destination and clone from the welcome screen without a worktree.
 - [x] Show clone progress, cancellation, and recovery from a failed clone.
 - [x] Publish a local repository with an explicit owner, name, description, and visibility.
 - [x] Inspect and change the remote URL.
@@ -178,6 +183,7 @@ and [check runs][checks].
 
 - [x] **TUI** Use `gh` for GitHub account access and keep local workflows available when signed out.
 - [x] Support GitHub.com and Enterprise hosts, account switching, and reauthentication.
+- [x] **TUI** Manage stored accounts, browser sign-in and local sign-out from the top menu.
 - [x] Choose an account per repository independently of the Git author identity.
 - [x] Configure author name, email, default branch name, and repository-specific overrides.
 - [x] Set the preferred editor, shell, appearance, accessibility, and notification options.
@@ -187,12 +193,14 @@ and [check runs][checks].
 ### Optional assisted workflows
 
 - [x] Offer an opt-in commit message draft for the reviewed changes.
+- [x] **TUI** Review the AI provider and exact patch, cancel generation and restore a previous draft.
 - [x] Preview suggested commit groups and let the user edit each group before committing.
 - [x] Review suggested conflict resolutions per file before applying them.
 
 These items draw on [repository controls][repos], [worktrees][worktrees],
-[preferences][prefs], and [upstream release notes][releases]. Assisted workflows
-use local history, paths and conflict stages. No provider receives repository data.
+[preferences][prefs], and [upstream release notes][releases]. Filename suggestions,
+groups and conflict previews use local data. AI drafts require explicit
+confirmation before the selected provider receives the reviewed patch.
 
 [desktop]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a
 [menu]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/main-process/menu/build-default-menu.ts

@@ -1,61 +1,130 @@
 # GitHub Desktop TUI
 
-A keyboard-driven Git client for Unix terminals. Start in **Changes** to see
-which branch is active, which files have edits, and what is staged. Press
-`h` for History or `:help` and Enter for the [command guide](COMMANDS.md).
+A keyboard-driven Git client for Unix terminals. Open a repository, inspect
+its changes, choose files and write a commit message in one terminal.
+Local Git workflows work offline. GitHub accounts and AI drafts are optional.
 
 ## Run
 
-Install stable Rust and Git. GitHub integration uses the optional GitHub CLI
-(`gh`). You can inspect and edit local repositories offline.
+Install stable Rust and Git. From this project, launch the app with either
+command.
 
 ```sh
+cargo run --locked
 cargo run --locked -- /path/to/worktree
-cargo install --locked --path .
-github-desktop-tui
 ```
 
-The path can be a subdirectory. Omitting it opens the current directory.
-Setup commands create a new directory. Review any generated files, including
-the year and copyright holder placeholders in the MIT template.
+To run it from any folder, use `cargo install --locked --path .` and then
+`github-desktop-tui`. The app opens the containing worktree, or shows a
+welcome screen when started outside Git.
+
+## Start here
+
+Press **m** or **F10** for the top menu. Use the arrows to move, Enter to
+choose and Escape to go back. You can also use Alt and the first letter of
+a menu when your terminal passes that combination through.
+
+| Key | Action |
+| --- | --- |
+| `o` or Ctrl-O | **Open repository** from recent paths, browse local folders or paste a path. |
+| `A` | **GitHub accounts** for browser sign-in, switching and local sign-out. |
+| `l` | **Clone repository** from your GitHub account or enter `OWNER/REPO`. |
+| Space / Ctrl-A | Check one changed file / toggle all files visible in the filter. |
+| `i` | Return to committing the staged versions in the Git index. |
+| `c` / `g` | Write a commit message / generate an editable AI draft. |
+| `h` / `b` | View history / branches. |
+| `?` / `:help` | Show keyboard shortcuts / open the [command guide](COMMANDS.md) with Enter. |
+| `q` | Exit from Changes or the welcome screen. |
+
+### Open or clone
+
+The repository picker shows the current folder above the path field. Type
+a path, use `~/`, or navigate with the arrows. Right browses inside a folder,
+Left goes up, and Tab switches between recent paths and folders. Enter opens
+a worktree or browses a directory. A failed open keeps the previous worktree.
+
+Install [GitHub CLI](https://cli.github.com/) for GitHub access. In Accounts,
+choose GitHub.com or GitHub Enterprise, review the host and press Ctrl-Y.
+Follow the [browser sign-in prompts](https://cli.github.com/manual/gh_auth_login)
+in the terminal. GitHub CLI manages credentials and can fall back to a
+plain-text file if the system credential store is unavailable.
+
+After sign-in, press `l` from the welcome screen or Changes. Filter your
+repositories or type `OWNER/REPO`. Press Enter, choose a new folder and
+press Enter again. Review the source and destination before Ctrl-Y starts
+the clone. Escape cancels a transfer. Check for a partial folder before
+retrying. In Accounts, uppercase `L` uses the active account on the selected
+host.
+
+## Commit selected files
+
+1. Select a row with arrows or `j` and `k`. The two status columns show the
+   **index** and **working tree**. A dot means unchanged. `M M` means both
+   have edits. Press `s` to compare patches and `r` after an external edit.
+2. Press **Space** on each file to include. **[x]** includes its full working
+   version, including unstaged edits. Other staged files stay staged.
+   Use `/` to filter and Ctrl-A to toggle the visible rows.
+3. For partial staging, press **i**. **[S]** marks the staged versions that
+   will be committed. Use `a` or `u` to review staging or unstaging, or
+   scroll a hunk header to the top and run `:stage hunk`.
+4. Press **c** to write a summary and optional description, or **g** for AI.
+   Press **Ctrl-S** to review the target branch, message and patch.
+   Check warnings for hidden paths or replaced staged versions.
+5. **Ctrl-Y** creates the local commit. Escape cancels the review and keeps
+   the draft. Press `h` to inspect the result.
+
+### Generate an AI draft
+
+Press **g** in Changes or **Ctrl-G** in a new commit draft. Choose a provider
+and press Enter to review the exact diff. Check the filenames, context and
+added or deleted lines for sensitive information. **Ctrl-Y sends that patch**
+to the chosen provider. The app never sends the existing draft. It accepts
+UTF-8 text patches up to 16 KiB. Select fewer files or stage a smaller hunk
+for larger changes.
+
+- **GitHub Copilot** uses [gh copilot](https://cli.github.com/manual/gh_copilot)
+  and the saved GitHub.com sign-in. Use a recent GitHub CLI with Copilot
+  support and an account with [Copilot access](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli).
+  The first request may download Copilot CLI and consume AI allowance.
+- **Ollama** uses `curl` and an installed text model served on
+  `127.0.0.1:11434`. Start [Ollama](https://docs.ollama.com/) and check
+  `ollama list`. The app only offers installed local text models. Verify
+  that you trust the service running on that port.
+- **Offline filename suggestion** is available with `:suggest`. It uses
+  filenames and Git status without calling a model.
+
+Escape stops waiting for an AI draft. It cannot recall data already sent.
+A failed, cancelled or outdated response leaves the existing draft alone.
+Review and edit a successful result, or press Ctrl-Z to restore the prior
+text. Creating a commit requires a separate Ctrl-S review and Ctrl-Y.
+
+## Repository setup from the shell
 
 ```sh
 github-desktop-tui --init my-project --readme --rust-ignore --mit
 github-desktop-tui --clone OWNER/REPO new-directory
 ```
 
-Clone accepts a GitHub URL, an absolute local path or a local file URL.
-Press q during transfer to cancel. A failed clone may leave a partial folder.
-Check it before retrying with a fresh destination.
-
-## Review a change
-
-1. Use the arrows or `j` and `k` to select a file. The **I** column shows the
-   index and **W** shows the worktree. A dot means unchanged. `M M` means
-   the file has both staged and unstaged modifications.
-2. Press `s` to compare the two patches. Use Tab to focus the patch and
-   `f` to find text. Press `r` after an external edit.
-3. Mark files with Space, then press `a` to review staging. For a single hunk,
-   scroll its header to the first patch row and enter `:stage hunk`.
-4. Check the target and the preview. Escape cancels. Ctrl-Y confirms.
-5. Press `c`, type a summary and optional description, then press Ctrl-S.
-   Review the entire index, including anything hidden by a filter.
-   Ctrl-Y creates the commit. Press `h` to inspect it and `q` in Changes to exit.
+Both commands require a new folder. Review generated files, including the
+year and copyright holder placeholders in the MIT template. The clone
+command also accepts a GitHub URL, an absolute local path or a local file
+URL. Press q during a command-line transfer to cancel.
 
 ## Scope and safety
 
-- Open trusted repositories. Installed Git hooks, filters and configured tools
-  can run with your permissions. Never paste credentials into commands.
-- Review writes before confirming. A changed preview requires a fresh review.
-  Git operations with several steps can stop partway through. Inspect the
-  worktree before continuing. Escape cancels a pending review.
+- Open trusted repositories. Git hooks, filters and configured tools can
+  run with your permissions. Never paste credentials into commands.
+- Reviews expire when their inputs change. Multi-step operations can stop
+  partway through. If a commit was created but the index needs review,
+  inspect history and staged paths before doing anything else.
 - Discard permanently removes selected unstaged edits and untracked files.
-  Staged content stays in the index. A branch rewrite can affect collaborators.
-- Drafts, recent paths, aliases, groups and background fetch choices last for
-  the session. Git configuration and completed operations persist.
-- GitHub actions have offline integration coverage. Live hosted workflows
-  and browser handoffs still require verification with an authorized account.
-- Current limits include Unix paths, a 1 MiB file patch limit, bounded review
-  output and synchronous command reviews and writes. See the
-  [project map](CODEBASE.md), [checks](TECHSTACK.md#development-checks)
-  and [feature checklist](TODO.md).
+  A branch rewrite can affect collaborators.
+- The app keeps the last 32 paths in a private file under
+  `$XDG_STATE_HOME/github-desktop-tui/repositories` or
+  `~/.local/state/github-desktop-tui/repositories`. Set `GDT_NO_RECENTS=1`
+  to skip reading and writing that file. Drafts, checks, aliases, groups
+  and background fetch choices stay in memory for the session.
+- Live hosted workflows still need verification with an authorized account.
+  See [verification notes](HANDOFF.md), the [project map](CODEBASE.md),
+  [development checks](TECHSTACK.md#development-checks) and
+  [feature checklist](TODO.md).

@@ -1,6 +1,6 @@
 # Project map
 
-The Rust binary opens a worktree in Changes. See [README.md](README.md) for
+The Rust binary starts in Changes or the welcome screen. See [README.md](README.md) for
 setup, [COMMANDS.md](COMMANDS.md) for controls and [TODO.md](TODO.md) for
 feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 
@@ -12,16 +12,24 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [src/setup.rs](src/setup.rs) | Create repositories and clone into unused paths |
 | [src/lib.rs](src/lib.rs) | Modules shared by binary and tests |
 | [src/app.rs](src/app.rs) | Selection, filters, requests and shared state |
-| [Session state](src/app/session.rs) | Repository switching and preferences |
+| [Session state](src/app/session.rs) | Recent paths, checked files, repository drafts and preferences |
+| [Local picker](src/app/picker.rs) | Raw worktree paths and directory listing |
+| [Clone dialog](src/app/clone.rs) | Account repository filter, destination, progress and cancellation |
 | [Fetch worker](src/app/fetch.rs) | Background fetch opt-in and scheduling |
 | [Image comparison](src/app/image.rs) | Bounded before and after thumbnails |
-| [Local suggestions](src/app/suggestions.rs) | Drafts, groups and completion |
+| [Drafts](src/app/suggestions.rs) | Local suggestions, completion and application of fresh AI results |
+| [AI worker](src/ai.rs) | Model detection, provider requests, output validation and cancellation |
 | [src/input.rs](src/input.rs) | Keyboard bindings and modal focus |
+| [Menu](src/input/menu.rs) and [clone controls](src/input/clone.rs) | Shortcut routing and review transitions |
+| [Picker](src/ui/picker.rs) and [clone view](src/ui/clone.rs) | Folder navigation, owned repositories and progress |
+| [Accounts](src/ui/accounts.rs) and [model picker](src/ui/ai.rs) | Authentication and message-generation screens |
 | [src/ui.rs](src/ui.rs) | Stateless Ratatui rendering, escaping, numbered and paired patches |
 | [src/git/mod.rs](src/git/mod.rs) | Git process boundary and worktree discovery |
 | [src/git/status.rs](src/git/status.rs) | NUL-delimited porcelain v2 parser |
 | [src/git/diff.rs](src/git/diff.rs) | File patches and line or hunk selection |
+| [Checked commits](src/git/selection.rs) | Temporary indexes, object isolation and path reconciliation |
 | [src/github.rs](src/github.rs) | Optional GitHub CLI process boundary |
+| [GitHub accounts](src/github/accounts.rs) | Saved identities, login, account switching and local logout |
 
 ## Review and execution
 
@@ -36,6 +44,7 @@ attempted writes and preserves failed drafts.
 | --- | --- |
 | [workflow.rs](src/workflow.rs) | Command routing, review snapshots and execution |
 | [index.rs](src/workflow/index.rs) | File and patch selection, commit, amend and undo |
+| [AI review](src/workflow/ai.rs) | Provider consent, scope and exact patch |
 | [history.rs](src/workflow/history.rs) | Read-only views, reorder and squash |
 | [refs.rs](src/workflow/refs.rs) | Branches, tags and stashes |
 | [integration.rs](src/workflow/integration.rs) | History operations and conflict recovery |
@@ -54,13 +63,30 @@ longer match. Rendering never runs Git. History opens as a scrollable view,
 leaving Changes intact. Per-repository session settings are independent of
 the Git index.
 
+## Checked commits and message generation
+
+Space starts explicit file selection. The normal index mode preserves staged
+hunks. Checked mode uses full working files. An empty checked set blocks
+writes until the user makes a selection or switches modes.
+
+A checked preview starts from HEAD in a temporary index with a private object
+directory. Confirmation rebuilds and compares the selection. Git commits
+through a separate index and runs configured hooks. Before reconciling just
+the approved paths, the app compares the branch, parent, committed tree and
+original index entries. A mismatch after a commit asks the user to inspect
+the resulting state.
+
+AI generation is a separate review. The worker receives the approved patch.
+The app recomputes it before dispatch and on return. Cancellation or a changed
+patch preserves the previous draft. Applying a result opens the editor.
+
 ## Tests and contributor guides
 
 - Unit tests beside production code cover parsers, state, input and TestBackend.
 - [Repository tests](tests/repository.rs) exercise disposable worktrees and
   local transport. [CLI tests](tests/cli.rs) verify startup errors.
 - [Terminal scenarios](tests/terminal.py) use a pseudo-terminal, actual Git
-  and a test-only gh substitute for hosted actions.
+  and test-only gh and curl substitutes for GitHub and AI workflows.
 - [Technology and checks](TECHSTACK.md), [conventions](CODING_CONVENTION.md)
   and [function commits](HOW_TO_IMPLEMENT_FUNCTION.md) describe development.
   See [AGENTS.md](AGENTS.md) for repository instructions.
