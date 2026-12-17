@@ -206,7 +206,7 @@ pub fn render(frame: &mut Frame, app: &App) {
                 if active == Some(i) { focus } else { base },
             ));
         }
-        if !modal && width >= total + 12 {
+        if !modal && width >= total + 13 {
             tabs.push(Span::styled(
                 format!("{:>pad$}", "m / F10 Menu ", pad = width - total),
                 base.cyan(),
@@ -238,6 +238,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     } else {
         "Esc close  Open a repository first"
     };
+    frame.render_widget(ratatui::widgets::Clear, footer);
     frame.render_widget(Paragraph::new(hints).style(focus), footer);
     let width = available.width.min(35);
     let height = available.height.min(items.len() as u16 + 2);
@@ -976,4 +977,17 @@ fn draft_ai_review_prioritizes_send_consent_over_composer_shortcuts() {
     });
     let view = draw(&app);
     assert!(view.contains("Ctrl-Y send") && !view.contains("Ctrl-S"));
+}
+#[cfg(test)]
+#[test]
+fn dropdown_hides_inactive_footer_shortcuts() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.menu = Some(Default::default());
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(110, 18)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let screen = format!("{}", t.backend());
+    assert!(screen.contains("Esc close"));
+    assert!(!screen.contains("Tab focus"));
 }
