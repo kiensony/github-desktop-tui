@@ -17,9 +17,10 @@ pub fn clone_repo(
     let parent = target
         .parent()
         .ok_or("Choose a folder inside a writable directory.")?;
-    let mut cmd = if Path::new(source).is_absolute() {
+    let mut cmd = if Path::new(source).is_absolute() || source.starts_with("file:///") {
         let mut cmd = Command::new("git");
-        cmd.args(["clone", "--progress", "--", source]).arg(&target);
+        cmd.args(["clone", "--no-local", "--progress", "--", source])
+            .arg(&target);
         cmd
     } else {
         if source.starts_with('-')
@@ -80,6 +81,7 @@ pub fn clone_repo(
     if !status.success() {
         return Err("Clone failed. Check gh auth status, access and any partial destination. Retry with a new path.".into());
     }
+    eprintln!("\rClone complete 100%   ");
     Ok(())
 }
 use std::{ffi::OsString, fs, path::Path};

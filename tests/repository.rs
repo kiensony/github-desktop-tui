@@ -980,3 +980,37 @@ fn rejected_secrets_and_literal_no_index_avoid_misleading_success() {
     let err = run_git(p, &["commit", "--allow-empty", "-m", "empty"], None, 1024).unwrap_err();
     assert!(!err.contains("PRIVATE_EXAMPLE") && err.contains("secret"));
 }
+#[test]
+fn clone_progress_reports_counts_and_failure_recovery_without_raw_output() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::setup::clone_repo;
+    git(p, &["commit", "--allow-empty", "-m", "base"]);
+    let out = tempfile::tempdir().unwrap();
+    let failed = clone_repo(
+        out.path().join("missing").to_str().unwrap(),
+        &out.path().join("bad"),
+        || false,
+    )
+    .unwrap_err();
+    assert!(failed.contains("Retry") && !failed.contains("missing"));
+    let mut polls = 0;
+    let cancelled = clone_repo(p.to_str().unwrap(), &out.path().join("stopped"), || {
+        polls += 1;
+        polls == 2
+    })
+    .unwrap_err();
+    assert!(cancelled.contains("cancelled"));
+    let result = Command::new(env!("CARGO_BIN_EXE_github-desktop-tui"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .args(["--clone", &format!("file://{}", p.display())])
+        .arg(out.path().join("complete"))
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&result.stderr).contains("100%"));
+    assert_eq!(
+        git(&out.path().join("complete"), &["log", "-1", "--format=%s"]),
+        b"base\n"
+    );
+}

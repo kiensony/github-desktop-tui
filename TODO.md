@@ -113,8 +113,8 @@ See [history actions][history], [multi-commit operations][operations], and
 
 - [x] Create a repository with optional README, ignore template, and license.
 - [x] Add an existing local repository, including one without a GitHub remote.
-- [ ] Clone by URL or choose a repository from an authenticated account.
-- [ ] Show clone progress, cancellation, and recovery from a failed clone.
+- [x] Clone by URL or choose a repository from an authenticated account.
+- [x] Show clone progress, cancellation, and recovery from a failed clone.
 - [ ] Publish a local repository with an explicit owner, name, description, and visibility.
 - [x] Inspect and change the remote URL.
 - [x] Configure a fork's upstream and choose where contributions should go.
