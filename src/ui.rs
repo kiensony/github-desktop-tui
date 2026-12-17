@@ -274,15 +274,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     };
     frame.render_widget(ratatui::widgets::Clear, footer);
     frame.render_widget(Paragraph::new(hints).style(focus), footer);
-    if !footer.is_empty() {
-        mouse.regions.push((
-            Rect {
-                width: footer.width.min(9),
-                ..footer
-            },
-            Target::Key(Esc),
-        ));
-    }
+    mouse.shortcuts(footer, hints);
     let width = available.width.min(35);
     let height = available.height.min(items.len() as u16 + 2);
     let popup = Rect::new(
@@ -351,39 +343,46 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         Constraint::Length(1),
     ])
     .areas(area);
-    let hints = if mouse.drag.is_some()
-        && let Some(width) = app.sidebar_width(area.width)
-    {
+    let dragging = mouse.drag.is_some();
+    let mut buttons = |keys: &'static str| {
+        mouse.shortcuts(bottom, keys);
+        keys.to_owned()
+    };
+    let hints = if dragging && let Some(width) = app.sidebar_width(area.width) {
         format!(
             "Files {width} • Patch {}    Release to finish    \\ reset",
             area.width - width
         )
     } else if app.composing && app.review.is_none() {
         if app.notice.is_empty() {
-            "Esc keep  Ctrl-S review  Ctrl-G AI  Ctrl-A co-author  Tab complete".into()
+            buttons("Esc keep  Ctrl-S review  Ctrl-G AI  Ctrl-A co-author  Tab complete")
         } else {
-            format!("Esc keep  Ctrl-S review  {}", safe(&app.notice))
+            format!(
+                "{}  {}",
+                buttons("Esc keep  Ctrl-S review"),
+                safe(&app.notice)
+            )
         }
     } else if let Some(plan) = &app.review {
         if app.armed {
-            "Esc cancel • Ctrl-Y again to confirm".into()
+            buttons("Esc cancel  Ctrl-Y again to confirm")
         } else if plan.steps.is_empty() {
             if plan.title.starts_with("history") {
-                "Esc back  j/k select top  Enter details".into()
+                buttons("Esc back  j/k select top  Enter details")
             } else if plan.title.split_whitespace().next() == Some("repos") {
-                "Esc back  j/k select top  Enter open repository".into()
+                buttons("Esc back  j/k select top  Enter open repository")
             } else {
-                "Esc back  j/k scroll".into()
+                buttons("Esc back  j/k scroll")
             }
         } else if height < 8 || area.width < 40 {
-            "Esc cancel • enlarge terminal".into()
+            buttons("Esc cancel  enlarge terminal")
         } else if matches!(
             plan.steps.as_slice(),
             [crate::workflow::Step::Generate { .. }]
         ) {
-            "Esc cancel  Ctrl-Y send patch  j/k scroll  ←→ pan  Home reset".into()
+            buttons("Esc cancel  Ctrl-Y send patch  j/k scroll  ←→ pan  Home reset")
         } else {
-            "Esc cancel  Ctrl-Y confirm  j/k scroll  ←→ pan  Home reset".into()
+            buttons("Esc cancel  Ctrl-Y confirm  j/k scroll  ←→ pan  Home reset")
         }
     } else if let Some(cmd) = &app.command {
         format!(": {}▏", safe(cmd))
@@ -394,13 +393,13 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             safe(q)
         )
     } else if app.help {
-        "Esc close help".into()
+        buttons("Esc close help")
     } else if app.status.is_none() && app.notice.is_empty() {
-        "q quit  o Open repository  A Accounts  ? help".into()
+        buttons("q quit  o Open repository  A Accounts  ? help")
     } else if !app.notice.is_empty() {
-        format!("q quit  {}", safe(&app.notice))
+        format!("{}  {}", buttons("q quit"), safe(&app.notice))
     } else {
-        HINTS.to_owned()
+        buttons(HINTS)
     };
     let pan = if app.command.is_some() || app.editing.is_some() {
         Line::from(hints.as_str())

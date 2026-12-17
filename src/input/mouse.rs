@@ -30,6 +30,53 @@ pub enum Response {
 }
 
 impl Mouse {
+    /// The footer's static shortcut labels share the keyboard bindings.
+    /// Notices, editable text and confirmation buttons never use this path.
+    pub(crate) fn shortcuts(&mut self, area: Rect, labels: &'static str) {
+        use KeyCode::*;
+        let mut x = area.x;
+        for label in labels.split("  ") {
+            if x >= area.right() || area.height == 0 {
+                break;
+            }
+            let width = (ratatui::text::Line::from(label).width() as u16).min(area.right() - x);
+            let rect = Rect::new(x, area.y, width, 1);
+            x = rect.right().saturating_add(2);
+            let key = label.split_whitespace().next().unwrap_or("");
+            let target = match key {
+                "Esc" => Target::Key(Esc),
+                "Space" => Target::Key(Char(' ')),
+                "Tab" => Target::Key(Tab),
+                "Enter" => Target::Key(Enter),
+                "Home" => Target::Key(Home),
+                "←" => Target::Key(Left),
+                "→" => Target::Key(Right),
+                "Ctrl-A" => Target::Control('a'),
+                "Ctrl-S" => Target::Control('s'),
+                "Ctrl-G" => Target::Control('g'),
+                "Ctrl-U" => Target::Control('u'),
+                "↑↓" | "←→" | "j/k" => {
+                    let (first, next) = match key {
+                        "↑↓" => (Up, Down),
+                        "j/k" => (Down, Up),
+                        _ => (Left, Right),
+                    };
+                    self.regions
+                        .push((Rect { width: 1, ..rect }, Target::Key(first)));
+                    let step = if key == "j/k" { 2 } else { 1 };
+                    if width > step {
+                        self.regions
+                            .push((Rect::new(rect.x + step, area.y, 1, 1), Target::Key(next)));
+                    }
+                    continue;
+                }
+                _ if key.len() == 1 => Target::Key(Char(key.as_bytes()[0] as char)),
+                _ => continue,
+            };
+            self.regions.push((rect, target));
+        }
+    }
+
     pub fn event(&mut self, app: &mut App, event: MouseEvent) -> Response {
         use MouseEventKind::*;
         let pos = Position::new(event.column, event.row);
@@ -196,6 +243,37 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn footer_only_dispatches_visible_static_controls_for_the_active_dialog() {
+        use KeyCode::{Char, Esc};
+        let mut app = App::default();
+        app.status = Some(parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+        let mut mouse = Mouse::default();
+        let click = |a: &mut App, m: &mut Mouse, x| match send(a, m, Down(MouseButton::Left), x, 17)
+        {
+            Response::Key(k) => Some(k),
+            _ => None,
+        };
+        assert_eq!(click(&mut app, &mut mouse, 22), Some(Char(' ').into()));
+        assert_eq!(click(&mut app, &mut mouse, 32), Some(Char('c').into()));
+        assert_eq!(
+            click(&mut app, &mut mouse, 49),
+            Some(KeyEvent::new(Char('a'), KeyModifiers::CONTROL))
+        );
+        app.composing = true;
+        assert_eq!(click(&mut app, &mut mouse, 2), Some(Esc.into()));
+        assert_eq!(
+            click(&mut app, &mut mouse, 17),
+            Some(KeyEvent::new(Char('s'), KeyModifiers::CONTROL))
+        );
+        app.notice = "Ctrl-Y confirm  Ctrl-G AI".into();
+        assert_eq!(click(&mut app, &mut mouse, 26), None);
+        assert_eq!(click(&mut app, &mut mouse, 46), None);
+        app.composing = false;
+        app.command = Some("Ctrl-Y confirm".into());
+        assert_eq!(click(&mut app, &mut mouse, 4), None);
     }
 
     #[test]
