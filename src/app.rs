@@ -1,0 +1,154 @@
+use crate::{
+    git::{
+        diff::{Kind, Options},
+        status::{Change, Status},
+    },
+    ui::{Row, numbered},
+};
+use std::path::PathBuf;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    pub id: u64,
+    pub root: PathBuf,
+    pub file: Change,
+    pub kind: Kind,
+    pub opts: Options,
+}
+#[derive(Default)]
+pub struct App {
+    pub root: PathBuf,
+    pub status: Option<Status>,
+    pub visible: Vec<Change>,
+    pub selected: usize,
+    pub filter: String,
+    pub kind: Kind,
+    pub opts: Options,
+    pub loading: bool,
+    pub rows: Vec<Row>,
+    pub scroll: usize,
+    pub horizontal: usize,
+    pub focus_patch: bool,
+    pub help: bool,
+    pub notice: String,
+    pub editing: Option<String>,
+    pub tab_width: usize,
+    pub pending: Option<Request>,
+    generation: u64,
+}
+pub enum Action {
+    Refresh(Status),
+    Move(isize),
+    Toggle,
+    Filter(String),
+    Reload,
+    Loaded(Request, Result<String, String>),
+}
+impl App {
+    pub fn update(&mut self, action: Action) -> Option<Request> {
+        let previous = self.visible.get(self.selected).cloned();
+        match action {
+            Action::Loaded(req, result) => {
+                if self.pending.as_ref() == Some(&req) {
+                    self.pending = None;
+                    self.loading = false;
+                    self.rows = numbered(&result.unwrap_or_else(|e| e));
+                }
+                return None;
+            }
+            Action::Move(by) => {
+                self.selected = self
+                    .selected
+                    .saturating_add_signed(by)
+                    .min(self.visible.len().saturating_sub(1))
+            }
+            Action::Toggle => {
+                self.kind = if self.kind == Kind::Staged {
+                    Kind::Unstaged
+                } else {
+                    Kind::Staged
+                }
+            }
+            Action::Reload => {}
+            action => {
+                match action {
+                    Action::Refresh(s) => self.status = Some(s),
+                    Action::Filter(q) => self.filter = q,
+                    _ => unreachable!(),
+                }
+                let q = self.filter.to_lowercase();
+                self.visible = self
+                    .status
+                    .iter()
+                    .flat_map(|s| &s.files)
+                    .filter(|f| {
+                        let [x, y] = f.xy;
+                        match q.as_str() {
+                            ":staged" => x != b'.' && !f.conflict,
+                            ":unstaged" => y != b'.',
+                            ":conflict" => f.conflict,
+                            _ if q.starts_with(':') && q.len() == 2 => {
+                                f.xy.contains(&q.as_bytes()[1].to_ascii_uppercase())
+                            }
+                            _ => std::iter::once(&f.path)
+                                .chain(&f.old)
+                                .any(|p| p.to_string_lossy().to_lowercase().contains(&q)),
+                        }
+                    })
+                    .cloned()
+                    .collect();
+                self.selected = self
+                    .visible
+                    .iter()
+                    .position(|f| previous.as_ref().is_some_and(|p| p.path == f.path))
+                    .unwrap_or(0);
+            }
+        }
+        self.scroll = 0;
+        self.horizontal = 0;
+        self.rows.clear();
+        self.pending = None;
+        self.loading = false;
+        let file = self.visible.get(self.selected)?.clone();
+        if file.xy[0] == b'.' {
+            self.kind = Kind::Unstaged
+        } else if file.xy[1] == b'.' {
+            self.kind = Kind::Staged
+        }
+        self.generation += 1;
+        self.loading = true;
+        self.pending = Some(Request {
+            id: self.generation,
+            root: self.root.clone(),
+            file,
+            kind: self.kind,
+            opts: self.opts,
+        });
+        self.pending.clone()
+    }
+}
+#[cfg(test)]
+#[test]
+fn reselects_paths_and_ignores_late_patches() {
+    use crate::git::status::parse_status;
+    let mut app = App::default();
+    assert!(app.update(Action::Move(1)).is_none());
+    let status =
+        parse_status(b"# branch.head main\0# branch.oid abc\0? a\0\x001 MM N... a b c d e z\0")
+            .unwrap();
+    let old = app.update(Action::Refresh(status.clone())).unwrap();
+    let current = app.update(Action::Move(1)).unwrap();
+    assert_eq!(current.file.path, PathBuf::from("z"));
+    app.update(Action::Loaded(old, Ok("obsolete".into())));
+    assert!(app.loading && app.rows.is_empty());
+    app.update(Action::Loaded(current, Ok("fresh".into())));
+    assert_eq!(app.rows[0].text, "fresh");
+    assert_eq!(app.update(Action::Toggle).unwrap().kind, Kind::Staged);
+    let mut changed = status;
+    changed.files.remove(0);
+    let req = app.update(Action::Refresh(changed)).unwrap();
+    assert_eq!(req.kind, Kind::Staged);
+    assert_eq!(req.file.path, PathBuf::from("z"));
+    assert!(app.update(Action::Filter("missing".into())).is_none());
+    assert!(app.visible.is_empty());
+    assert!(app.update(Action::Filter(":staged".into())).is_some());
+}
