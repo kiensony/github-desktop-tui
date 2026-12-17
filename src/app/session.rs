@@ -267,3 +267,30 @@ impl App {
         Ok(())
     }
 }
+#[cfg(test)]
+#[test]
+fn picker_lists_recents_parent_and_repository_folders_without_opening_them() {
+    use super::{Location, Picker};
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    for dir in ["z nested", "a repo", "repo2", ".git"] {
+        std::fs::create_dir(p.join(dir)).unwrap();
+    }
+    std::fs::create_dir(p.join("a repo/.git")).unwrap();
+    std::fs::write(p.join("repo2/.git"), "gitdir: somewhere").unwrap();
+    std::fs::write(p.join("notes"), "").unwrap();
+    let saved = Saved {
+        path: p.join("missing"),
+        ..Saved::default()
+    };
+    let picker = Picker::browse(p, &[saved]).unwrap();
+    assert_eq!(picker.entries.len(), 6);
+    assert_eq!(picker.entries[0].kind, Location::Recent);
+    assert_eq!(picker.entries[1].kind, Location::Here);
+    assert_eq!(picker.entries[2].kind, Location::Parent);
+    assert_eq!(picker.entries[3].path, p.join("a repo"));
+    assert_eq!(picker.entries[3].kind, Location::Repository);
+    assert_eq!(picker.entries[4].kind, Location::Repository);
+    assert_eq!(picker.entries[5].kind, Location::Folder);
+    assert!(Picker::browse(&p.join("notes"), &[]).is_err());
+}

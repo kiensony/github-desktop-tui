@@ -1,5 +1,7 @@
 mod fetch;
 mod image;
+mod picker;
+pub use picker::{Location, Picker};
 mod session;
 mod suggestions;
 use crate::{
@@ -24,6 +26,7 @@ pub struct Request {
 
 #[derive(Default)]
 pub struct App {
+    pub picker: Option<Picker>,
     pub caret: usize,
     pub images: [Vec<ratatui::text::Line<'static>>; 2],
     pub watches: Vec<Watch>,
