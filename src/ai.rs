@@ -156,3 +156,48 @@ pub fn local_models(data: &[u8]) -> Result<Vec<String>, String> {
     candidates.sort();
     Ok(candidates.into_iter().map(|(_, model)| model).collect())
 }
+#[cfg(test)]
+#[test]
+fn local_model_queries_stay_on_loopback_and_never_put_code_in_argv() {
+    let list = ollama_command(false);
+    let args: Vec<_> = list.get_args().collect();
+    assert_eq!(args[0], "-q");
+    assert_eq!(args.last().unwrap(), &"http://127.0.0.1:11434/api/tags");
+    let generate = ollama_command(true);
+    let args: Vec<_> = generate.get_args().map(|a| a.to_string_lossy()).collect();
+    assert!(args.windows(2).any(|s| s == ["--data-binary", "@-"]));
+    assert!(args.windows(2).any(|s| s == ["--noproxy", "*"]));
+    assert_eq!(args.last().unwrap(), "http://127.0.0.1:11434/api/generate");
+}
+
+pub fn ollama_command(generate: bool) -> Command {
+    let mut curl = Command::new("curl");
+    curl.env_clear();
+    if let Some(path) = std::env::var_os("PATH") {
+        curl.env("PATH", path);
+    }
+    // -q must be the first argument to suppress the user's .curlrc.
+    curl.args([
+        "-q",
+        "--silent",
+        "--fail",
+        "--noproxy",
+        "*",
+        "--proto",
+        "=http",
+        "--connect-timeout",
+        "2",
+    ]);
+    if generate {
+        curl.args([
+            "--header",
+            "Content-Type: application/json",
+            "--data-binary",
+            "@-",
+            "http://127.0.0.1:11434/api/generate",
+        ]);
+    } else {
+        curl.arg("http://127.0.0.1:11434/api/tags");
+    }
+    curl
+}
