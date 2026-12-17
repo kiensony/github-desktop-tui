@@ -1197,3 +1197,44 @@ fn previews_checked_worktree_files_without_staging_or_leaking_blobs() {
     marked.insert("nonexistent".into());
     assert!(selection::prepare(p, &status, &marked, true).is_err());
 }
+#[test]
+fn checked_commit_keeps_unselected_index_and_rejects_stale_content() {
+    let d = repo();
+    let p = d.path();
+
+    use std::collections::BTreeSet;
+    fs::write(p.join("-*\n"), "first").unwrap();
+    fs::write(p.join("later"), "staged").unwrap();
+    git(p, &["add", "later"]);
+    fs::write(p.join("later"), "unstaged").unwrap();
+    let status = inspect(p).unwrap().1;
+    let checked = BTreeSet::from(["-*\n".into()]);
+    let preview = selection::prepare(p, &status, &checked, true).unwrap();
+    let commit = || selection::commit(p, &status, &checked, &preview.entries, b"initial");
+    fs::write(p.join("-*\n"), "changed").unwrap();
+    assert!(commit().is_err());
+    assert_eq!(git(p, &["ls-files", "-z"]), b"later\0");
+    fs::write(p.join("-*\n"), "first").unwrap();
+    commit().unwrap();
+    assert_eq!(
+        git(p, &["ls-tree", "-r", "-z", "--name-only", "HEAD"]),
+        b"-*\n\0"
+    );
+    assert_eq!(git(p, &["show", ":later"]), b"staged");
+    assert_eq!(fs::read(p.join("later")).unwrap(), b"unstaged");
+    git(p, &["mv", "--", "-*\n", "renamed"]);
+    fs::write(p.join("renamed"), "edited after staging").unwrap();
+    let checked = BTreeSet::from(["renamed".into()]);
+    let status = inspect(p).unwrap().1;
+    let preview = selection::prepare(p, &status, &checked, true).unwrap();
+    selection::commit(p, &status, &checked, &preview.entries, b"rename").unwrap();
+    assert_eq!(git(p, &["show", "HEAD:renamed"]), b"edited after staging");
+    assert_eq!(
+        git(p, &["ls-tree", "-r", "-z", "--name-only", "HEAD"]),
+        b"renamed\0"
+    );
+    assert_eq!(
+        git(p, &["diff", "--cached", "--name-only", "-z"]),
+        b"later\0"
+    );
+}

@@ -158,3 +158,56 @@ pub fn prepare(
         diff,
     })
 }
+
+/// Run only after approval. Keep the user's index untouched through the
+/// commit (including failing hooks), then reconcile only the checked paths.
+pub fn commit(
+    root: &Path,
+    status: &Status,
+    checked: &BTreeSet<PathBuf>,
+    expected: &[u8],
+    message: &[u8],
+) -> Result<(), String> {
+    let read_index = || run_git(root, &["ls-files", "--stage", "-z"], None, 32 << 20);
+    let original = read_index()?;
+    let selected = prepare(root, status, checked, false)?;
+    let (current, fresh) = super::inspect(root)?;
+    if current != root
+        || fresh != *status
+        || selected.entries != expected
+        || original != read_index()?
+    {
+        return Err("Checked files or Git state changed. Refresh and review again.".into());
+    }
+    let index = GitIndex {
+        file: selected.directory.path().join("index"),
+        objects: None,
+    };
+    run_indexed(
+        root,
+        &["commit", "-F", "-"],
+        Some(message),
+        8 << 20,
+        Some(&index),
+    )?;
+    const RECOVER: &str =
+        "Commit created. The index needs review. Check history and staged paths before retrying.";
+    if read_index().map_err(|_| RECOVER)? != original {
+        return Err(RECOVER.into());
+    }
+    run_git(
+        root,
+        &[
+            "reset",
+            "--quiet",
+            "--no-refresh",
+            "HEAD",
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ],
+        Some(&selected.paths),
+        65536,
+    )
+    .map_err(|_| RECOVER)?;
+    Ok(())
+}
