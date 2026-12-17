@@ -2,6 +2,8 @@ mod clone;
 pub use clone::{CloneDialog, CloneJob, CloneUpdate};
 mod fetch;
 mod image;
+mod models;
+pub use models::{ModelChange, ModelForm, ModelPreferences};
 mod picker;
 pub use picker::{Location, Picker};
 mod session;
@@ -34,6 +36,7 @@ pub struct App {
     pub old_width: Option<u16>,
     /// User configuration only. A worktree must never choose a provider URL.
     pub models_file: PathBuf,
+    pub model_preferences: Option<ModelPreferences>,
     pub clone_dialog: Option<CloneDialog>,
     pub chooser: Option<crate::ai::Chooser>,
     pub generating: Option<crate::ai::Generation>,

@@ -1,0 +1,135 @@
+use super::App;
+use crate::ai::models::{Model, Models};
+
+#[derive(Default)]
+pub struct ModelPreferences {
+    pub models: Models,
+    /// Row zero is Automatic, followed by the saved models in file order.
+    pub selected: usize,
+    pub form: Option<ModelForm>,
+    pub removing: bool,
+    pub notice: String,
+}
+
+#[derive(Default)]
+pub struct ModelForm {
+    pub editing: Option<usize>,
+    pub values: [String; 3],
+    pub field: usize,
+    pub caret: usize,
+}
+
+pub enum ModelChange {
+    Add(Model),
+    Edit(usize, Model),
+    Prefer(Option<usize>),
+    Remove(usize),
+}
+
+#[test]
+fn model_changes_update_the_picker_and_keep_defaults_stable_on_edit_or_removal() {
+    use ModelChange::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App {
+        models_file: dir.path().join("models.json"),
+        model_preferences: Some(Default::default()),
+        chooser: Some(Default::default()),
+        composing: true,
+        draft: "untouched".into(),
+        ..Default::default()
+    };
+    let model = |id: &str| Model {
+        id: id.into(),
+        ..Default::default()
+    };
+    let active = |a: &App| {
+        let book = Models::load(&a.models_file).unwrap();
+        assert_eq!(&book, &a.chooser.as_ref().unwrap().models);
+        assert_eq!(&book, &a.model_preferences.as_ref().unwrap().models);
+        book.preferred.map(|i| book.saved[i].id.clone())
+    };
+    app.change_model(Add(model("one"))).unwrap();
+    assert_eq!(active(&app).as_deref(), Some("one"));
+    app.change_model(Add(model("two"))).unwrap();
+    assert_eq!(active(&app).as_deref(), Some("one"));
+    app.change_model(Prefer(Some(1))).unwrap();
+    assert_eq!(app.chooser.as_ref().unwrap().selected, 2);
+    app.change_model(Edit(1, model("renamed"))).unwrap();
+    assert_eq!(active(&app).as_deref(), Some("renamed"));
+    assert!(app.change_model(Edit(1, model("one"))).is_err());
+    assert!(app.change_model(Remove(9)).is_err());
+    app.change_model(Remove(0)).unwrap();
+    assert_eq!(active(&app).as_deref(), Some("renamed"));
+    assert_eq!(app.chooser.as_ref().unwrap().selected, 1);
+    app.change_model(Remove(0)).unwrap();
+    assert_eq!(active(&app), None);
+    assert!(app.composing && app.draft == "untouched");
+    assert!(!app.checked && app.generating.is_none() && app.review.is_none());
+}
+
+impl App {
+    /// Publish a preference to the open picker only after its file is saved.
+    pub fn change_model(&mut self, change: ModelChange) -> Result<(), String> {
+        const MISSING: &str = "Select an existing saved model.";
+        let panel = self
+            .model_preferences
+            .as_mut()
+            .ok_or("Open Preferences first.")?;
+        let mut next = panel.models.clone();
+        let (selected, message) = match change {
+            ModelChange::Add(model) => {
+                let first = next.saved.is_empty();
+                next.saved.push(model);
+                if first {
+                    next.preferred = Some(0);
+                }
+                (
+                    next.saved.len(),
+                    if first {
+                        "Model saved as default."
+                    } else {
+                        "Model saved. Press Enter to make it the default."
+                    },
+                )
+            }
+            ModelChange::Edit(index, model) => {
+                *next.saved.get_mut(index).ok_or(MISSING)? = model;
+                (index + 1, "Model updated.")
+            }
+            ModelChange::Prefer(index) => {
+                if index.is_some_and(|i| i >= next.saved.len()) {
+                    return Err(MISSING.into());
+                }
+                next.preferred = index;
+                (index.map_or(0, |i| i + 1), "Default model updated.")
+            }
+            ModelChange::Remove(index) => {
+                if index >= next.saved.len() {
+                    return Err(MISSING.into());
+                }
+                next.saved.remove(index);
+                next.preferred = next
+                    .preferred
+                    .filter(|&i| i != index)
+                    .map(|i| if i > index { i - 1 } else { i });
+                (
+                    next.preferred.map_or(0, |i| i + 1),
+                    "Model removed from preferences.",
+                )
+            }
+        };
+        let models = next.save(&self.models_file, &panel.models)?;
+        if let Some(chooser) = &mut self.chooser {
+            chooser.models = models.clone();
+            chooser.selected = chooser.default_index();
+        }
+        *panel = ModelPreferences {
+            models,
+            selected,
+            notice: message.into(),
+            ..Default::default()
+        };
+        self.armed = false;
+        Ok(())
+    }
+}
