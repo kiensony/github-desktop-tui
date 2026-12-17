@@ -331,6 +331,13 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     if app.editing.is_some() || app.help {
         return Pass;
     }
+    if app.status.is_none() && !matches!(code, Char('o' | 'l' | 'A' | 'q' | '?' | ':') | Esc) {
+        if code == Char('c') && ctrl {
+            return Pass;
+        }
+        app.notice = "Open a repository with o or clone one with l.".into();
+        return Stay;
+    }
     match code {
         Char('l') => return Clone("github.com".into()),
         Char('A') => {
@@ -480,6 +487,7 @@ fn only_explicit_confirmation_accepts_writes() {
         guard: vec![],
     };
     let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
+    app.status = Some(panel.status.clone());
     app.review = Some(panel.clone());
     assert!(matches!(send(&mut app, Enter), Workflow::Stay));
     assert!(matches!(send(&mut app, Esc), Workflow::Stay));
@@ -505,6 +513,8 @@ fn only_explicit_confirmation_accepts_writes() {
 fn history_selects_top_commit_and_restores_position() {
     use crate::{git::status::parse_status, workflow::Review};
     let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
     let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
     assert!(matches!(send(&mut app,Char('h')),Workflow::Command(c) if c=="history"));
     app.review = Some(Review {
@@ -549,6 +559,8 @@ fn search_wraps_between_patch_matches() {
 #[test]
 fn compose_edits_unicode_inside_a_draft() {
     let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
     let send = |app: &mut App, k| workflow_key(app, KeyEvent::from(k));
     for k in [
         Char('c'),
@@ -867,6 +879,8 @@ fn menu_routes_shortcuts_and_prompts_but_never_steals_modal_keys() {
 #[test]
 fn ai_picker_returns_to_editor_and_routes_only_selected_provider_for_review() {
     let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
     let send = |app: &mut App, c| workflow_key(app, KeyEvent::from(c));
     assert!(matches!(send(&mut app,Char('g')),Workflow::Command(c) if c=="ai"));
     app.composing = true;
@@ -927,4 +941,16 @@ fn clone_dialog_requires_name_destination_review_and_separate_confirmation() {
     send(&mut app, Esc);
     assert!(app.clone_dialog.is_none());
     assert!(!dir.path().join("new folder").exists());
+}
+#[cfg(test)]
+#[test]
+fn welcome_blocks_worktree_shortcuts_without_entering_an_invisible_editor() {
+    let mut app = App::default();
+    let press = |app: &mut App, c| workflow_key(app, KeyEvent::from(Char(c)));
+    for c in ['c', 'C', '/', 'f', 'd', 's'] {
+        assert!(matches!(press(&mut app, c), Workflow::Stay));
+        assert!(!app.composing && app.editing.is_none());
+    }
+    assert!(matches!(press(&mut app, 'o'), Workflow::Browse(_)));
+    assert!(matches!(press(&mut app, 'q'), Workflow::Pass));
 }
