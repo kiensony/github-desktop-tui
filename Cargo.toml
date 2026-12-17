@@ -8,5 +8,5 @@ base64 = "0.22.1"
 crossterm = "0.29"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"] }
-
+rustix = { version = "1.1.6", features = ["process"] }
 tempfile = "3.27.0"

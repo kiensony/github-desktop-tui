@@ -293,6 +293,7 @@ dependencies = [
  "crossterm",
  "image",
  "ratatui",
+ "rustix",
  "tempfile",
 ]
 
