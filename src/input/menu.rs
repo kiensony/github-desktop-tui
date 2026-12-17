@@ -104,7 +104,8 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
 /// Translate a menu choice back into the normal key / command pipeline
 /// so every action keeps its regular review and confirmation behavior.
 pub fn menu_event(app: &mut App, event: KeyEvent) -> Option<KeyEvent> {
-    if app.clone_dialog.is_some()
+    if app.model_preferences.is_some()
+        || app.clone_dialog.is_some()
         || app.chooser.is_some()
         || app.generating.is_some()
         || app.accounts.is_some()

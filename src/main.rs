@@ -333,6 +333,19 @@ fn main() -> Result<(), String> {
                     };
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
+                        Workflow::SaveModel(change) => {
+                            if matches!(change, github_desktop_tui::app::ModelChange::Remove(_)) {
+                                let size = terminal.size()?;
+                                if size.width < 40 || size.height < 8 {
+                                    continue;
+                                }
+                            }
+                            if let Err(e) = app.change_model(change)
+                                && let Some(panel) = &mut app.model_preferences
+                            {
+                                panel.notice = e;
+                            }
+                        }
                         Workflow::Clone(host) => {
                             let base = app
                                 .root

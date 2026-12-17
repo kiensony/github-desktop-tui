@@ -215,6 +215,7 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
 }
 
 pub enum Workflow {
+    SaveModel(crate::app::ModelChange),
     Clone(String),
     StartClone,
     Accounts(Option<crate::github::accounts::AuthChange>),
@@ -258,6 +259,9 @@ fn toggle_file(app: &mut App, index: usize) {
 
 pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;
+    if app.model_preferences.is_some() {
+        return preferences::key(app, event);
+    }
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = event.code;
     if app.clone_dialog.is_some() {
