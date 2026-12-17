@@ -269,3 +269,47 @@ fn history_details_range_and_refs_are_read_only() {
     assert!(!p.join("bad").exists());
     assert!(git(p, &["status", "--porcelain"]).is_empty());
 }
+#[test]
+fn branch_tag_stash_and_detached_operations_are_reviewed() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    git(p, &["commit", "--allow-empty", "-m", "first"]);
+    let apply = |cmd: &str| {
+        let plan = review(&app, cmd).unwrap();
+        assert!(!plan.body.is_empty());
+        execute(&app, &plan).unwrap();
+    };
+    for invalid in [
+        "new --help",
+        "new bad..name",
+        "switch -",
+        "delete main",
+        "tag --force HEAD",
+        "drop x",
+    ] {
+        assert!(review(&app, invalid).is_err(), "{invalid}")
+    }
+    apply("new topic HEAD");
+    apply("switch topic");
+    fs::write(p.join("n"), "work").unwrap();
+    let plan = review(&app, "switch main").unwrap();
+    assert!(plan.body.contains("carry"));
+    apply("switch-stash main");
+    assert!(!p.join("n").exists());
+    assert!(review(&app, "stash-show 0").unwrap().body.contains("+work"));
+    apply("restore-stash 0");
+    assert!(p.join("n").exists());
+    apply("drop 0");
+    apply("rename topic updated");
+    apply("delete updated");
+    apply("tag v1 HEAD release candidate");
+    assert_eq!(git(p, &["cat-file", "-t", "v1"]), b"tag\n");
+    apply("detach v1");
+    assert!(matches!(inspect(p).unwrap().1.branch, Branch::Detached(_)));
+    apply("switch main");
+    apply("untag v1");
+    assert!(git(p, &["tag"]).is_empty());
+}
