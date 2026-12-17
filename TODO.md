@@ -3,7 +3,8 @@
 This backlog maps user-facing workflows from [GitHub Desktop at `aff8f71`][desktop]
 to the Rust TUI. The order follows the [project map](CODEBASE.md#changes-and-navigation).
 **TUI** marks terminal-specific additions or changes to Desktop's interaction model.
-AI drafts are opt-in and can use GitHub Copilot or an installed Ollama model.
+AI drafts are opt-in and can use GitHub Copilot, an installed Ollama model
+or a user-configured Chat Completions endpoint.
 
 Check a box after verifying the behavior. A feature can take several [function commits](HOW_TO_IMPLEMENT_FUNCTION.md).
 The remote actions below describe product features. They give agents no permission
@@ -14,7 +15,8 @@ to push this project.
 Checked entries cover the implemented terminal workflow. Local Git tests use
 disposable repositories, including a bare remote. GitHub-specific screens and
 actions were exercised offline with synthetic CLI responses and command plans.
-Local Ollama generation was exercised with a synthetic diff. Live GitHub account
+Local Ollama generation was exercised with a synthetic diff through both
+the native API and Chat Completions. External model providers, GitHub account
 sign-in, Copilot, hosted checks, forks, browser forms and publishing still
 need a separate end-to-end check with an authorized account.
 See [COMMANDS.md](COMMANDS.md) for usage and [HANDOFF.md](HANDOFF.md) for
@@ -196,6 +198,8 @@ and [check runs][checks].
 ### Optional assisted workflows
 
 - [x] Offer an opt-in commit message draft for the reviewed changes.
+- [x] **TUI** Add, edit and remove models in Preferences and keep a default across repositories.
+- [x] **TUI** Use a compatible Chat Completions server with an optional API key supplied through the environment.
 - [x] **TUI** Review the AI provider and exact patch, cancel generation and restore a previous draft.
 - [x] Preview suggested commit groups and let the user edit each group before committing.
 - [x] Review suggested conflict resolutions per file before applying them.

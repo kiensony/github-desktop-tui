@@ -27,9 +27,10 @@ transport uses the user's configured Git credentials, separate from gh identity.
   Patches, background fetches, account and repository lists, cloning, model
   discovery and AI drafts use workers. Reviews, ordinary writes and external
   tool handoffs run synchronously.
-- tempfile creates private preview indexes and Copilot workspaces. rustix
-  signals worker process groups on Unix. serde_json encodes model requests
-  and decodes Ollama responses.
+- tempfile creates private preview indexes, Copilot workspaces and atomic
+  preference replacements. rustix provides Unix file flags and signals
+  worker process groups. serde and serde_json handle model preferences and
+  API payloads. The url crate parses and normalizes API destinations.
 - The image crate decodes bounded PNG, JPEG, GIF and WebP thumbnails.
   The base64 crate encodes terminal clipboard requests.
 - TestBackend and the Python 3.11+ standard library support tests.
@@ -48,11 +49,20 @@ transport uses the user's configured Git credentials, separate from gh identity.
   on tools, instructions, logs and session syncing. The TUI checks help
   locally before offering the command. No provider receives a patch unless
   the user confirms a dedicated request.
-- Local AI uses curl with its configuration and proxies disabled. The fixed
+- Native Ollama uses curl with its configuration and proxies disabled. The fixed
   loopback service supplies [Ollama models](https://docs.ollama.com/api/tags)
   and [generation](https://docs.ollama.com/api/generate). Model discovery
-  excludes cloud tags and remote aliases. Only an installed model can be
-  selected. Input travels over standard input. Results are bounded.
+  excludes cloud tags and remote aliases. The worker checks installation
+  again before sending a patch.
+- Custom models use non-streaming [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/)
+  with an optional bearer key. A host alone expands to `/v1/chat/completions`.
+  A base path gets `/chat/completions` unless already present. HTTP is limited
+  to loopback. curl reads the body and authorization header on standard input,
+  ignores user configuration and proxies, and follows no redirects.
+- [Model preferences](README.md#add-a-model) use a private mode-0600 file
+  under the XDG configuration directory or `~/.config`. Reads are limited to
+  128 KiB. The writer locks the directory and checks for intervening changes
+  before replacing the file. Only the key variable name is saved.
 - The last 32 repository paths are stored as NUL-separated Unix paths in a
   mode-0600 file in the XDG state directory. Set `GDT_NO_RECENTS=1` to
   disable disk history. No draft content or credentials are saved there.
@@ -115,7 +125,10 @@ To stress terminal output handling, use
 `GDT_TEST_READ_SIZE=7 python3 tests/terminal.py`. Check the optimized binary
 with `cargo build --locked --offline --release` when dependencies are cached.
 For AI smoke tests, use only synthetic files in a disposable repository.
-Verify that generating a message alone leaves HEAD, the index and files intact.
+Set XDG_CONFIG_HOME to a temporary directory. Check adding a model from the
+welcome screen, changing the default and reopening the picker. Verify that
+the server receives only the reviewed patch after confirmation and that
+generating a message alone leaves HEAD, the index and files intact.
 
 For documentation-only changes, check relative links, headings, and whitespace.
 Use `git diff --check` for tracked edits and check newly created files separately.

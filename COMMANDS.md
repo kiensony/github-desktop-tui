@@ -38,6 +38,7 @@ that support it. Disabled entries require an open repository.
   including ~/ paths. Tab switches sections. Right browses, Left goes up,
   Ctrl-U clears input and Enter opens the selected repository.
 - A opens GitHub Accounts. See the GitHub CLI section below.
+- p opens File → Preferences for AI models, even without a repository.
 - l lists up to 200 repositories owned by the active GitHub.com account.
   Type to filter or enter OWNER/REPO. Select with arrows and Enter. Edit
   the new destination, press Enter to review, then Ctrl-Y to clone and open.
@@ -135,7 +136,10 @@ and inspect its state. Earlier steps can remain applied. Never retry blindly.
 ## AI commit messages
 
 - g or Ctrl-G in a new commit draft opens the model picker. The command ai
-  opens the same picker. Use ai copilot or ai ollama MODEL for direct review.
+  opens the same picker. Press p for Preferences or a to add a model.
+  Highlight an installed Ollama model first to fill in its ID.
+- Use ai copilot, ai ollama MODEL or ai saved NUMBER for direct review.
+  Saved model numbers start at 1 and appear in Preferences.
 - GitHub Copilot sends the diff online through gh copilot. The CLI may download
   Copilot and use your allowance. Sign in to GitHub.com in Accounts first.
 - Ollama requires curl and a local model served on 127.0.0.1 port 11434.
@@ -192,10 +196,20 @@ Press A to manage accounts from any repository or from the welcome screen.
 
 ## Tools and preferences
 
+- preferences or models opens the same AI model list as File → Preferences.
+  Press a to add, e to edit or d then Ctrl-Y to remove a saved entry.
+- Enter the model ID. Leave the URL blank for native Ollama. For a Chat
+  Completions server, enter an HTTPS base URL or a local URL such as
+  http://localhost:1234/v1. Use only the uppercase environment variable name
+  for a bearer key, such as MODEL_API_KEY. Never paste an API key here.
+- Tab changes fields, Ctrl-U clears a field, Ctrl-S saves and Escape cancels.
+  The first model becomes the default across repositories. Select a model or
+  Automatic and press Enter to change the default. Saving sends no patch.
 - edit opens this working file. editor opens the root. shell and folder open tools.
 - copy name, copy path or copy file requests terminal clipboard access (OSC 52).
 - copy sha [REF], copy branch [NAME] or copy tag NAME copies a ref or commit ID.
-- diagnostics shows versions and counts. settings lists supported preferences.
+- diagnostics shows versions and counts. settings lists Git preferences.
+  Press p there for AI models.
 - set local KEY VALUE sets a repository override. set global KEY VALUE changes
   Git configuration for all repositories without a local override.
 

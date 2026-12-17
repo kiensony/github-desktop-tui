@@ -19,6 +19,9 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [Image comparison](src/app/image.rs) | Bounded before and after thumbnails |
 | [Drafts](src/app/suggestions.rs) | Local suggestions, completion and application of fresh AI results |
 | [AI worker](src/ai.rs) | Model detection, provider requests, output validation and cancellation |
+| [Saved models](src/ai/models.rs) and [Chat Completions](src/ai/chat.rs) | Validate destinations, persist preferences and send reviewed requests through curl |
+| [Model preferences](src/app/models.rs) | Add, edit, remove and select a default across repositories |
+| [Preference keys](src/input/preferences.rs) and [form](src/ui/preferences.rs) | List, editable fields, paste, mouse targets and removal confirmation |
 | [src/input.rs](src/input.rs) | Terminal capture, keyboard bindings, divider shortcuts and modal focus |
 | [Mouse](src/input/mouse.rs) | Clicks, hover, drag, scrolling, caret placement and confirmation presses |
 | [Menu](src/input/menu.rs) and [clone controls](src/input/clone.rs) | Shortcut routing and review transitions |
@@ -91,9 +94,16 @@ the approved paths, the app compares the branch, parent, committed tree and
 original index entries. A mismatch after a commit asks the user to inspect
 the resulting state.
 
-AI generation is a separate review. The worker receives the approved patch.
-The app recomputes it before dispatch and on return. Cancellation or a changed
-patch preserves the previous draft. Applying a result opens the editor.
+The AI picker combines Copilot, user preferences and discovered local Ollama
+models. Saved choices live in a user configuration file outside Git settings.
+The first entry becomes the default. Automatic selection prefers Copilot,
+then a detected local model, then a saved Chat Completions endpoint.
+
+AI generation is a separate review. For a saved model, the app resolves
+the numbered entry and displays its ID, destination and any key variable name.
+It recomputes the review before dispatch and on return. Cancellation or a
+changed model or patch preserves the previous draft. The worker reads a
+bearer key only for the chosen endpoint. Applying a result opens the editor.
 
 ## Tests and contributor guides
 

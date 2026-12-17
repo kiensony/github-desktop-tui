@@ -32,6 +32,7 @@ letter of a menu when your terminal passes that combination through.
 | Space / Ctrl-A | Check one changed file / toggle all files visible in the filter. |
 | `i` | Return to committing the staged versions in the Git index. |
 | `c` / `g` | Write a commit message / generate an editable AI draft. |
+| `p` | Open **Preferences → AI models** to add a model or choose the default. |
 | `h` / `b` | View history / branches. |
 | `?` / `:help` | Show keyboard and mouse controls / open the [command guide](COMMANDS.md) with Enter. |
 | `q` | Exit from Changes or the welcome screen. |
@@ -112,8 +113,11 @@ for larger changes.
   The first request may download Copilot CLI and consume AI allowance.
 - **Ollama** uses `curl` and an installed text model served on
   `127.0.0.1:11434`. Start [Ollama](https://docs.ollama.com/) and check
-  `ollama list`. The app only offers installed local text models. Verify
-  that you trust the service running on that port.
+  `ollama list`. The app verifies that the selected local model is installed
+  before sending the patch.
+- **Your own model** can run locally or on a trusted server with a
+  [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/)
+  endpoint. See [Add a model](#add-a-model) for setup.
 - **Offline filename suggestion** is available with `:suggest`. It uses
   filenames and Git status without calling a model.
 
@@ -121,6 +125,35 @@ Escape stops waiting for an AI draft. It cannot recall data already sent.
 A failed, cancelled or outdated response leaves the existing draft alone.
 Review and edit a successful result, or press Ctrl-Z to restore the prior
 text. Creating a commit requires a separate Ctrl-S review and Ctrl-Y.
+
+### Add a model
+
+Open **File → Preferences** or press **p** on the welcome screen, in
+Changes, in Repository → Settings or in the AI picker. Settings apply
+across repositories. You can configure models without signing in to GitHub.
+
+1. Click **Add model** or press **a**. Enter your provider's exact **Model ID**.
+   To reuse an installed Ollama ID, highlight it in the **g** picker and press
+   **a** there.
+2. Press **Tab** to move between fields. For native Ollama, leave **API URL**
+   and **API key variable** blank. For a compatible API, use a base URL such
+   as `http://localhost:1234/v1` or the full URL ending in `/chat/completions`.
+   Use HTTPS for remote servers. Omit credentials, query strings and fragments.
+3. If the server requires a bearer key, set it in your environment before
+   launching the app. Enter only the variable name, such as `MODEL_API_KEY`.
+   Never paste a secret into Preferences. Leave this field blank for a
+   server that needs no key.
+4. Press **Ctrl-S** to save. The first model becomes the default. To change
+   it, select a row and press **Enter**. Choose **Automatic** to restore
+   automatic selection. Use **e** to edit or **d** then **Ctrl-Y** to remove
+   an entry. Removal leaves installed models and server data alone.
+5. Press **Esc** to return. Open **g** or **Ctrl-G**, verify the model,
+   destination and patch, then press **Ctrl-Y** to request a draft.
+
+Preferences are saved in `$XDG_CONFIG_HOME/github-desktop-tui/models.json`
+or `~/.config/github-desktop-tui/models.json`. The file stores model IDs,
+endpoints, key variable names and the default selection. Saving sends no
+request to the configured server. Both Ollama and compatible APIs use `curl`.
 
 ## Repository setup from the shell
 
