@@ -212,6 +212,9 @@ pub fn changes(app: &App, command: &str) -> Result<Review, String> {
     {
         return Err("Use stage, unstage or discard with all, line, hunk or no argument.".into());
     }
+    if scope.is_empty() && app.checked && app.marked.is_empty() {
+        return Err("No files checked. Use Space or press i to use the highlighted file.".into());
+    }
     let partial = matches!(scope, "line" | "hunk");
     let kind = if unstage {
         Kind::Staged

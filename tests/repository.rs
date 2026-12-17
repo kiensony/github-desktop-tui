@@ -1453,3 +1453,26 @@ fn repository_switch_restores_checks_only_for_the_same_head() {
     app.open_repository(p).unwrap();
     assert!(app.checked && app.marked.is_empty() && app.draft == "AI draft");
 }
+#[test]
+fn empty_checkbox_selection_never_falls_back_to_highlight_for_writes() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::review,
+    };
+    fs::write(p.join("sample"), "one").unwrap();
+    git(p, &["add", "sample"]);
+    fs::write(p.join("sample"), "two").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.checked = true;
+    for name in ["stage", "unstage", "discard"] {
+        assert!(review(&app, name).is_err(), "{name}");
+    }
+    assert!(review(&app, "stage all").is_ok());
+    app.checked = false;
+    assert!(review(&app, "stage").is_ok());
+}
