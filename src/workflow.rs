@@ -1,3 +1,4 @@
+mod external;
 mod settings;
 fn resolve(app: &App, command: &str) -> Result<Review, String> {
     let (root, status) = inspect(&app.root)?;
@@ -667,6 +668,39 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
     };
     for step in plan.steps {
         match step {
+            Step::Copy(data) => {
+                use base64::Engine;
+                use std::io::IsTerminal;
+                if !std::io::stdout().is_terminal() {
+                    return Err("Clipboard requires a terminal.".into());
+                }
+                let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+                write!(std::io::stdout(), "\x1b]52;c;{encoded}\x07")
+                    .and_then(|_| std::io::stdout().flush())
+                    .map_err(|_| "Clipboard request failed.")?;
+            }
+            Step::Interactive(args) => {
+                use crossterm::{
+                    cursor::Show,
+                    execute,
+                    terminal::{EnterAlternateScreen, enable_raw_mode},
+                };
+                let mut out = std::io::stdout();
+                execute!(out, Show)
+                    .and_then(|_| ratatui::try_restore())
+                    .map_err(|_| "Cannot restore terminal.")?;
+                let result = std::process::Command::new(&args[0])
+                    .args(&args[1..])
+                    .current_dir(&plan.root)
+                    .status();
+                enable_raw_mode()
+                    .and_then(|_| execute!(out, EnterAlternateScreen))
+                    .map_err(|_| "Cannot reopen terminal.")?;
+                if !result.is_ok_and(|s| s.success()) {
+                    return Err("External command failed. Check executable and permissions.".into());
+                }
+            }
+
             Step::Gh(args) => {
                 crate::github::gh(&plan.root, &args)?;
             }
@@ -693,6 +727,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "copy" | "edit" | "editor" | "shell" | "folder" | "login" => external::plan(app, command),
         "diagnostics" | "lfs" | "settings" | "set" => settings::plan(app, command),
         "resolve" => resolve(app, command),
         "prs" | "pr" | "checks" | "runs" | "run" | "my-repos" | "whoami" | "account"
@@ -897,6 +932,8 @@ use crate::{
 use std::{ffi::OsString, path::PathBuf};
 #[derive(Clone, PartialEq, Eq)]
 pub enum Step {
+    Copy(Vec<u8>),
+    Interactive(Vec<OsString>),
     Gh(Vec<String>),
     Git(Vec<OsString>, Vec<u8>),
     Ignore(String),

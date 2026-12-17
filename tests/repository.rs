@@ -656,3 +656,25 @@ fn twice_confirmation_disarms_on_navigation_and_escape() {
     workflow_key(&mut app, KeyEvent::from(KeyCode::Esc));
     assert!(!app.armed);
 }
+#[test]
+fn external_actions_show_executable_and_copy_exact_ref() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    git(p, &["commit", "--allow-empty", "-m", "init"]);
+    git(p, &["config", "desktop.editor", "/bin/true"]);
+    fs::write(p.join("-file"), "content").unwrap();
+    app.update(github_desktop_tui::app::Action::Refresh(
+        inspect(p).unwrap().1,
+    ));
+    let plan = review(&app, "edit").unwrap();
+    assert!(plan.body.contains("/bin/true") && plan.body.contains("-file"));
+    let plan = review(&app, "copy sha HEAD").unwrap();
+    assert!(
+        matches!(&plan.steps[0],Step::Copy(v) if v==git(p,&["rev-parse","HEAD"]).strip_suffix(b"\n").unwrap())
+    );
+    assert!(review(&app, "login --foo").is_err());
+    assert!(review(&app, "copy secret").is_err());
+}

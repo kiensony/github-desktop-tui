@@ -192,6 +192,11 @@ fn main() -> Result<(), String> {
                             }
                             Err(e) => app.notice = e,
                         }
+                        if plan.steps.iter().any(|s| {
+                            matches!(s, github_desktop_tui::workflow::Step::Interactive(_))
+                        }) {
+                            terminal.clear()?;
+                        }
                         match inspect(&app.root) {
                             Ok((_, s)) => action = Some(Action::Refresh(s)),
                             Err(e) => app.notice = e,
