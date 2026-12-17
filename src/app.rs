@@ -26,6 +26,7 @@ pub struct Request {
 
 #[derive(Default)]
 pub struct App {
+    pub accounts: Option<crate::github::accounts::Accounts>,
     pub picker: Option<Picker>,
     pub caret: usize,
     pub images: [Vec<ratatui::text::Line<'static>>; 2],

@@ -129,6 +129,7 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
 }
 
 pub enum Workflow {
+    Accounts(Option<crate::github::accounts::AuthChange>),
     Browse(std::path::PathBuf),
     Open(std::path::PathBuf),
     LoadAmend,
@@ -142,6 +143,9 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = event.code;
+    if app.accounts.is_some() {
+        return account_key(app, event);
+    }
     if app.picker.is_some() {
         return picker_key(app, event);
     }
@@ -285,6 +289,10 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Pass;
     }
     match code {
+        Char('A') => {
+            app.accounts = Some(Default::default());
+            return Accounts(None);
+        }
         Char('o') => {
             return Browse(
                 app.root
@@ -363,6 +371,10 @@ pub fn paste(app: &mut App, value: &str) {
             .floor_char_boundary(app.caret.min(app.draft.len()));
         app.draft.insert_str(at, &clean);
         app.caret = at + clean.len();
+    } else if let Some(accounts) = &mut app.accounts {
+        if let Some(host) = &mut accounts.enterprise {
+            host.extend(value.chars().filter(|c| !c.is_control()))
+        }
     } else if let Some(picker) = &mut app.picker {
         picker.error.clear();
         picker
@@ -624,6 +636,129 @@ fn picker_key(app: &mut App, event: KeyEvent) -> Workflow {
                     Open(entry.path.clone())
                 };
             }
+        }
+        _ => {}
+    }
+    Stay
+}
+#[cfg(test)]
+#[test]
+fn accounts_with_or_without_a_worktree_require_confirmation() {
+    use crate::github::accounts::{Account, AuthChange};
+    let mut app = App::default();
+    let key = |app: &mut App, k| workflow_key(app, KeyEvent::from(k));
+    assert!(matches!(key(&mut app, Char('A')), Workflow::Accounts(None)));
+    assert!(app.accounts.is_some());
+    assert!(matches!(key(&mut app, Enter), Workflow::Stay));
+    let screen = app.accounts.as_ref().unwrap();
+    assert_eq!(screen.pending, Some(AuthChange::Login("github.com".into())));
+    key(&mut app, Esc);
+    assert!(app.accounts.as_ref().unwrap().pending.is_none());
+    key(&mut app, Char('e'));
+    paste(&mut app, "--bad");
+    key(&mut app, Enter);
+    assert!(app.accounts.as_ref().unwrap().pending.is_none());
+    key(&mut app, Esc);
+    let acc = Account {
+        host: "github.com".into(),
+        login: "example".into(),
+        active: true,
+    };
+    app.accounts.as_mut().unwrap().list.push(acc.clone());
+    key(&mut app, End);
+    key(&mut app, Char('d'));
+    assert_eq!(
+        app.accounts.as_ref().unwrap().pending,
+        Some(AuthChange::Logout(acc))
+    );
+    assert!(matches!(key(&mut app, Enter), Workflow::Stay));
+    assert!(matches!(
+        workflow_key(&mut app, KeyEvent::new(Char('y'), KeyModifiers::CONTROL)),
+        Workflow::Accounts(Some(AuthChange::Logout(_)))
+    ));
+}
+
+fn account_key(app: &mut App, event: KeyEvent) -> Workflow {
+    use crate::github::accounts::AuthChange;
+    use Workflow::*;
+    let Some(panel) = &mut app.accounts else {
+        return Stay;
+    };
+    let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
+    if let Some(change) = &panel.pending {
+        let armed = std::mem::take(&mut app.armed);
+        match event.code {
+            Esc => panel.pending = None,
+            Char('y') if ctrl => {
+                if app.twice && !armed {
+                    app.armed = true;
+                } else {
+                    return Accounts(Some(change.clone()));
+                }
+            }
+            _ => {}
+        }
+        return Stay;
+    }
+    if let Some(host) = &mut panel.enterprise {
+        panel.notice.clear();
+        match event.code {
+            Esc => panel.enterprise = None,
+            Backspace => {
+                host.pop();
+            }
+            Enter => {
+                let change = AuthChange::Login(host.trim().into());
+                match change.args() {
+                    Ok(_) => {
+                        panel.pending = Some(change);
+                        panel.enterprise = None;
+                    }
+                    Err(e) => panel.notice = e,
+                }
+            }
+            Char(c) if !ctrl && !c.is_control() => host.push(c),
+            _ => {}
+        }
+        return Stay;
+    }
+    let last = panel.list.len() + 1;
+    let selected = panel
+        .selected
+        .checked_sub(2)
+        .and_then(|i| panel.list.get(i));
+    match event.code {
+        Esc | Char('q') => app.accounts = None,
+        Char('r') if panel.query.is_none() => return Accounts(None),
+        Home => panel.selected = 0,
+        End => panel.selected = last,
+        Down | Char('j') => panel.selected = (panel.selected + 1).min(last),
+        Up | Char('k') => panel.selected = panel.selected.saturating_sub(1),
+        Char('e') => panel.enterprise = Some(String::new()),
+        Char('l') => panel.pending = Some(AuthChange::Login("github.com".into())),
+        Enter if panel.selected == 0 => {
+            panel.pending = Some(AuthChange::Login("github.com".into()))
+        }
+        Enter if panel.selected == 1 => panel.enterprise = Some(String::new()),
+        Enter | Char('s' | 'd' | 'p') if selected.is_some() => {
+            if let Some(account) = selected {
+                if event.code == Char('p') && app.status.is_some() {
+                    let command = format!("account {}/{}", account.host, account.login);
+                    app.accounts = None;
+                    return Command(command);
+                }
+                if event.code != Char('p') {
+                    panel.pending = Some(if event.code == Char('d') {
+                        AuthChange::Logout(account.clone())
+                    } else {
+                        AuthChange::Switch(account.clone())
+                    });
+                }
+            }
+        }
+        Char('u') if panel.pinned.is_some() && app.status.is_some() => {
+            app.accounts = None;
+            return Command("account default".into());
         }
         _ => {}
     }

@@ -169,6 +169,22 @@ fn main() -> Result<(), String> {
                     dirty = true
                 }
             }
+            if let Some(panel) = &mut app.accounts
+                && panel.query.as_ref().is_some_and(|j| j.is_finished())
+                && let Some(job) = panel.query.take()
+            {
+                match job
+                    .join()
+                    .unwrap_or_else(|_| Err("Account check stopped.".into()))
+                {
+                    Ok(list) => {
+                        panel.list = list;
+                        panel.selected = panel.selected.min(panel.list.len() + 1);
+                    }
+                    Err(e) => panel.notice = e,
+                }
+                dirty = true;
+            }
             if fetching.is_none() && app.review.is_none() {
                 fetching = app.next_fetch()
             }
@@ -204,6 +220,59 @@ fn main() -> Result<(), String> {
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
+                        Workflow::Accounts(change) => {
+                            use github_desktop_tui::github::accounts::{AuthChange, identities};
+                            let Some(panel) = &mut app.accounts else {
+                                continue;
+                            };
+                            if let Some(change) = change {
+                                let size = terminal.size()?;
+                                if size.width < 40
+                                    || size.height < 8
+                                    || panel.pending.as_ref() != Some(&change)
+                                {
+                                    continue;
+                                }
+                                panel.pending = None;
+                                let result = change.perform();
+                                if matches!(change, AuthChange::Login(_)) {
+                                    let size = terminal.size()?;
+                                    terminal.resize(ratatui::layout::Rect::new(
+                                        0,
+                                        0,
+                                        size.width,
+                                        size.height,
+                                    ))?;
+                                }
+                                if let Err(e) = result {
+                                    panel.notice = e;
+                                    continue;
+                                }
+                                panel.notice = "Account updated".into();
+                                panel.list.clear();
+                                panel.selected = 0;
+                            } else {
+                                panel.notice.clear();
+                            }
+                            panel.pinned = github_desktop_tui::git::run_git(
+                                &app.root,
+                                &["config", "--local", "--get", "desktop.account"],
+                                None,
+                                512,
+                            )
+                            .ok()
+                            .and_then(|bytes| String::from_utf8(bytes).ok())
+                            .map(|s| s.trim().to_owned());
+                            panel.env_override = [
+                                "GH_TOKEN",
+                                "GITHUB_TOKEN",
+                                "GH_ENTERPRISE_TOKEN",
+                                "GITHUB_ENTERPRISE_TOKEN",
+                            ]
+                            .iter()
+                            .any(|key| env::var_os(key).is_some());
+                            panel.query = Some(thread::spawn(identities));
+                        }
                         Workflow::Browse(dir) => {
                             let base = if app.status.is_none()
                                 && dir == std::path::Path::new(".")

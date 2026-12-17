@@ -338,3 +338,15 @@ impl AuthChange {
         Ok(())
     }
 }
+
+#[derive(Default)]
+pub struct Accounts {
+    pub list: Vec<Account>,
+    pub selected: usize,
+    pub enterprise: Option<String>,
+    pub pending: Option<AuthChange>,
+    pub notice: String,
+    pub pinned: Option<String>,
+    pub env_override: bool,
+    pub query: Option<std::thread::JoinHandle<Result<Vec<Account>, String>>>,
+}
