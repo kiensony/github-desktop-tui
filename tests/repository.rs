@@ -625,3 +625,34 @@ fn settings_limit_keys_and_diagnostics_omit_personal_data() {
     fs::write(p.join("test.asset"), "data").unwrap();
     assert!(review(&app, "lfs").unwrap().body.contains("test.asset"));
 }
+#[test]
+fn twice_confirmation_disarms_on_navigation_and_escape() {
+    let d = repo();
+    let p = d.path();
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use github_desktop_tui::{
+        app::App,
+        input::{Workflow, workflow_key},
+        workflow::review,
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    for (k, v) in [
+        ("desktop.confirm", "twice"),
+        ("desktop.notify", "true"),
+        ("desktop.appearance", "plain"),
+        ("desktop.accessible", "true"),
+    ] {
+        git(p, &["config", k, v]);
+    }
+    app.preferences();
+    assert!(app.plain && app.notify && app.accessible);
+    app.review = Some(review(&app, "ignore *.tmp").unwrap());
+    let yes = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
+    assert!(matches!(workflow_key(&mut app, yes), Workflow::Stay));
+    workflow_key(&mut app, KeyEvent::from(KeyCode::Down));
+    assert!(matches!(workflow_key(&mut app, yes), Workflow::Stay));
+    assert!(matches!(workflow_key(&mut app, yes), Workflow::Confirm));
+    workflow_key(&mut app, KeyEvent::from(KeyCode::Esc));
+    assert!(!app.armed);
+}

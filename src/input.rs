@@ -187,6 +187,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = event.code;
     if let Some(plan) = &app.review {
+        let armed = std::mem::take(&mut app.armed);
         match code {
             Esc | Char('q') => {
                 if plan.title == "history" {
@@ -212,7 +213,13 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
                     return Command(format!("show {id}"));
                 }
             }
-            Char('y') if ctrl && !plan.steps.is_empty() => return Confirm,
+            Char('y') if ctrl && !plan.steps.is_empty() => {
+                if app.twice && !armed {
+                    app.armed = true;
+                } else {
+                    return Confirm;
+                }
+            }
             Down | Char('j') | PageDown | End => {
                 app.page = app
                     .page

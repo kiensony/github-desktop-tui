@@ -1,4 +1,36 @@
 impl App {
+    pub fn preferences(&mut self) {
+        let settings = crate::git::run_git(
+            &self.root,
+            &[
+                "config",
+                "--get-regexp",
+                r"^desktop\.(appearance|accessible|notify|confirm)$",
+            ],
+            None,
+            4096,
+        )
+        .unwrap_or_default();
+        self.plain = std::env::var_os("NO_COLOR").is_some();
+        self.notify = false;
+        self.accessible = false;
+        self.twice = false;
+        self.armed = false;
+        for entry in String::from_utf8_lossy(&settings).lines() {
+            let Some((name, value)) = entry.split_once(' ') else {
+                continue;
+            };
+            match name {
+                "desktop.appearance" => self.plain = value == "plain",
+                "desktop.accessible" => self.accessible = value == "true",
+                "desktop.notify" => self.notify = value == "true",
+                "desktop.confirm" => self.twice = value == "twice",
+                _ => {}
+            }
+        }
+    }
+}
+impl App {
     pub fn suggest(&mut self, command: &str) -> Result<(), String> {
         use crate::ui::safe;
         let status = self.status.as_ref().ok_or("Open a repository first.")?;
@@ -176,6 +208,7 @@ impl App {
                     generation: self.generation,
                     ..Self::default()
                 };
+                self.preferences();
                 return Ok(self.update(Action::Refresh(status)));
             }
             "repos" => {
@@ -264,6 +297,11 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct App {
+    pub plain: bool,
+    pub accessible: bool,
+    pub notify: bool,
+    pub twice: bool,
+    pub armed: bool,
     pub split: bool,
     pub searching: bool,
     pub query: String,

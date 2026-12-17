@@ -75,6 +75,7 @@ fn main() -> Result<(), String> {
     }
     let mut app = App::default();
     app.root = root;
+    app.preferences();
     let (tx, rx) = mpsc::channel::<Request>();
     let (done, results) = mpsc::channel();
     thread::spawn(move || {
@@ -110,7 +111,15 @@ fn main() -> Result<(), String> {
                 dirty = true
             }
             if dirty {
-                terminal.draw(|f| render(f, &app))?;
+                terminal.draw(|f| {
+                    render(f, &app);
+                    if app.plain {
+                        for cell in &mut f.buffer_mut().content {
+                            cell.set_fg(ratatui::style::Color::Reset);
+                            cell.set_bg(ratatui::style::Color::Reset);
+                        }
+                    }
+                })?;
                 dirty = false
             }
             if !event::poll(Duration::from_millis(40))? {
@@ -171,6 +180,10 @@ fn main() -> Result<(), String> {
                         terminal.draw(|f| render(f, &app))?;
                         match execute(&app, &plan) {
                             Ok(draft) => {
+                                app.preferences();
+                                if app.notify {
+                                    eprint!("\x07");
+                                }
                                 app.notice = "Completed".into();
                                 app.marked.clear();
                                 if let Some(d) = draft {

@@ -132,7 +132,9 @@ pub fn render(frame: &mut Frame, app: &App) {
             safe(&app.notice)
         )
     } else if let Some(plan) = &app.review {
-        if plan.steps.is_empty() {
+        if app.armed {
+            "Esc cancel • Ctrl-Y again to confirm".into()
+        } else if plan.steps.is_empty() {
             if plan.title.starts_with("history") {
                 "Esc back  j/k select top  Enter details".into()
             } else {
@@ -249,7 +251,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         );
         return;
     }
-    let wide = body.width >= 78;
+    let wide = body.width >= 78 && !app.accessible;
     let [left, right] = if wide {
         Layout::horizontal([Constraint::Percentage(35), Constraint::Percentage(65)]).areas(body)
     } else {
