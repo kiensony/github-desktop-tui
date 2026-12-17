@@ -1,0 +1,159 @@
+use serde::{Deserialize, Serialize};
+
+/// An empty endpoint selects the built-in, local-only Ollama transport.
+/// key_env holds the name of an environment variable, never its value.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Model {
+    pub id: String,
+    pub endpoint: String,
+    pub key_env: String,
+}
+
+impl Model {
+    pub fn normalized(mut self) -> Result<Self, String> {
+        self.id = self.id.trim().to_owned();
+        self.endpoint = self.endpoint.trim().to_owned();
+        self.key_env = self.key_env.trim().to_owned();
+        if self.id.is_empty()
+            || self.id.len() > 250
+            || self.id.starts_with('-')
+            || self.id.starts_with("sk-")
+            || !self
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-/:".contains(&b))
+        {
+            return Err("Enter a model ID without spaces or credentials.".into());
+        }
+        if self.endpoint.is_empty() {
+            if !self.key_env.is_empty() {
+                return Err("Enter an API URL to use a key. Ollama needs no key.".into());
+            }
+            if self.id.to_ascii_lowercase().contains("cloud") {
+                return Err("Choose a local Ollama text model.".into());
+            }
+            return Ok(self);
+        }
+        if !self.key_env.is_empty()
+            && (self.key_env.len() > 128
+                || self.key_env.as_bytes()[0].is_ascii_digit()
+                || !self
+                    .key_env
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'))
+        {
+            return Err(
+                "Use an environment variable name like MODEL_API_KEY. Never enter a key.".into(),
+            );
+        }
+        const INVALID: &str = "Use an HTTPS API URL without credentials, query or fragment.";
+        let raw = &self.endpoint;
+        if raw.len() > 1024
+            || !raw.bytes().all(|b| b.is_ascii_graphic())
+            || raw.contains(['@', '?', '#', '\\'])
+            || !raw
+                .split_once("://")
+                .is_some_and(|(_, host)| !host.starts_with('/'))
+        {
+            return Err(INVALID.into());
+        }
+        let url = url::Url::parse(raw).map_err(|_| INVALID)?;
+        let local = match url.host().ok_or(INVALID)? {
+            url::Host::Domain(name) => name == "localhost",
+            url::Host::Ipv4(ip) => ip.is_loopback(),
+            url::Host::Ipv6(ip) => ip.is_loopback(),
+        };
+        if url.port() == Some(0) || !matches!(url.scheme(), "https" | "http") {
+            return Err(INVALID.into());
+        }
+        if url.scheme() == "http" && !local {
+            return Err("HTTP is only allowed on loopback. Use HTTPS for remote models.".into());
+        }
+        let base = url.as_str().trim_end_matches('/');
+        self.endpoint = if url.path() == "/" {
+            format!("{base}/v1/chat/completions")
+        } else if base.ends_with("/chat/completions") {
+            base.to_owned()
+        } else {
+            format!("{base}/chat/completions")
+        };
+        if self.endpoint.len() > 1024 {
+            return Err(INVALID.into());
+        }
+        Ok(self)
+    }
+}
+
+#[test]
+fn model_preferences_normalize_api_destinations_and_reject_credentials() {
+    let parse = |id: &str, endpoint: &str, key_env: &str| {
+        Model {
+            id: id.into(),
+            endpoint: endpoint.into(),
+            key_env: key_env.into(),
+        }
+        .normalized()
+    };
+    let model = parse(
+        " org/my-model:free ",
+        " https://Example.invalid/api/v1/ ",
+        " MODEL_API_KEY ",
+    )
+    .unwrap();
+    assert_eq!(model.id, "org/my-model:free");
+    assert_eq!(
+        model.endpoint,
+        "https://example.invalid/api/v1/chat/completions"
+    );
+    assert_eq!(model.key_env, "MODEL_API_KEY");
+    assert_eq!(model.clone().normalized().unwrap(), model);
+    for server in [
+        "http://localhost:1234",
+        "http://127.0.0.1:2345",
+        "http://[::1]:9999",
+    ] {
+        let url = parse("my-model", server, "").unwrap().endpoint;
+        assert_eq!(url, format!("{server}/v1/chat/completions"));
+    }
+    assert_eq!(parse("demo:4b", "", "").unwrap().endpoint, "");
+    assert!(parse("demo:cloud", "", "").is_err());
+    assert!(parse("demo:4b", "", "MY_KEY").is_err());
+    for id in [
+        "",
+        "--other",
+        "a b",
+        "a\nb",
+        "demo\u{202e}",
+        "sk-hidden-key",
+        &"x".repeat(251),
+    ] {
+        assert!(parse(id, "", "").is_err());
+    }
+    for dest in [
+        "ftp://localhost",
+        "http://elsewhere.invalid",
+        "http://localhost.invalid",
+        "http://127.0.0.1@elsewhere.invalid",
+        "https://name:password@example.invalid",
+        "https://example.invalid/v1?key=unsafe",
+        "https://example.invalid/v1#key",
+        "https://example.invalid/\\evil",
+        "https://example.invalid/\nbody",
+        "https:///path",
+        "https://example.invalid:0",
+    ] {
+        assert!(parse("demo", dest, "").is_err(), "{dest}");
+    }
+    for var in [
+        "MY-KEY",
+        "fake api key",
+        "sk-not-a-variable",
+        "$API_KEY",
+        "12_NAME",
+        "KEY\nOTHER",
+    ] {
+        let err = parse("demo", "https://example.invalid", var).unwrap_err();
+        assert!(!err.contains(var));
+    }
+}

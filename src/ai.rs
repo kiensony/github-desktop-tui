@@ -1,3 +1,4 @@
+pub mod models;
 use std::{
     io::{Read, Write},
     os::unix::process::CommandExt,
