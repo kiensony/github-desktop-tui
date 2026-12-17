@@ -1,3 +1,158 @@
+fn browse(app: &App, command: &str) -> Result<Review, String> {
+    let (root, status) = inspect(&app.root)?;
+    let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
+    let read = |args: &[&str]| {
+        run_git(&root, args, None, 8 << 20).map(|b| String::from_utf8_lossy(&b).into_owned())
+    };
+    let resolve = |name: &str| {
+        read(&[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{name}^{{commit}}"),
+        ])
+        .map(|s| s.trim().to_owned())
+    };
+    let mut body = match verb {
+        "history" if status.oid.is_none() => "No commits yet.".into(),
+        "history" => {
+            let skip = if arg.is_empty() {
+                0
+            } else {
+                arg.parse::<usize>()
+                    .map_err(|_| "Use history [number to skip].")?
+            };
+            let log = read(&[
+                "log",
+                "--no-color",
+                "--decorate=short",
+                "--max-count=500",
+                &format!("--skip={skip}"),
+                "--format=%h %as %an • %s %d",
+            ])?;
+            let local = read(&[
+                "log",
+                "--no-color",
+                "--format=%h",
+                "--max-count=500",
+                &format!("--skip={skip}"),
+                "HEAD",
+                "--not",
+                "--remotes",
+            ])?;
+            let ids: std::collections::HashSet<_> = local.lines().collect();
+            log.lines()
+                .map(|line| {
+                    if ids.contains(line.split_whitespace().next().unwrap_or_default()) {
+                        format!("{line} • unpushed\n")
+                    } else {
+                        format!("{line}\n")
+                    }
+                })
+                .collect()
+        }
+        "show" => {
+            let (id, path) = arg.split_once(' ').unwrap_or((arg, ""));
+            let oid = resolve(if id.is_empty() { "HEAD" } else { id })?;
+            let mut args = vec![
+                "show",
+                "--no-color",
+                "--no-textconv",
+                "--no-ext-diff",
+                "--stat",
+                "--patch",
+                "--format=fuller",
+                &oid,
+                "--",
+            ];
+            if !path.is_empty() {
+                args.push(path)
+            }
+            read(&args)?
+        }
+        "range" => {
+            let (a, b) = arg.split_once(' ').ok_or("Use range BASE TIP.")?;
+            read(&[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--stat",
+                "--patch",
+                &resolve(a)?,
+                &resolve(b)?,
+                "--",
+            ])?
+        }
+        "branches" | "tags" => {
+            let refs = if verb == "branches" {
+                vec!["refs/heads", "refs/remotes"]
+            } else {
+                vec!["refs/tags"]
+            };
+            let mut args = vec![
+                "for-each-ref",
+                "--sort=-committerdate",
+                "--format=%(HEAD) %(refname:short) %(objectname:short) %(committerdate:short) %(upstream:track) %(symref:short)",
+            ];
+            args.extend(refs);
+            read(&args)?
+                .lines()
+                .filter(|s| s.to_lowercase().contains(&arg.to_lowercase()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        "compare" => {
+            let other = resolve(arg)?;
+            let log = read(&[
+                "log",
+                "--left-right",
+                "--oneline",
+                "--no-color",
+                &format!("HEAD...{other}"),
+                "--",
+            ])?;
+            let delta = read(&[
+                "diff",
+                "--stat",
+                "--no-ext-diff",
+                "--no-color",
+                "HEAD",
+                &other,
+                "--",
+            ])?;
+            format!("< current branch   > {arg}\n{log}\n{delta}")
+        }
+        "stashes" => read(&["stash", "list", "--no-color"])?,
+        "stash-show" => read(&[
+            "stash",
+            "show",
+            "--include-untracked",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--stat",
+            "--patch",
+            &format!(
+                "stash@{{{}}}",
+                arg.parse::<usize>().map_err(|_| "Use stash-show NUMBER.")?
+            ),
+        ])?,
+        "worktrees" => read(&["worktree", "list", "--verbose"])?,
+        _ => return Err("Unknown view.".into()),
+    };
+    if body.is_empty() {
+        body = "No matches.".into()
+    }
+    Ok(Review {
+        root,
+        status,
+        title: command.into(),
+        body,
+        steps: vec![],
+        guard: vec![],
+    })
+}
 /// Called only after explicit confirmation. Compare the complete plan,
 /// including non-displayed object IDs, before the first mutation.
 pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
@@ -47,6 +202,8 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "history" | "show" | "range" | "branches" | "tags" | "compare" | "stashes"
+        | "stash-show" | "worktrees" => browse(app, command),
         "commit" | "amend" | "undo" if arg.is_empty() => commit_review(app, command),
         "stage" | "unstage" | "discard" => changes(app, command),
         "ignore" => {

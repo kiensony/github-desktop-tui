@@ -240,3 +240,32 @@ fn confirmed_changes_preserve_partial_edits_and_reject_stale_content() {
     apply(&mut app, "ignore *.local");
     assert_eq!(fs::read(p.join(".gitignore")).unwrap(), b"*.local\n");
 }
+#[test]
+fn history_details_range_and_refs_are_read_only() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::review};
+    let mut app = App::default();
+    app.root = p.into();
+    let view = |cmd| review(&app, cmd).unwrap().body;
+    assert!(view("history").contains("No commits"));
+    for text in ["first", "second"] {
+        fs::write(p.join("a b"), text).unwrap();
+        git(p, &["add", "--all"]);
+        git(p, &["commit", "-m", text, "-m", "description"]);
+    }
+    git(p, &["tag", "v2"]);
+    git(p, &["branch", "side", "HEAD~"]);
+    let log = view("history");
+    for part in ["v2", "Test", "second", "first", "unpushed"] {
+        assert!(log.contains(part));
+    }
+    assert!(view("show HEAD a b").contains("description"));
+    assert!(view("range side HEAD").contains("+second"));
+    assert!(view("compare side").contains("second"));
+    assert!(view("branches si").contains("side"));
+    assert!(view("tags").contains("v2"));
+    assert!(review(&app, "show --output=bad").is_err());
+    assert!(!p.join("bad").exists());
+    assert!(git(p, &["status", "--porcelain"]).is_empty());
+}
