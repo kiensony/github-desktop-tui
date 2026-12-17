@@ -1,3 +1,4 @@
+mod github;
 mod remote;
 mod worktree;
 fn rewrite(app: &App, command: &str) -> Result<Review, String> {
@@ -613,6 +614,9 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
     };
     for step in plan.steps {
         match step {
+            Step::Gh(args) => {
+                crate::github::gh(&plan.root, &args)?;
+            }
             Step::Git(args, input) => {
                 run_git(
                     &plan.root,
@@ -636,6 +640,10 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "prs" | "pr" | "checks" | "runs" | "run" | "my-repos" | "whoami" | "account"
+        | "pr-checkout" | "pr-open" | "issue-new" | "pr-new" | "rerun" | "github" | "publish" => {
+            github::plan(app, command)
+        }
         "remotes" | "remote" | "target" | "track" | "fetch" | "pull" | "push"
         | "publish-branch" | "push-tag" | "lease" | "delete-remote" => remote::plan(app, command),
         "worktree-add" | "worktree-new" | "worktree-move" | "worktree-remove"
@@ -834,6 +842,7 @@ use crate::{
 use std::{ffi::OsString, path::PathBuf};
 #[derive(Clone, PartialEq, Eq)]
 pub enum Step {
+    Gh(Vec<String>),
     Git(Vec<OsString>, Vec<u8>),
     Ignore(String),
 }

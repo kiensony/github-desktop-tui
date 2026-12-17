@@ -502,3 +502,49 @@ fn remote_previews_hide_credentials_and_fetch_local_tracking_refs() {
     assert!(review(&app, "push --all").is_err());
     assert!(review(&app, "lease origin").is_err());
 }
+#[test]
+fn github_actions_require_review_and_reject_option_injection() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    git(p, &["commit", "--allow-empty", "-m", "base"]);
+    git(
+        p,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://example.invalid/sample/repository.git",
+        ],
+    );
+    for cmd in [
+        "pr-checkout --force",
+        "rerun --all",
+        "publish owner/repo hidden test",
+        "pr-open nope",
+        "pr-new --help",
+        "account bad",
+    ] {
+        assert!(review(&app, cmd).is_err(), "{cmd}")
+    }
+    for cmd in [
+        "pr-checkout 7",
+        "pr-open 7",
+        "rerun 42",
+        "publish owner/project private description",
+        "issue-new",
+        "github HEAD",
+    ] {
+        let plan = review(&app, cmd).unwrap();
+        assert!(matches!(&plan.steps[0], Step::Gh(_)));
+        assert!(!plan.body.is_empty());
+    }
+    let plan = review(&app, "account example.invalid/local").unwrap();
+    execute(&app, &plan).unwrap();
+    assert_eq!(
+        git(p, &["config", "desktop.account"]),
+        b"example.invalid/local\n"
+    );
+}
