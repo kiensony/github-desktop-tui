@@ -9,7 +9,7 @@ use std::{
 
 /// Keep provider diagnostics, prompts and model output out of logs. Give
 /// wrappers and their children a dedicated process group for cancellation.
-pub fn run_limited(
+fn run_limited(
     cmd: &mut Command,
     input: &[u8],
     cancel: &AtomicBool,
@@ -126,7 +126,7 @@ fn ollama_candidates_require_local_weights_and_text_completion() {
 
 /// Only offer installed text models. Cloud aliases can also be returned by
 /// the loopback server, but should never be selected as a local model.
-pub fn local_models(data: &[u8]) -> Result<Vec<String>, String> {
+fn local_models(data: &[u8]) -> Result<Vec<String>, String> {
     const BAD: &str = "Cannot read the local Ollama model list.";
     let json: serde_json::Value = serde_json::from_slice(data).map_err(|_| BAD)?;
     let rows = json["models"].as_array().ok_or(BAD)?;
@@ -170,7 +170,7 @@ fn local_model_queries_stay_on_loopback_and_never_put_code_in_argv() {
     assert_eq!(args.last().unwrap(), "http://127.0.0.1:11434/api/generate");
 }
 
-pub fn ollama_command(generate: bool) -> Command {
+fn ollama_command(generate: bool) -> Command {
     let mut curl = Command::new("curl");
     curl.env_clear();
     if let Some(path) = std::env::var_os("PATH") {
@@ -200,4 +200,32 @@ pub fn ollama_command(generate: bool) -> Command {
         curl.arg("http://127.0.0.1:11434/api/tags");
     }
     curl
+}
+#[cfg(test)]
+#[test]
+fn ollama_discovery_handles_cancellation_before_spawning() {
+    let cancel = AtomicBool::new(true);
+    assert!(installed(&cancel).unwrap_err().contains("cancel"));
+}
+
+pub fn installed(cancel: &AtomicBool) -> Result<Vec<String>, String> {
+    let data = run_limited(
+        &mut ollama_command(false),
+        &[],
+        cancel,
+        1 << 20,
+        Duration::from_secs(4),
+    )
+    .map_err(|e| {
+        if cancel.load(Ordering::Relaxed) {
+            e
+        } else {
+            "Ollama unavailable. Start Ollama on localhost and install curl.".into()
+        }
+    })?;
+    let models = local_models(&data)?;
+    if models.is_empty() {
+        return Err("Install a local Ollama text model to generate drafts on this machine.".into());
+    }
+    Ok(models)
 }
