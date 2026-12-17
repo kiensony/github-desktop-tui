@@ -83,17 +83,11 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
                 root.clone().into_os_string(),
             ],
             "login" => {
-                if arg.is_empty()
-                    || arg.starts_with('-')
-                    || !arg
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-                {
-                    return Err("Use login HOST.".into());
-                }
-                ["gh", "auth", "login", "--hostname", arg, "--web"]
+                let change = crate::github::accounts::AuthChange::Login(arg.into());
+                std::iter::once("gh")
+                    .chain(change.args()?)
                     .map(Into::into)
-                    .into()
+                    .collect()
             }
             _ => return Err("Unknown tool.".into()),
         };

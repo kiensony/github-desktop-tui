@@ -69,16 +69,13 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
         "whoami" => read(&["api", "user", "--jq", ".login"])?,
         "switch-account" => {
             let (host, user) = arg.split_once('/').ok_or("Use switch-account HOST/USER.")?;
-            if [host, user].iter().any(|s| {
-                s.is_empty()
-                    || s.starts_with('-')
-                    || !s
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
-            }) {
-                return Err("Invalid account.".into());
-            }
-            action(&["auth", "switch", "--hostname", host, "--user", user]);
+            use crate::github::accounts::{Account, AuthChange};
+            let change = AuthChange::Switch(Account {
+                host: host.into(),
+                login: user.into(),
+                active: false,
+            });
+            action(&change.args()?);
             format!(
                 "Change the global gh account on {host} to {user}. Repository overrides remain active."
             )

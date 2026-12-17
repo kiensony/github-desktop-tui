@@ -166,3 +166,98 @@ pub fn identities() -> Result<Vec<Account>, String> {
     }
     Ok(accounts)
 }
+#[cfg(test)]
+#[test]
+fn reviewed_auth_targets_are_single_validated_arguments() {
+    let login = AuthChange::Login("github.com".into());
+    assert_eq!(
+        login.args().unwrap(),
+        ["auth", "login", "--hostname", "github.com", "--web"]
+    );
+    for host in [
+        "",
+        "--user",
+        "bad name",
+        "evil/path",
+        "https://example.invalid",
+        "host:443",
+        "foo..bar",
+        "token@example.invalid",
+    ] {
+        assert!(AuthChange::Login(host.into()).args().is_err(), "{host}");
+    }
+    let account = Account {
+        host: "enterprise.invalid".into(),
+        login: "reader_team".into(),
+        active: false,
+    };
+    assert_eq!(
+        AuthChange::Switch(account.clone()).args().unwrap(),
+        [
+            "auth",
+            "switch",
+            "--hostname",
+            "enterprise.invalid",
+            "--user",
+            "reader_team"
+        ]
+    );
+    assert_eq!(
+        AuthChange::Logout(account).args().unwrap(),
+        [
+            "auth",
+            "logout",
+            "--hostname",
+            "enterprise.invalid",
+            "--user",
+            "reader_team"
+        ]
+    );
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthChange {
+    Login(String),
+    Switch(Account),
+    Logout(Account),
+}
+
+impl AuthChange {
+    pub fn args(&self) -> Result<Vec<&str>, String> {
+        let host = match self {
+            Self::Login(h) => h,
+            Self::Switch(a) | Self::Logout(a) => &a.host,
+        };
+        if host.len() > 253
+            || host.split('.').any(|s| {
+                s.is_empty()
+                    || s.len() > 63
+                    || s.starts_with('-')
+                    || s.ends_with('-')
+                    || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+        {
+            return Err("Use a hostname like github.com without a URL, port or path.".into());
+        }
+        match self {
+            Self::Login(_) => Ok(vec!["auth", "login", "--hostname", host, "--web"]),
+            Self::Switch(account) | Self::Logout(account) => {
+                let user = &account.login;
+                if user.is_empty()
+                    || user.starts_with('-')
+                    || !user
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                {
+                    return Err("Invalid GitHub login.".into());
+                }
+                let verb = if matches!(self, Self::Switch(_)) {
+                    "switch"
+                } else {
+                    "logout"
+                };
+                Ok(vec!["auth", verb, "--hostname", host, "--user", user])
+            }
+        }
+    }
+}
