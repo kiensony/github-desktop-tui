@@ -6,7 +6,8 @@ I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
 f find • n/N next/previous • v split patch on wide screens\nw ignore whitespace • e full context • t tab width
-Space mark • a stage • u unstage • d discard unstaged • Esc clear
+Space check file • Ctrl-A toggle visible • i return to staged changes
+a stage • u unstage • d discard unstaged • Esc clear
 :stage / :unstage / :discard + optional all, hunk or line (top row)
 :ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
 h history • Enter details • b branches • :range BASE TIP • :compare REF
@@ -283,11 +284,30 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         Char('b') => return Command("branches".into()),
         Char(':') => app.command = Some(String::new()),
         Char(' ') => {
-            if let Some(f) = app.visible.get(app.selected)
-                && !app.marked.remove(&f.path)
-            {
-                app.marked.insert(f.path.clone());
+            if let Some(f) = app.visible.get(app.selected) {
+                app.checked = true;
+                app.notice.clear();
+                if !app.marked.remove(&f.path) {
+                    app.marked.insert(f.path.clone());
+                }
             }
+        }
+        Char('a') if ctrl => {
+            app.checked = true;
+            app.notice.clear();
+            let clear = app.visible.iter().all(|f| app.marked.contains(&f.path));
+            for f in &app.visible {
+                if clear {
+                    app.marked.remove(&f.path);
+                } else {
+                    app.marked.insert(f.path.clone());
+                }
+            }
+        }
+        Char('i') => {
+            app.marked.clear();
+            app.checked = false;
+            app.notice = "Commit will use staged changes.".into();
         }
         Char('c' | 'C') if !ctrl => {
             app.amend = code == Char('C');
@@ -302,7 +322,10 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         Char('u') => return Command("unstage".into()),
         Char('d') => return Command("discard".into()),
         Esc => {
-            app.marked.clear();
+            if app.filter.is_empty() {
+                app.marked.clear();
+                app.checked = false;
+            }
             return Pass;
         }
         _ => return Pass,
@@ -471,4 +494,29 @@ fn pasting_control_keys_never_dispatches_a_write() {
     paste(&mut app, "Title\r\n\r\nBody \u{19}");
     assert_eq!(app.draft, "Title\n\nBody X");
     assert_eq!(app.caret, 12);
+}
+#[cfg(test)]
+#[test]
+fn file_checkboxes_keep_empty_selection_and_survive_filtering() {
+    let mut app = App::default();
+    app.update(Action::Refresh(
+        crate::git::status::parse_status(
+            b"# branch.head main\0# branch.oid abc\0? first\0? second\0",
+        )
+        .unwrap(),
+    ));
+    let press = |app: &mut App, c, m| workflow_key(app, KeyEvent::new(Char(c), m));
+    press(&mut app, ' ', KeyModifiers::NONE);
+    assert!(app.checked && app.marked.contains(std::path::Path::new("first")));
+    press(&mut app, ' ', KeyModifiers::NONE);
+    assert!(app.checked && app.marked.is_empty());
+    press(&mut app, 'a', KeyModifiers::CONTROL);
+    assert_eq!(app.marked.len(), 2);
+    app.update(Action::Filter("second".into()));
+    press(&mut app, 'a', KeyModifiers::CONTROL);
+    assert_eq!(app.marked.len(), 1);
+    workflow_key(&mut app, KeyEvent::new(Esc, KeyModifiers::NONE));
+    assert_eq!(app.marked.len(), 1);
+    press(&mut app, 'i', KeyModifiers::NONE);
+    assert!(!app.checked && app.marked.is_empty());
 }
