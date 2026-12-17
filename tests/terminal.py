@@ -80,3 +80,40 @@ with tempfile.TemporaryDirectory() as directory:
     hook.chmod(0o755)
     session([(b"", b"editor-test"), (b"c", b"summary"), (b"retry\x13", b"confirm"), (b"\x19", b"failed"), (b"c", b"retry"), (b"\x1b", b"Staged")])
     assert git("log", "-1", "--format=%s") == b"saved\n"
+
+    # Exercise rendering and review flows offline. No real accounts, web
+    # browsers or remote writes are involved in this portion of the test.
+    commands = repo / ".git" / "test-bin"
+    commands.mkdir()
+    cli = commands / "gh"
+    cli.write_text("""#!/bin/sh
+case "$*" in
+  "pr list --state open "*)
+    printf '17\\ttopic\\tBuild search\\n18\\tfix\\tRepair login\\n' ;;
+  "pr view --json number,"*) echo '17 Build search topic main MERGEABLE' ;;
+  "pr diff") echo '+examplepatch' ;;
+  "pr view 17 --json statusCheckRollup "*) echo 'PENDING PASS FAILURE' ;;
+  "run list --limit 50") echo 'testbuild' ;;
+  "run view 123 --verbose") echo 'compilejob passed' ;;
+  "run rerun 123 --failed") ;;
+  "pr view 17 --web"|"issue create --web"|"browse") ;;
+  "repo create sample/demo --private --description sample --source=. --remote=github") ;;
+  "auth switch --hostname enterprise.invalid --user user") ;;
+  *) exit 1 ;;
+esac
+""")
+    cli.chmod(0o755)
+    env["PATH"] = str(commands) + os.pathsep + os.environ["PATH"]
+    for query, marker in [
+        (b"prs 17", b"Build"), (b"prs search", b"Build"),
+        (b"prs fix", b"Repair"), (b"prs absent", b"No"),
+        (b"pr", b"examplepatch"), (b"checks 17", b"PENDING"),
+        (b"runs", b"testbuild"), (b"run 123", b"compilejob"),
+    ]:
+        session([(b"", b"editor-test"), (b":" + query + b"\r", marker), (b"\x1b", b"Changes")])
+    for command in [b"issue-new", b"pr-open 17", b"github", b"publish sample/demo private sample"]:
+        session([(b"", b"editor-test"), (b":" + command + b"\r", b"Ctrl-Y"), (b"\x19", b"Completed")])
+    session([(b"", b"editor-test"), (b":rerun 123\r", b"Ctrl-Y"),
+             (b"\x19", b"compilejob"), (b"\x1b", b"Changes")])
+    git("config", "desktop.account", "enterprise.invalid/other")
+    session([(b"", b"editor-test"), (b":switch-account enterprise.invalid/user\r", b"Ctrl-Y"), (b"\x19", b"Completed")])

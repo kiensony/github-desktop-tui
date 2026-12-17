@@ -4,7 +4,7 @@ use std::{
     path::Path,
     process::{Command, Stdio},
 };
-pub fn gh(root: &Path, args: &[String]) -> Result<String, String> {
+pub(crate) fn gh(root: &Path, args: &[String]) -> Result<String, String> {
     let mut command = Command::new("gh");
     command
         .current_dir(root)
@@ -18,7 +18,16 @@ pub fn gh(root: &Path, args: &[String]) -> Result<String, String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    if let Ok(setting) = run_git(
+    if args.first().is_some_and(|s| s == "auth") {
+        for key in [
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "GH_ENTERPRISE_TOKEN",
+            "GITHUB_ENTERPRISE_TOKEN",
+        ] {
+            command.env_remove(key);
+        }
+    } else if let Ok(setting) = run_git(
         root,
         &["config", "--local", "--get", "desktop.account"],
         None,
