@@ -18,6 +18,7 @@ pub(crate) enum Target {
     Key(KeyCode),
     Control(char),
     Files(usize),
+    Picker(usize),
     Patch,
     Menu(usize),
     MenuItem(usize),
@@ -145,6 +146,13 @@ impl Mouse {
                         }
                     }
                     Target::Patch => app.focus_patch = true,
+                    Target::Picker(index) => {
+                        if let Some(picker) = &mut app.picker {
+                            picker.selected = index;
+                            picker.typed.clear();
+                            return Response::Key(KeyCode::Enter.into());
+                        }
+                    }
                     Target::Menu(column) => {
                         let close = app.menu.as_ref().is_some_and(|m| m.column == column);
                         app.menu = (!close).then_some(super::menu::Menu { column, row: 0 });

@@ -140,6 +140,11 @@ with tempfile.TemporaryDirectory() as directory:
                  (b"\x1b[200~" + os.fsencode(other) + b"\x1b[201~\r", b"another-branch"),
                  (b"o", b"Recent"), (b"\x1b[B\r", b"main"), (b"c", b"keep draft"),
                  (b"\x1b", b"clean")])
+        session([(b"", b"clean"), (click(2, 0), b"Open repository"),
+                 (click(8, 2), b"Recent"), (b"typed", b"typed"),
+                 (click(10, 5), b"another-branch"), (b"o", b"Recent"),
+                 (click(12, 5), b"main"), (b"o", b"Enter open"),
+                 (click(3, 23), b"Changes")])
     with tempfile.TemporaryDirectory() as outside:
         session([(b"", b"No repository"), (b"o", b"Recent"), (b"\r", b"main")], cwd=outside)
         session([(b"", b"No repository"), (b"o", b"Open repository"), (b"\x1b", b"No repository")], cwd=outside)

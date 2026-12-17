@@ -1,9 +1,18 @@
 use super::*;
 use crate::app::{Location, Picker};
 
-pub(super) fn render_picker(frame: &mut Frame, area: Rect, app: &App, picker: &Picker) {
+pub(super) fn render_picker(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    picker: &Picker,
+    mouse: &mut Mouse,
+) {
     let [panel, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    frame.render_widget(Paragraph::new("Esc cancel  Enter open  ↑↓ choose  ← parent  → browse  Tab recent/folders  Ctrl-U clear").bold().black().on_cyan(),footer);
+    let hints =
+        "Esc cancel  Enter open  ↑↓ choose  ← parent  → browse  Tab recent/folders  Ctrl-U clear";
+    mouse.shortcuts(footer, hints);
+    frame.render_widget(Paragraph::new(hints).bold().black().on_cyan(), footer);
     let block = Block::bordered()
         .title(" Open repository ")
         .border_style(Style::new().cyan());
@@ -53,6 +62,8 @@ pub(super) fn render_picker(frame: &mut Frame, area: Rect, app: &App, picker: &P
         .skip(offset)
         .take(rows.height as usize)
         .map(|(i, e)| {
+            let row = Rect::new(rows.x, rows.y + (i - offset) as u16, rows.width, 1);
+            mouse.regions.push((row, Target::Picker(i)));
             let name = safe(&e.path.file_name().unwrap_or_default().to_string_lossy());
             let (tag, label) = match e.kind {
                 Location::Recent => {

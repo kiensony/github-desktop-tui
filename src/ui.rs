@@ -360,7 +360,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         return accounts::render_accounts(frame, area, app, panel);
     }
     if let Some(picker) = &app.picker {
-        return picker::render_picker(frame, area, app, picker);
+        return picker::render_picker(frame, area, app, picker, mouse);
     }
     let height = area.height;
     let [top, body, bottom] = Layout::vertical([
