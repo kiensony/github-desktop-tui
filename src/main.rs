@@ -19,6 +19,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Share the idle timer with motion so continuous hovering cannot trigger
+/// a terminal query per cell. Recheck before dispatching button events.
+fn size_check_due(last: &mut Instant, now: Instant, immediate: bool) -> bool {
+    if !immediate && now.duration_since(*last) < Duration::from_millis(250) {
+        return false;
+    }
+    *last = now;
+    true
+}
+
 fn main() -> Result<(), String> {
     let mut args = env::args_os().skip(1);
     let path = args.next().unwrap_or_else(|| ".".into());
@@ -268,8 +278,7 @@ fn main() -> Result<(), String> {
             if !event::poll(Duration::from_millis(40))? {
                 // PTY relays can change the window size without a SIGWINCH.
                 // Check occasionally while idle, without redrawing unchanged cells.
-                if size_checked.elapsed() >= Duration::from_millis(250) {
-                    size_checked = Instant::now();
+                if size_check_due(&mut size_checked, Instant::now(), false) {
                     dirty = terminal.size()? != terminal.get_frame().area().as_size();
                 }
                 continue;
@@ -281,8 +290,8 @@ fn main() -> Result<(), String> {
                     dirty = false;
                     continue;
                 }
-                if (e.kind != event::MouseEventKind::Moved
-                    || size_checked.elapsed() >= Duration::from_millis(250))
+                let immediate = e.kind != event::MouseEventKind::Moved;
+                if size_check_due(&mut size_checked, Instant::now(), immediate)
                     && terminal.size()? != terminal.get_frame().area().as_size()
                 {
                     mouse = Mouse::default();
@@ -609,4 +618,19 @@ fn main() -> Result<(), String> {
         .and(cursor)
         .and(restore)
         .map_err(|e| format!("Terminal error: {e}"))
+}
+
+#[test]
+fn idle_and_hover_share_a_timer_but_clicks_always_recheck_the_terminal() {
+    let start = Instant::now();
+    let mut last = start;
+    let mut check =
+        |ms, immediate| size_check_due(&mut last, start + Duration::from_millis(ms), immediate);
+    assert!(!check(240, false));
+    assert!(check(250, false));
+    assert!(!check(252, false));
+    assert!(check(253, true));
+    assert!(check(254, true));
+    assert!(!check(500, false));
+    assert!(check(504, false));
 }
