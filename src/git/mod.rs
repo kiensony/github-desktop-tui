@@ -1,4 +1,17 @@
+pub mod diff;
+
+pub mod status;
+
 use std::{os::unix::ffi::OsStrExt, path::PathBuf};
+
+use std::{
+    ffi::OsStr,
+    io::{Read, Write},
+    path::Path,
+    process::{Command, Stdio},
+    thread,
+};
+
 pub fn inspect(dir: &Path) -> Result<(PathBuf, status::Status), String> {
     let raw = run_git(dir, &["rev-parse", "--show-toplevel"], None, 65536)?;
     let root = PathBuf::from(OsStr::from_bytes(
@@ -19,13 +32,7 @@ pub fn inspect(dir: &Path) -> Result<(PathBuf, status::Status), String> {
     )?;
     Ok((root, status::parse_status(&bytes)?))
 }
-use std::{
-    ffi::OsStr,
-    io::{Read, Write},
-    path::Path,
-    process::{Command, Stdio},
-    thread,
-};
+
 pub fn run_git(
     root: &Path,
     args: &[impl AsRef<OsStr>],
@@ -138,7 +145,7 @@ pub fn run_git(
     }
     Ok(output)
 }
-pub mod status;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,4 +162,3 @@ mod tests {
         );
     }
 }
-pub mod diff;

@@ -1,3 +1,62 @@
+use crate::{
+    app::App,
+    git::status::Branch,
+    input::{HELP, HINTS},
+};
+use ratatui::{
+    prelude::*,
+    widgets::{Block, Paragraph, Wrap},
+};
+
+#[derive(Debug, Clone)]
+pub struct Row {
+    pub text: String,
+    pub numbers: (Option<usize>, Option<usize>),
+}
+pub fn numbered(patch: &str) -> Vec<Row> {
+    let mut positions = None;
+    patch
+        .lines()
+        .map(|line| {
+            let mut numbers = (None, None);
+            if line.starts_with("diff --git ") {
+                positions = None
+            }
+            if let Some(header) = line.strip_prefix("@@ ") {
+                let mut ranges = header
+                    .split_whitespace()
+                    .take(2)
+                    .map(|s| s.get(1..)?.split(',').next()?.parse::<usize>().ok());
+                positions = ranges.next().flatten().zip(ranges.next().flatten());
+            } else if let Some((old, new)) = &mut positions {
+                if line.starts_with([' ', '-']) {
+                    numbers.0 = Some(*old);
+                    *old = old.saturating_add(1)
+                }
+                if line.starts_with([' ', '+']) {
+                    numbers.1 = Some(*new);
+                    *new = new.saturating_add(1)
+                }
+            }
+            Row {
+                text: line.to_owned(),
+                numbers,
+            }
+        })
+        .collect()
+}
+pub fn safe(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        if c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}') {
+            out.extend(c.escape_debug())
+        } else {
+            out.push(c)
+        }
+    }
+    out
+}
+
 fn patch_lines(
     app: &App,
     split: bool,
@@ -108,15 +167,7 @@ fn patch_lines(
     }
     (left, right)
 }
-use crate::{
-    app::App,
-    git::status::Branch,
-    input::{HELP, HINTS},
-};
-use ratatui::{
-    prelude::*,
-    widgets::{Block, Paragraph, Wrap},
-};
+
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
     let height = area.height;
@@ -386,54 +437,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         );
     }
 }
-#[derive(Debug, Clone)]
-pub struct Row {
-    pub text: String,
-    pub numbers: (Option<usize>, Option<usize>),
-}
-pub fn numbered(patch: &str) -> Vec<Row> {
-    let mut positions = None;
-    patch
-        .lines()
-        .map(|line| {
-            let mut numbers = (None, None);
-            if line.starts_with("diff --git ") {
-                positions = None
-            }
-            if let Some(header) = line.strip_prefix("@@ ") {
-                let mut ranges = header
-                    .split_whitespace()
-                    .take(2)
-                    .map(|s| s.get(1..)?.split(',').next()?.parse::<usize>().ok());
-                positions = ranges.next().flatten().zip(ranges.next().flatten());
-            } else if let Some((old, new)) = &mut positions {
-                if line.starts_with([' ', '-']) {
-                    numbers.0 = Some(*old);
-                    *old = old.saturating_add(1)
-                }
-                if line.starts_with([' ', '+']) {
-                    numbers.1 = Some(*new);
-                    *new = new.saturating_add(1)
-                }
-            }
-            Row {
-                text: line.to_owned(),
-                numbers,
-            }
-        })
-        .collect()
-}
-pub fn safe(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for c in value.chars() {
-        if c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}') {
-            out.extend(c.escape_debug())
-        } else {
-            out.push(c)
-        }
-    }
-    out
-}
+
 #[cfg(test)]
 #[test]
 fn terminal_controls_are_printable() {

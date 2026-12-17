@@ -12,6 +12,7 @@ Space mark • a stage • u unstage • d discard unstaged • Esc clear
 :ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
 h history • Enter details • b branches • :range BASE TIP • :compare REF
 Review with j/k • Ctrl-Y confirm • Esc cancel";
+
 pub enum Intent {
     Stay,
     Quit,
@@ -126,55 +127,7 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
     }
     Stay
 }
-#[cfg(test)]
-#[test]
-fn dialog_consumes_quit_and_movement() {
-    let mut app = App::default();
-    let send = |a: &mut App, k| key(a, KeyEvent::from(k));
-    send(&mut app, Char('/'));
-    assert!(matches!(send(&mut app, Char('q')), Intent::Stay));
-    assert_eq!(app.editing.as_deref(), Some("q"));
-    assert!(matches!(send(&mut app,Enter),Intent::Change(Action::Filter(q)) if q=="q"));
-    send(&mut app, Tab);
-    assert!(app.focus_patch);
-    assert!(matches!(send(&mut app, Char('q')), Intent::Quit));
-}
-#[cfg(test)]
-#[test]
-fn only_explicit_confirmation_accepts_writes() {
-    use crate::{
-        git::status::parse_status,
-        workflow::{Review, Step},
-    };
-    let mut app = App::default();
-    let panel = Review {
-        root: "/tmp".into(),
-        status: parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap(),
-        title: "discard".into(),
-        body: "x".into(),
-        steps: vec![Step::Ignore("x".into())],
-        guard: vec![],
-    };
-    let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
-    app.review = Some(panel.clone());
-    assert!(matches!(send(&mut app, Enter), Workflow::Stay));
-    assert!(matches!(send(&mut app, Esc), Workflow::Stay));
-    assert!(app.review.is_none());
-    app.review = Some(panel);
-    assert!(matches!(
-        workflow_key(&mut app, KeyEvent::new(Char('y'), KeyModifiers::CONTROL)),
-        Workflow::Confirm
-    ));
-    app.review = None;
-    send(&mut app, Char('c'));
-    send(&mut app, Char('q'));
-    send(&mut app, Enter);
-    send(&mut app, Char('b'));
-    assert!(
-        matches!(workflow_key(&mut app,KeyEvent::new(Char('s'),KeyModifiers::CONTROL)),Workflow::Command(s) if s=="commit")
-    );
-    assert_eq!(app.draft, "q\nb");
-}
+
 pub enum Workflow {
     LoadAmend,
     Complete,
@@ -357,6 +310,57 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     Stay
 }
+
+#[cfg(test)]
+#[test]
+fn dialog_consumes_quit_and_movement() {
+    let mut app = App::default();
+    let send = |a: &mut App, k| key(a, KeyEvent::from(k));
+    send(&mut app, Char('/'));
+    assert!(matches!(send(&mut app, Char('q')), Intent::Stay));
+    assert_eq!(app.editing.as_deref(), Some("q"));
+    assert!(matches!(send(&mut app,Enter),Intent::Change(Action::Filter(q)) if q=="q"));
+    send(&mut app, Tab);
+    assert!(app.focus_patch);
+    assert!(matches!(send(&mut app, Char('q')), Intent::Quit));
+}
+#[cfg(test)]
+#[test]
+fn only_explicit_confirmation_accepts_writes() {
+    use crate::{
+        git::status::parse_status,
+        workflow::{Review, Step},
+    };
+    let mut app = App::default();
+    let panel = Review {
+        root: "/tmp".into(),
+        status: parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap(),
+        title: "discard".into(),
+        body: "x".into(),
+        steps: vec![Step::Ignore("x".into())],
+        guard: vec![],
+    };
+    let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
+    app.review = Some(panel.clone());
+    assert!(matches!(send(&mut app, Enter), Workflow::Stay));
+    assert!(matches!(send(&mut app, Esc), Workflow::Stay));
+    assert!(app.review.is_none());
+    app.review = Some(panel);
+    assert!(matches!(
+        workflow_key(&mut app, KeyEvent::new(Char('y'), KeyModifiers::CONTROL)),
+        Workflow::Confirm
+    ));
+    app.review = None;
+    send(&mut app, Char('c'));
+    send(&mut app, Char('q'));
+    send(&mut app, Enter);
+    send(&mut app, Char('b'));
+    assert!(
+        matches!(workflow_key(&mut app,KeyEvent::new(Char('s'),KeyModifiers::CONTROL)),Workflow::Command(s) if s=="commit")
+    );
+    assert_eq!(app.draft, "q\nb");
+}
+
 #[cfg(test)]
 #[test]
 fn history_selects_top_commit_and_restores_position() {

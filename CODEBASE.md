@@ -11,7 +11,11 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [src/main.rs](src/main.rs) | CLI, terminal lifecycle, patch and fetch workers, dispatch |
 | [src/setup.rs](src/setup.rs) | Create repositories and clone into unused paths |
 | [src/lib.rs](src/lib.rs) | Modules shared by binary and tests |
-| [src/app.rs](src/app.rs) | Selection, filters, session repositories, preferences, drafts and thumbnails |
+| [src/app.rs](src/app.rs) | Selection, filters, requests and shared state |
+| [Session state](src/app/session.rs) | Repository switching and preferences |
+| [Fetch worker](src/app/fetch.rs) | Background fetch opt-in and scheduling |
+| [Image comparison](src/app/image.rs) | Bounded before and after thumbnails |
+| [Local suggestions](src/app/suggestions.rs) | Drafts, groups and completion |
 | [src/input.rs](src/input.rs) | Keyboard bindings and modal focus |
 | [src/ui.rs](src/ui.rs) | Stateless Ratatui rendering, escaping, numbered and paired patches |
 | [src/git/mod.rs](src/git/mod.rs) | Git process boundary and worktree discovery |
@@ -30,7 +34,11 @@ attempted writes and preserves failed drafts.
 
 | Module | Commands |
 | --- | --- |
-| [workflow.rs](src/workflow.rs) | Changes, commits, history, refs, integration, conflict recovery |
+| [workflow.rs](src/workflow.rs) | Command routing, review snapshots and execution |
+| [index.rs](src/workflow/index.rs) | File and patch selection, commit, amend and undo |
+| [history.rs](src/workflow/history.rs) | Read-only views, reorder and squash |
+| [refs.rs](src/workflow/refs.rs) | Branches, tags and stashes |
+| [integration.rs](src/workflow/integration.rs) | History operations and conflict recovery |
 | [worktree.rs](src/workflow/worktree.rs) | Linked worktree lifecycle |
 | [remote.rs](src/workflow/remote.rs) | Transport, leases, tracking and background fetch opt-in |
 | [github.rs](src/workflow/github.rs) | GitHub account, publication, PR and checks |

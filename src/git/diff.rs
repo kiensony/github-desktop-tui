@@ -1,62 +1,6 @@
-/// Produce a single-file patch for git apply --recount. In reverse mode
-/// omitted insertions are already in the target and must become context.
-pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<String, String> {
-    let rows: Vec<_> = raw.split_inclusive('\n').collect();
-    let header = |s: &&str| s.starts_with("@@ ");
-    let first = rows.iter().position(header).ok_or("Select a text hunk.")?;
-    if raw.contains('\u{fffd}')
-        || rows[..first].iter().any(|s| {
-            s.starts_with("rename ")
-                || (s.starts_with("new file") && (reverse || !s.starts_with("new file mode 100")))
-                || s.starts_with("deleted file")
-                || s.starts_with("old mode")
-        })
-    {
-        return Err(
-            "Use whole-file actions for renames, mode changes, new, deleted or non-UTF8 files."
-                .into(),
-        );
-    }
-    let start = rows
-        .get(..=cursor)
-        .and_then(|r| r.iter().rposition(header))
-        .ok_or("Move the desired hunk to the top of the patch.")?;
-    let mut output = rows[..first].concat();
-    output.push_str(rows[start]);
-    let mut found = false;
-    let mut keep = true;
-    for (i, &row) in rows.iter().enumerate().skip(start + 1) {
-        if row.starts_with("@@ ") || row.starts_with("diff --git ") {
-            break;
-        }
-        if row.starts_with('\\') {
-            if keep {
-                output.push_str(row)
-            }
-            continue;
-        }
-        keep = true;
-        if row.starts_with(['+', '-']) {
-            if hunk || cursor == i {
-                found = true
-            } else if row.starts_with(if reverse { '+' } else { '-' }) {
-                output.push(' ');
-                output.push_str(&row[1..]);
-                continue;
-            } else {
-                keep = false;
-                continue;
-            }
-        }
-        output.push_str(row);
-    }
-    if !found {
-        return Err("Move a + or - line to the top of the patch.".into());
-    }
-    Ok(output)
-}
 use super::{run_git, status::Change};
 use std::{ffi::OsStr, path::Path};
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Staged,
@@ -68,6 +12,7 @@ pub struct Options {
     pub ignore_space: bool,
     pub full: bool,
 }
+
 pub fn patch(root: &Path, file: &Change, kind: Kind, opts: Options) -> Result<String, String> {
     const MAX: u64 = 1 << 20;
     if file.conflict {
@@ -125,6 +70,65 @@ pub fn patch(root: &Path, file: &Change, kind: Kind, opts: Options) -> Result<St
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
+
+/// Produce a single-file patch for git apply --recount. In reverse mode
+/// omitted insertions are already in the target and must become context.
+pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<String, String> {
+    let rows: Vec<_> = raw.split_inclusive('\n').collect();
+    let header = |s: &&str| s.starts_with("@@ ");
+    let first = rows.iter().position(header).ok_or("Select a text hunk.")?;
+    if raw.contains('\u{fffd}')
+        || rows[..first].iter().any(|s| {
+            s.starts_with("rename ")
+                || (s.starts_with("new file") && (reverse || !s.starts_with("new file mode 100")))
+                || s.starts_with("deleted file")
+                || s.starts_with("old mode")
+        })
+    {
+        return Err(
+            "Use whole-file actions for renames, mode changes, new, deleted or non-UTF8 files."
+                .into(),
+        );
+    }
+    let start = rows
+        .get(..=cursor)
+        .and_then(|r| r.iter().rposition(header))
+        .ok_or("Move the desired hunk to the top of the patch.")?;
+    let mut output = rows[..first].concat();
+    output.push_str(rows[start]);
+    let mut found = false;
+    let mut keep = true;
+    for (i, &row) in rows.iter().enumerate().skip(start + 1) {
+        if row.starts_with("@@ ") || row.starts_with("diff --git ") {
+            break;
+        }
+        if row.starts_with('\\') {
+            if keep {
+                output.push_str(row)
+            }
+            continue;
+        }
+        keep = true;
+        if row.starts_with(['+', '-']) {
+            if hunk || cursor == i {
+                found = true
+            } else if row.starts_with(if reverse { '+' } else { '-' }) {
+                output.push(' ');
+                output.push_str(&row[1..]);
+                continue;
+            } else {
+                keep = false;
+                continue;
+            }
+        }
+        output.push_str(row);
+    }
+    if !found {
+        return Err("Move a + or - line to the top of the patch.".into());
+    }
+    Ok(output)
+}
+
 #[cfg(test)]
 #[test]
 fn partial_patch_keeps_opposite_side_as_context() {
