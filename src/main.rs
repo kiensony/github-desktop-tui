@@ -38,8 +38,11 @@ fn main() -> Result<(), String> {
              \nRun without a worktree to use the welcome screen.\n\
              m or F10 menu   o open repository   l clone from GitHub   A accounts\n\
              {}\n\
-             Ctrl-S reviews a draft. Ctrl-Y confirms the displayed action. Esc cancels.",
-            github_desktop_tui::input::HINTS
+             Ctrl-S reviews a draft. Ctrl-Y confirms the displayed action. Esc cancels.\n\
+             \n{}\n\
+             Set GDT_NO_MOUSE=1 to keep native terminal text selection.",
+            github_desktop_tui::input::HINTS,
+            github_desktop_tui::input::MOUSE_HINTS
         );
         return Ok(());
     }

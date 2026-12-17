@@ -35,6 +35,11 @@ fn help_explains_launch_and_desktop_shortcuts_without_opening_git() {
         "Space",
         "Ctrl-S",
         "Ctrl-Y",
+        "drag ◀▶",
+        "[ ] resize files",
+        "{ } resize split diff",
+        "\\ reset both",
+        "GDT_NO_MOUSE=1",
     ] {
         assert!(text.contains(term), "{term}");
     }
