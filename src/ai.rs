@@ -507,7 +507,13 @@ pub fn start(
     let [crate::workflow::Step::Generate { provider, patch }] = reviewed.steps.as_slice() else {
         return Err("Review an AI message request first.".into());
     };
-    if crate::workflow::review(app, &reviewed.title)? != reviewed {
+    let current = crate::workflow::review(app, &reviewed.title)?;
+    if let [crate::workflow::Step::Generate { provider: now, .. }] = current.steps.as_slice()
+        && now != provider
+    {
+        return Err("Model settings changed. Review the destination again before sending.".into());
+    }
+    if current != reviewed {
         return Err("The patch changed. Review it again before sending.".into());
     }
     let provider = provider.clone();

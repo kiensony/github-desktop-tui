@@ -1784,10 +1784,15 @@ fn saved_model_reviews_pin_the_destination_key_variable_and_selected_patch() {
     for changed in [
         config.replace("models.invalid", "other.invalid"),
         config.replace("GDT_SAMPLE_KEY", "OTHER_KEY"),
+        config.replace("org/reviewer", "org/other"),
         "{}".into(),
     ] {
         fs::write(&app.models_file, changed).unwrap();
-        assert!(ai::start(&app, request.clone()).is_err());
+        let Err(error) = ai::start(&app, request.clone()) else {
+            panic!("A changed model was allowed to send a patch");
+        };
+        assert!(error.to_lowercase().contains("model"), "{error}");
+        assert!(!error.contains("other.invalid") && !error.contains("OTHER_KEY"));
     }
     assert_eq!(app.draft, "existing message");
     assert_eq!(fs::read(p.join(".git/index")).unwrap(), original);
