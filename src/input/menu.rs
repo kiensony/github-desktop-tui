@@ -40,6 +40,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
             ("Split patch", "v", Shortcut('v')),
             ("Ignore whitespace", "w", Shortcut('w')),
             ("Full context", "e", Shortcut('e')),
+            ("Reset pane widths", "\\", Shortcut('\\')),
         ],
     ),
     (
@@ -93,7 +94,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
     (
         "Help",
         &[
-            ("Keyboard shortcuts", "?", Global('?')),
+            ("Keyboard and mouse", "?", Global('?')),
             ("Command guide", ":help", Command("help")),
             ("Diagnostics", "", Command("diagnostics")),
         ],

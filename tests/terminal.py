@@ -199,7 +199,8 @@ with tempfile.TemporaryDirectory() as directory:
              (mouse(42, 7, release=True), b"Tab focus"),
              (mouse(70, 8, 32) + mouse(43, 12), b"Files 43"),
              (mouse(55, 8, 32), b"Files 55"), (mouse(55, 8, release=True), b"Tab focus"),
-             (b"]", b"Files 59")])
+             (b"]", b"Files 59"), (click(8, 0), b"Reset pane widths"),
+             (click(11, 9), b"Files 39")])
     assert snapshot() == original
     session([(b"", b"work-only"), (b"c", b"summary"),
              (b"\x1b[200~title\r\n\r\npastebody\x19\x1b[201~", b"pastebody"),
