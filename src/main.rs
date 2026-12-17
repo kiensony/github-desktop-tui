@@ -149,6 +149,9 @@ fn main() -> Result<(), String> {
         let mut dirty = true;
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
         loop {
+            if app.finish_generation() {
+                dirty = true;
+            }
             if fetching.as_ref().is_some_and(|j| j.is_finished())
                 && let Some(job) = fetching.take()
             {
@@ -389,6 +392,19 @@ fn main() -> Result<(), String> {
                                 continue;
                             };
                             app.page = 0;
+                            if matches!(
+                                plan.steps.as_slice(),
+                                [github_desktop_tui::workflow::Step::Generate { .. }]
+                            ) {
+                                match github_desktop_tui::ai::start(&app, plan) {
+                                    Ok(job) => {
+                                        app.generating = Some(job);
+                                        app.notice = "Generating AI draft… Esc cancel".into();
+                                    }
+                                    Err(e) => app.notice = e,
+                                }
+                                continue;
+                            }
                             app.notice = "Running Git and applicable hooks…".into();
                             terminal.draw(|f| render(f, &app))?;
                             let outcome = if matches!(
@@ -412,6 +428,7 @@ fn main() -> Result<(), String> {
                                     app.marked.clear();
                                     app.checked = false;
                                     if let Some(d) = draft {
+                                        app.before_ai = None;
                                         app.draft = d
                                     }
                                 }

@@ -145,6 +145,13 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = event.code;
+    if let Some(job) = &app.generating {
+        if code == Esc || (ctrl && code == Char('c')) {
+            job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            app.notice = "Cancelling AI request…".into();
+        }
+        return Stay;
+    }
     if app.accounts.is_some() {
         return account_key(app, event);
     }
@@ -231,6 +238,11 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
             Char('s') if ctrl => {
                 app.composing = false;
                 return Command(if app.amend { "amend" } else { "commit" }.into());
+            }
+            Char('z') if ctrl && app.before_ai.is_some() => {
+                app.draft = app.before_ai.take().unwrap_or_default();
+                app.notice = "Previous draft restored.".into();
+                app.draft.len()
             }
             Char('u') if ctrl => {
                 app.draft.clear();

@@ -122,3 +122,44 @@ impl App {
         Ok(())
     }
 }
+
+impl App {
+    /// A generated draft is never applied to a different or outdated patch.
+    pub fn finish_generation(&mut self) -> bool {
+        if !self
+            .generating
+            .as_ref()
+            .is_some_and(|job| job.worker.is_finished())
+        {
+            return false;
+        }
+        let Some(job) = self.generating.take() else {
+            return false;
+        };
+        let result = job
+            .worker
+            .join()
+            .unwrap_or_else(|_| Err("AI worker stopped.".into()));
+        if job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            self.notice = "AI request cancelled. Draft kept.".into();
+            return true;
+        }
+        match result {
+            Err(e) => self.notice = e,
+            Ok(_)
+                if !crate::workflow::review(self, &job.reviewed.title)
+                    .is_ok_and(|current| current == job.reviewed) =>
+            {
+                self.notice = "The patch changed during generation. Draft kept.".into();
+            }
+            Ok(message) => {
+                self.before_ai = Some(std::mem::replace(&mut self.draft, message));
+                self.caret = self.draft.len();
+                self.amend = false;
+                self.composing = true;
+                self.notice = "AI draft • Ctrl-Z restore previous draft".into();
+            }
+        }
+        true
+    }
+}

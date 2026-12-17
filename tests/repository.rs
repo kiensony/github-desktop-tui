@@ -1387,3 +1387,45 @@ fn ai_worker_refuses_edits_after_the_send_review() {
     assert_eq!(app.draft, "unfinished");
     assert!(!p.join(".git/index").exists());
 }
+#[test]
+fn finished_ai_results_preserve_cancelled_or_stale_drafts_and_never_write_git() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        ai::Generation,
+        app::{Action, App},
+        workflow::review,
+    };
+    fs::write(p.join("new"), "draft input\n").unwrap();
+    git(p, &["add", "new"]);
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.draft = "unfinished".into();
+    let plan = review(&app, "ai ollama synthetic").unwrap();
+    let result = |app: &mut App, cancel: bool| {
+        app.generating = Some(Generation {
+            reviewed: plan.clone(),
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(cancel)),
+            worker: std::thread::spawn(|| Ok("Fix cart".into())),
+        });
+        while !app.generating.as_ref().unwrap().worker.is_finished() {
+            std::thread::yield_now();
+        }
+        assert!(app.finish_generation());
+        assert!(!app.finish_generation());
+    };
+    result(&mut app, true);
+    assert_eq!(app.draft, "unfinished");
+    result(&mut app, false);
+    assert_eq!(app.draft, "Fix cart");
+    assert_eq!(app.before_ai.as_deref(), Some("unfinished"));
+    assert!(app.composing && inspect(p).unwrap().1.oid.is_none());
+    fs::write(p.join("new"), "different\n").unwrap();
+    git(p, &["add", "new"]);
+    app.draft = "new draft".into();
+    result(&mut app, false);
+    assert_eq!(app.draft, "new draft");
+    assert!(app.notice.contains("changed"));
+}
