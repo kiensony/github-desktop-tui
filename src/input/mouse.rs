@@ -227,33 +227,47 @@ impl Mouse {
                 return Self::wheel(app, event, hit);
             }
             Drag(MouseButton::Left) | Up(MouseButton::Left) => {
-                let Some(drag) = self.drag else {
-                    return Response::Ignore;
-                };
-                let columns = drag.bounds.width;
-                let desired = pos
-                    .x
-                    .saturating_sub(drag.bounds.x)
-                    .saturating_add(drag.offset);
-                match drag.kind {
-                    Divider::Files if app.sidebar_width(columns) != Some(desired) => {
-                        app.sidebar = Some(desired);
-                        app.sidebar = app.sidebar_width(columns);
-                    }
-                    Divider::Revisions if app.revision_width(columns) != Some(desired) => {
-                        app.old_width = Some(desired);
-                        app.old_width = app.revision_width(columns);
-                    }
-                    _ => {}
-                }
-                if matches!(event.kind, Up(_)) {
-                    self.drag = None;
-                }
-                return Response::Redraw;
+                return self.resize(app, pos.x, matches!(event.kind, Up(_)));
             }
             _ => {}
         }
         Response::Ignore
+    }
+
+    fn resize(&mut self, app: &mut App, column: u16, released: bool) -> Response {
+        let Some(drag) = self.drag else {
+            return Response::Ignore;
+        };
+        let columns = drag.bounds.width;
+        let desired = column
+            .saturating_sub(drag.bounds.x)
+            .saturating_add(drag.offset);
+        let changed = match drag.kind {
+            Divider::Files => {
+                let before = app.sidebar_width(columns);
+                if before != Some(desired) {
+                    app.sidebar = Some(desired);
+                    app.sidebar = app.sidebar_width(columns);
+                }
+                before != app.sidebar_width(columns)
+            }
+            Divider::Revisions => {
+                let before = app.revision_width(columns);
+                if before != Some(desired) {
+                    app.old_width = Some(desired);
+                    app.old_width = app.revision_width(columns);
+                }
+                before != app.revision_width(columns)
+            }
+        };
+        if released {
+            self.drag = None;
+        }
+        if released || changed {
+            Response::Redraw
+        } else {
+            Response::Ignore
+        }
     }
 
     fn hover(&mut self, app: &App, pos: Position, hit: Option<(Rect, Target)>) -> Response {
@@ -365,6 +379,26 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn divider_drag_only_redraws_on_a_width_change_or_release() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        app.status = Some(parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+        for (split, start, edge) in [(false, 35, 99), (true, 50, 0)] {
+            app.split = split;
+            app.accessible = split;
+            app.focus_patch = split;
+            let left = MouseButton::Left;
+            let mut drag = |kind, x, y| send(&mut app, &mut mouse, kind, x, y);
+            assert!(matches!(drag(Down(left), start, 8), Response::Redraw));
+            assert!(matches!(drag(Drag(left), start, 9), Response::Ignore));
+            assert!(matches!(drag(Drag(left), edge, 9), Response::Redraw));
+            assert!(matches!(drag(Drag(left), edge, 7), Response::Ignore));
+            assert!(matches!(drag(Up(left), edge, 7), Response::Redraw));
+            assert!(mouse.drag.is_none());
+        }
     }
 
     #[test]
