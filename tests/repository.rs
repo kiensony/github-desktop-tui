@@ -1566,3 +1566,30 @@ fn checked_partial_files_warn_about_replacing_staged_content_and_survive_hook_fa
     assert_eq!(fs::read(p.join(".git/index")).unwrap(), before);
     assert!(inspect(p).unwrap().1.oid.is_none());
 }
+#[test]
+fn ai_review_warns_before_sending_hidden_or_partially_staged_paths() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::review,
+    };
+    fs::write(p.join("chosen"), "queued\n").unwrap();
+    git(p, &["add", "chosen"]);
+    fs::write(p.join("chosen"), "private working edits\n").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.update(Action::Filter("other".into()));
+    let staged = review(&app, "ai copilot").unwrap();
+    assert!(staged.body.contains("hidden") && !staged.body.contains("private working edits"));
+    app.checked = true;
+    app.marked.insert("chosen".into());
+    let selected = review(&app, "ai copilot").unwrap();
+    assert!(
+        selected.body.contains("hidden")
+            && selected.body.contains("working edits")
+            && !selected.body.contains("1 checked files")
+    );
+}
