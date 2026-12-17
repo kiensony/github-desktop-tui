@@ -1,3 +1,4 @@
+mod accounts;
 mod picker;
 use crate::{
     app::App,
@@ -171,6 +172,9 @@ fn patch_lines(
 
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
+    if let Some(panel) = &app.accounts {
+        return accounts::render_accounts(frame, area, app, panel);
+    }
     if let Some(picker) = &app.picker {
         return picker::render_picker(frame, area, app, picker);
     }
@@ -211,7 +215,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     } else if app.help {
         "Esc close help".into()
     } else if app.status.is_none() && app.notice.is_empty() {
-        "q quit  o Open repository  ? help".into()
+        "q quit  o Open repository  A Accounts  ? help".into()
     } else if !app.notice.is_empty() {
         format!("q quit  {}", safe(&app.notice))
     } else {
@@ -247,6 +251,10 @@ pub fn render(frame: &mut Frame, app: &App) {
                 "  Open repository  Ctrl-O".bold(),
             ]),
         ];
+        lines.push(Line::from(vec![
+            " A  ".black().on_cyan().bold(),
+            "  GitHub accounts".bold(),
+        ]));
         if app.help {
             lines.push(
                 "Type or paste a path, or use arrows to browse. Enter opens a worktree.".into(),
@@ -724,4 +732,42 @@ fn welcome_offers_repository_open_without_git_status() {
     for s in ["No repository", "Open repository", "Ctrl-O", "q quit"] {
         assert!(text.contains(s), "{s}");
     }
+}
+#[cfg(test)]
+#[test]
+fn account_screen_shows_active_override_and_targeted_confirmation() {
+    use crate::github::accounts::{Account, Accounts, AuthChange};
+    let mut app = App::default();
+    let record = Account {
+        host: "github.com".into(),
+        login: "example".into(),
+        active: true,
+    };
+    app.accounts = Some(Accounts {
+        list: vec![record.clone()],
+        selected: 2,
+        pinned: Some("example.invalid/local".into()),
+        ..Default::default()
+    });
+    let draw = |app: &App, w, h| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        format!("{}", t.backend())
+    };
+    for text in [
+        "Accounts",
+        "github.com",
+        "example",
+        "Active",
+        "Sign in",
+        "example.invalid/local",
+        "Enterprise",
+    ] {
+        assert!(draw(&app, 110, 24).contains(text), "{text}");
+    }
+    app.accounts.as_mut().unwrap().pending = Some(AuthChange::Logout(record));
+    for s in ["Sign out", "github.com", "example", "Ctrl-Y", "Esc"] {
+        assert!(draw(&app, 86, 17).contains(s), "{s}");
+    }
+    assert!(draw(&app, 32, 8).contains("enlarge"));
 }

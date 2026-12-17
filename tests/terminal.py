@@ -131,6 +131,13 @@ with tempfile.TemporaryDirectory() as directory:
     cli = commands / "gh"
     cli.write_text("""#!/bin/sh
 case "$*" in
+  "auth status --help") echo '--no-refresh' ;;
+  "auth status --no-refresh")
+      printf '  ✓ Logged in to github.com account demo-user (keyring)\\n  - Active account: true\\n  - Token: OMIT\\n' >&2 ;;
+  "auth login --hostname github.com --web") test -t 0 && test -z "$GH_TOKEN" ;;
+  "auth switch --hostname github.com --user demo-user") ;;
+  "auth logout --help") echo '--no-revoke' ;;
+  "auth logout --hostname github.com --user demo-user --no-revoke") ;;
   "pr list --state open "*)
     printf '17\\ttopic\\tBuild search\\n18\\tfix\\tRepair login\\n' ;;
   "pr view --json number,"*) echo '17 Build search topic main MERGEABLE' ;;
@@ -150,6 +157,16 @@ esac
 """)
     cli.chmod(0o755)
     env["PATH"] = str(commands) + os.pathsep + os.environ["PATH"]
+    with tempfile.TemporaryDirectory() as outside:
+        env["GH_TOKEN"] = "synthetic-override"
+        session([(b"", b"No repository"), (b"A", b"demo-user"), (b"\r", b"Ctrl-Y"),
+                 (b"\x19", b"Account updated"), (b"\x1b", b"No repository")], cwd=outside)
+        env.pop("GH_TOKEN")
+    session([(b"", b"Changes"), (b"A", b"demo-user"), (b"jjd", b"Sign out of github.com/demo-user"),
+             (b"\x1b", b"Active"), (b"s", b"Switch to github.com/demo-user"), (b"\x19", b"Account updated"),
+             (b"\x1b", b"Changes")])
+    session([(b"", b"Changes"), (b"A", b"demo-user"), (b"jjd", b"Ctrl-Y"),
+             (b"\x19", b"Account updated"), (b"\x1b", b"Changes")])
     for query, marker in [
         (b"prs 17", b"Build"), (b"prs search", b"Build"),
         (b"prs fix", b"Repair"), (b"prs absent", b"No"),
