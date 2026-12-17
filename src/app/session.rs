@@ -40,6 +40,45 @@ pub struct Saved {
     pub draft: String,
 }
 impl App {
+    pub fn open_repository(&mut self, dir: &std::path::Path) -> Result<Option<Request>, String> {
+        let (root, status) = crate::git::inspect(dir)?;
+        let mut recent = std::mem::take(&mut self.recent);
+        if !self.root.as_os_str().is_empty() {
+            if let Some(current) = recent.iter_mut().find(|r| r.path == self.root) {
+                current.draft = std::mem::take(&mut self.draft);
+            } else {
+                recent.insert(
+                    0,
+                    Saved {
+                        path: self.root.clone(),
+                        draft: std::mem::take(&mut self.draft),
+                        ..Saved::default()
+                    },
+                );
+            }
+        }
+        let mut entry = if let Some(i) = recent.iter().position(|r| r.path == root) {
+            recent.remove(i)
+        } else {
+            Saved {
+                path: root.clone(),
+                ..Saved::default()
+            }
+        };
+        let draft = std::mem::take(&mut entry.draft);
+        recent.insert(0, entry);
+        *self = Self {
+            root,
+            draft,
+            recent,
+            watches: std::mem::take(&mut self.watches),
+            generation: self.generation,
+            ..Self::default()
+        };
+        self.preferences();
+        Ok(self.update(Action::Refresh(status)))
+    }
+
     pub fn workspace(&mut self, command: &str) -> Result<Option<Request>, String> {
         use crate::{git::inspect, workflow::Review};
         let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
@@ -67,31 +106,7 @@ impl App {
                     .or_else(|| self.recent.iter().find(|r| r.alias == arg))
                     .map(|r| r.path.clone())
                     .unwrap_or_else(|| self.root.join(arg));
-                let (root, status) = inspect(&dir)?;
-                if let Some(current) = self.recent.first_mut() {
-                    current.draft = std::mem::take(&mut self.draft)
-                }
-                let mut recent = std::mem::take(&mut self.recent);
-                let mut entry = if let Some(i) = recent.iter().position(|r| r.path == root) {
-                    recent.remove(i)
-                } else {
-                    Saved {
-                        path: root.clone(),
-                        ..Saved::default()
-                    }
-                };
-                let draft = std::mem::take(&mut entry.draft);
-                recent.insert(0, entry);
-                *self = Self {
-                    root,
-                    draft,
-                    recent,
-                    watches: std::mem::take(&mut self.watches),
-                    generation: self.generation,
-                    ..Self::default()
-                };
-                self.preferences();
-                return Ok(self.update(Action::Refresh(status)));
+                return self.open_repository(&dir);
             }
             "repos" => {
                 let mut body = String::new();

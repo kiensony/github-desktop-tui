@@ -1276,3 +1276,29 @@ fn review_commits_only_checked_files_and_detects_changed_worktree() {
         b"later\0"
     );
 }
+#[test]
+fn opening_raw_directory_paths_preserves_per_repository_drafts() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::app::App;
+    use std::os::unix::ffi::OsStrExt;
+    let raw = p.join(std::ffi::OsStr::from_bytes(b"other \xff"));
+    fs::create_dir(&raw).unwrap();
+    git(&raw, &["init", "-q", "-b", "topic"]);
+    let mut app = App::default();
+    app.open_repository(p).unwrap();
+    app.draft = "first".into();
+    app.checked = true;
+    app.open_repository(&raw).unwrap();
+    assert_eq!(app.root, raw);
+    assert!(app.draft.is_empty() && !app.checked);
+    app.draft = "second".into();
+    assert!(app.open_repository(&raw.join("missing")).is_err());
+    assert_eq!(app.draft, "second");
+    app.workspace("open 2").unwrap();
+    assert_eq!(app.draft, "first");
+    assert_eq!(app.recent.len(), 2);
+    app.open_repository(&raw).unwrap();
+    assert_eq!(app.draft, "second");
+}
