@@ -1481,13 +1481,13 @@ fn clone_worker_reports_progress_without_writing_over_existing_destinations() {
     let d = repo();
     let p = d.path();
 
-    use github_desktop_tui::setup::clone_with_progress;
+    use github_desktop_tui::setup::{CloneSource, clone_with_progress};
     git(p, &["commit", "--allow-empty", "-m", "base"]);
     let base = tempfile::tempdir().unwrap();
     let dest = base.path().join("copy");
     let (tx, rx) = std::sync::mpsc::channel();
     clone_with_progress(
-        p.to_str().unwrap(),
+        CloneSource::Cli(p.to_str().unwrap()),
         &dest,
         || false,
         move |percent| {
@@ -1497,5 +1497,13 @@ fn clone_worker_reports_progress_without_writing_over_existing_destinations() {
     .unwrap();
     assert_eq!(rx.iter().last(), Some(100));
     assert!(inspect(&dest).is_ok());
-    assert!(clone_with_progress(p.to_str().unwrap(), &dest, || false, |_| {}).is_err());
+    assert!(
+        clone_with_progress(
+            CloneSource::Cli(p.to_str().unwrap()),
+            &dest,
+            || false,
+            |_| {}
+        )
+        .is_err()
+    );
 }

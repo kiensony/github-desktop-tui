@@ -33,7 +33,7 @@ pub fn clone_repo(
     dest: &Path,
     cancelled: impl FnMut() -> bool,
 ) -> Result<(), String> {
-    clone_with_progress(source, dest, cancelled, |n| {
+    clone_with_progress(CloneSource::Cli(source), dest, cancelled, |n| {
         if n == 100 {
             eprintln!("\rClone complete 100%   ");
         } else {
@@ -42,8 +42,13 @@ pub fn clone_repo(
     })
 }
 
+pub enum CloneSource<'a> {
+    Cli(&'a str),
+    Account { host: &'a str, name: &'a str },
+}
+
 pub fn clone_with_progress(
-    source: &str,
+    source: CloneSource<'_>,
     dest: &Path,
     mut cancelled: impl FnMut() -> bool,
     mut progress: impl FnMut(u8) + Send + 'static,
@@ -62,26 +67,53 @@ pub fn clone_with_progress(
     let parent = target
         .parent()
         .ok_or("Choose a folder inside a writable directory.")?;
-    let mut cmd = if Path::new(source).is_absolute() || source.starts_with("file:///") {
-        let mut cmd = Command::new("git");
-        cmd.args(["clone", "--no-local", "--progress", "--", source])
-            .arg(&target);
-        cmd
-    } else {
-        if source.starts_with('-')
-            || source.contains(['?', '#', '\n'])
-            || source.contains('@') && !source.starts_with("git@")
-            || source.contains("::")
-            || !source.contains('/')
-        {
-            return Err("Use OWNER/NAME or a credential-free GitHub URL.".into());
+    let mut cmd = match source {
+        CloneSource::Account { host, name } => {
+            use crate::github::accounts::{AuthChange, auth_command};
+            AuthChange::Login(host.into()).args()?;
+            if !crate::github::repository_name(name) {
+                return Err("Use OWNER/REPO.".into());
+            }
+            let mut cmd = auth_command(&["repo", "clone", name]);
+            cmd.env("GH_HOST", host)
+                .arg(&target)
+                .args(["--", "--progress"]);
+            cmd
         }
-        let mut cmd = Command::new("gh");
-        cmd.args(["repo", "clone", source])
-            .arg(&target)
-            .args(["--", "--progress"]);
-        cmd
+        CloneSource::Cli(source)
+            if Path::new(source).is_absolute() || source.starts_with("file:///") =>
+        {
+            let mut cmd = Command::new("git");
+            cmd.args(["clone", "--no-local", "--progress", "--", source])
+                .arg(&target);
+            cmd
+        }
+        CloneSource::Cli(source) => {
+            if source.starts_with('-')
+                || source.contains(['?', '#', '\n'])
+                || source.contains('@') && !source.starts_with("git@")
+                || source.contains("::")
+                || !source.contains('/')
+            {
+                return Err("Use OWNER/NAME or a credential-free GitHub URL.".into());
+            }
+            let mut cmd = Command::new("gh");
+            cmd.args(["repo", "clone", source])
+                .arg(&target)
+                .args(["--", "--progress"]);
+            cmd
+        }
     };
+    for key in [
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_PREFIX",
+    ] {
+        cmd.env_remove(key);
+    }
     if cancelled() {
         return Err("Clone cancelled.".into());
     }
@@ -169,4 +201,49 @@ fn clone_into_unused_path_or_cancel_with_recovery() {
     clone_repo(src.to_str().unwrap(), &target, || false).unwrap();
     assert!(crate::git::inspect(&target).is_ok());
     assert!(clone_repo(src.to_str().unwrap(), &target, || false).is_err());
+}
+#[cfg(test)]
+#[test]
+fn account_clones_bind_the_reviewed_host_and_ignore_environment_tokens() {
+    use std::{os::unix::fs::PermissionsExt, process::Command};
+    if std::env::var_os("GDT_TEST_CLONE_HOST").is_some() {
+        let base = tempfile::tempdir().unwrap();
+        let target = base.path().join("clone");
+        let run = |name: &str| {
+            clone_with_progress(
+                CloneSource::Account {
+                    host: "example.invalid",
+                    name,
+                },
+                &target,
+                || false,
+                |_| {},
+            )
+        };
+        assert!(run("../local").is_err());
+        run("org/repo").unwrap();
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("gh");
+    std::fs::write(
+        &bin,
+        r#"#!/bin/sh
+test "$GH_HOST" = example.invalid && test -z "$GH_TOKEN" &&
+test "$1 $2 $3" = "repo clone org/repo" && test "$5" = --
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        Command::new(std::env::current_exe().unwrap())
+            .env("PATH", dir.path())
+            .env("GH_TOKEN", "override")
+            .env("GDT_TEST_CLONE_HOST", "1")
+            .arg("account_clones_bind")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
 }
