@@ -1196,6 +1196,39 @@ fn dropdown_hides_inactive_footer_shortcuts() {
 }
 #[cfg(test)]
 #[test]
+fn shrinking_the_sidebar_keeps_complete_shortcut_labels_and_the_last_ai_cell_live() {
+    use crossterm::event::KeyCode;
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    let mut mouse = Mouse::default();
+    app.checked = true;
+    for width in [27, 28, 29, 30, 31, 32, 33, 36] {
+        for draft in ["", "work in progress"] {
+            app.sidebar = Some(width);
+            app.draft = draft.into();
+            let mut t = Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+            t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+            let row = |y| {
+                (0..width)
+                    .map(|x| t.backend().buffer()[(x, y)].symbol())
+                    .collect::<String>()
+            };
+            assert!(row(15).contains("i Staged"), "{}", row(15));
+            assert!(row(17).contains("AI draft"), "{}", row(17));
+            let end = row(17).split_once("AI draft").unwrap().0.chars().count() as u16 + 7;
+            assert!(
+                mouse
+                    .regions
+                    .iter()
+                    .any(|(area, hit)| *hit == Target::Key(KeyCode::Char('g'))
+                        && area.contains(Position::new(end, 17)))
+            );
+        }
+    }
+}
+#[cfg(test)]
+#[test]
 fn changes_sidebar_keeps_commit_actions_and_existing_draft_visible() {
     let mut app = App::default();
     app.update(crate::app::Action::Refresh(
@@ -1242,7 +1275,7 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
     let mode = if app.checked {
         Line::from(vec![
             " [x] Full files".green().bold(),
-            "   i Staged".dark_gray(),
+            "  i Staged".dark_gray(),
         ])
     } else {
         Line::from(vec![
@@ -1255,12 +1288,11 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
     } else {
         Line::from(" Summary").dark_gray()
     };
-    let write = if !app.draft.is_empty() {
-        " Edit draft  "
-    } else if area.width >= 31 {
-        " Write message  "
-    } else {
-        " Write  "
+    let write = match (app.draft.is_empty(), area.width) {
+        (false, 30..) => " Edit draft  ",
+        (false, _) => " Edit  ",
+        (true, 33..) => " Write message  ",
+        (true, _) => " Write  ",
     };
     let actions = Line::from(vec![
         " c ".black().on_green().bold(),
