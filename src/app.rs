@@ -10,7 +10,7 @@ use crate::{
     ui::{Row, numbered},
 };
 pub use fetch::{FetchJob, Watch};
-pub use session::Saved;
+pub use session::{Saved, read_recent};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

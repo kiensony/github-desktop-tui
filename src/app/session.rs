@@ -176,3 +176,45 @@ impl App {
         Ok(None)
     }
 }
+#[cfg(test)]
+#[test]
+fn recent_paths_ignore_corrupt_relative_duplicate_and_truncated_records() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("repositories");
+    assert!(read_recent(&file).unwrap().is_empty());
+    std::fs::write(&file, b"/alpha\0not absolute\0/alpha\0/next\n\xff\0/cut").unwrap();
+    let saved = read_recent(&file).unwrap();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[1].path.as_os_str().as_bytes(), b"/next\n\xff");
+    assert!(saved.iter().all(|s| s.draft.is_empty()));
+}
+
+const RECENT_LIMIT: usize = 32;
+
+/// Loading the picker never probes or opens paths from disk.
+pub fn read_recent(file: &std::path::Path) -> Result<Vec<Saved>, String> {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let mut saved: Vec<Saved> = Vec::new();
+    const ERROR: &str = "Cannot read the recent repositories list.";
+    match file.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(saved),
+        Ok(meta) if meta.is_file() && meta.len() <= 1 << 20 => {}
+        _ => return Err(ERROR.into()),
+    }
+    let data = std::fs::read(file).map_err(|_| ERROR)?;
+    let end = data.iter().rposition(|&b| b == 0).unwrap_or(0);
+    for bytes in data[..end].split(|&b| b == 0) {
+        let path = PathBuf::from(OsStr::from_bytes(bytes));
+        if path.is_absolute() && !saved.iter().any(|s| s.path == path) {
+            saved.push(Saved {
+                path,
+                ..Saved::default()
+            });
+            if saved.len() == RECENT_LIMIT {
+                break;
+            }
+        }
+    }
+    Ok(saved)
+}
