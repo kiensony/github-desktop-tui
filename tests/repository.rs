@@ -438,3 +438,28 @@ fn linked_worktrees_block_dirty_removal_and_prune_missing_paths() {
     execute(&app, &prune).unwrap();
     assert!(!review(&app, "worktrees").unwrap().body.contains("one dir"));
 }
+#[test]
+fn repository_switch_restores_draft_and_resolves_aliases() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::app::App;
+    let other = repo();
+    let mut app = App::default();
+    app.workspace(&format!("open {}", p.display())).unwrap();
+    app.draft = "draft".into();
+    app.workspace("alias home").unwrap();
+    app.workspace("group GroupA").unwrap();
+    app.workspace(&format!("open {}", other.path().display()))
+        .unwrap();
+    assert!(app.draft.is_empty());
+    app.workspace("repos home").unwrap();
+    let list = &app.review.as_ref().unwrap().body;
+    assert!(list.contains("GroupA") && list.contains("home"));
+    assert!(!list.contains(&other.path().display().to_string()));
+    app.workspace("open home").unwrap();
+    assert_eq!(app.draft, "draft");
+    app.workspace("forget 2").unwrap();
+    assert!(other.path().exists());
+    assert!(app.workspace("open /nonexistent").is_err());
+    assert_eq!(app.root, p);
+}

@@ -112,7 +112,7 @@ See [history actions][history], [multi-commit operations][operations], and
 ### Repository setup and synchronization
 
 - [ ] Create a repository with optional README, ignore template, and license.
-- [ ] Add an existing local repository, including one without a GitHub remote.
+- [x] Add an existing local repository, including one without a GitHub remote.
 - [ ] Clone by URL or choose a repository from an authenticated account.
 - [ ] Show clone progress, cancellation, and recovery from a failed clone.
 - [ ] Publish a local repository with an explicit owner, name, description, and visibility.
@@ -144,15 +144,15 @@ and [check runs][checks].
 
 ### Repository list and worktrees
 
-- [ ] Group and filter known repositories, switch between them, and reopen recent ones.
+- [x] Group and filter known repositories, switch between them, and reopen recent ones.
 - [ ] Set or clear a local alias and copy the repository name or path.
-- [ ] Locate a moved repository or remove a missing entry without deleting its files.
+- [x] Locate a moved repository or remove a missing entry without deleting its files.
 - [ ] Open a repository or file in an editor, file manager, shell, or on GitHub as applicable.
 - [x] List linked worktrees with paths and checked-out branches or commits.
 - [ ] Create a worktree for a new branch, existing branch, or pull request.
-- [ ] Switch worktrees and show when a branch is already checked out elsewhere.
-- [ ] Rename a worktree, copy its path, or remove it after checking for local changes.
-- [ ] Identify missing worktree folders and offer to clean up stale entries.
+- [x] Switch worktrees and show when a branch is already checked out elsewhere.
+- [x] Rename a worktree, copy its path, or remove it after checking for local changes.
+- [x] Identify missing worktree folders and offer to clean up stale entries.
 
 ### Diff tools and large files
 

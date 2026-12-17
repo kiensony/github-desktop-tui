@@ -85,6 +85,19 @@ fn main() -> Result<(), String> {
                 {
                     Workflow::Stay => {}
                     Workflow::Command(command) => {
+                        if matches!(
+                            command.split_whitespace().next(),
+                            Some("open" | "repos" | "alias" | "group" | "forget" | "locate")
+                        ) {
+                            match app.workspace(&command) {
+                                Ok(Some(req)) => tx
+                                    .send(req)
+                                    .map_err(|_| io::Error::other("Patch worker stopped"))?,
+                                Ok(None) => {}
+                                Err(e) => app.notice = e,
+                            }
+                            continue;
+                        }
                         app.page = 0;
                         match review(&app, &command) {
                             Ok(plan) => {

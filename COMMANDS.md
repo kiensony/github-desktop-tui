@@ -57,3 +57,14 @@ The conflict estimate checks overlapping paths. Git decides the actual result.
 
 Rewrites require a linear suffix with a parent. If a sequence stops, refresh
 and inspect its state. Earlier steps can remain applied. Never retry blindly.
+
+## Session repositories and worktrees
+
+- open PATH switches repositories. Relative paths start at the worktree root.
+- repos [FILTER] shows this session's recent paths. Use open NUMBER or open ALIAS.
+- alias [NAME] and group [LABEL] set or clear labels for the current entry.
+- locate NUMBER PATH repairs a missing entry. forget NUMBER leaves files intact.
+- worktree-add BRANCH PATH checks out an existing local branch.
+- worktree-new BRANCH PATH creates a branch at HEAD and checks it out there.
+- worktree-move FROM | TO renames a linked folder. Use absolute paths.
+- worktree-remove PATH removes a clean worktree. worktree-prune clears stale entries.
