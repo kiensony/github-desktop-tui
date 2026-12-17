@@ -3,6 +3,26 @@ pub mod menu;
 use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 pub use menu::menu_event;
+
+/// Only capture mouse and paste events while the TUI owns the terminal.
+pub fn capture(enabled: bool) -> std::io::Result<()> {
+    use crossterm::{
+        cursor::Show,
+        event::{
+            DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+        },
+        execute,
+    };
+    let mut out = std::io::stdout();
+    let mouse = std::env::var_os("GDT_NO_MOUSE").is_none();
+    match (enabled, mouse) {
+        (true, true) => execute!(out, EnableBracketedPaste, EnableMouseCapture),
+        (true, false) => execute!(out, EnableBracketedPaste),
+        (false, true) => execute!(out, DisableMouseCapture, DisableBracketedPaste, Show),
+        (false, false) => execute!(out, DisableBracketedPaste, Show),
+    }
+}
+
 pub const HINTS: &str = "q quit  ? help  Space check  c commit  g AI  Ctrl-A all  i staged  Tab focus  s staged/work  / filter";
 pub const HELP: &str = "m or F10 menu • o open repository • l clone • A accounts • g AI draft\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed

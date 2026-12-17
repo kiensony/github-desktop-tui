@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory() as directory:
     state = tempfile.TemporaryDirectory()
     env["XDG_STATE_HOME"] = state.name
     env.pop("GDT_NO_RECENTS", None)
+    env.pop("GDT_NO_MOUSE", None)
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=repo, env=env)
 
@@ -30,7 +31,7 @@ with tempfile.TemporaryDirectory() as directory:
     git("add", "partial")
     git("commit", "-qm", "initial")
 
-    def session(keys, cwd=repo):
+    def session(keys, cwd=repo, handoffs=0):
         master, slave = pty.openpty()
         termios.tcsetwinsize(slave, (24, 110))
         before = termios.tcgetattr(slave)
@@ -40,6 +41,7 @@ with tempfile.TemporaryDirectory() as directory:
         screen = [[" "] * 110 for _ in range(24)]
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         pending = ""
+        capture = []
         x = y = 0
         try:
             for key, marker in keys:
@@ -69,7 +71,9 @@ with tempfile.TemporaryDirectory() as directory:
                             data = data[:split.start()]
                         for seq in re.finditer(r"\x1b\[([?;\d]*)([A-Za-z])|\x1b\][^\x07]*\x07|([^\x1b]+)", data):
                             args, cmd, text = seq.groups()
-                            if cmd == "H" and ";" in args:
+                            if cmd in ("h", "l") and args == "?1006":
+                                capture.append(cmd)
+                            elif cmd == "H" and ";" in args:
                                 y, x = [int(i) - 1 for i in args.split(";")]
                             elif cmd == "J" or (cmd == "h" and args == "?1049"):
                                 screen = [[" "] * 110 for _ in range(24)]
@@ -89,6 +93,11 @@ with tempfile.TemporaryDirectory() as directory:
             assert process.returncode == 0
             assert termios.tcgetattr(slave) == before
             assert b"\x1b[?1049l" in output and b"\x1b[?2004l" in output
+            if "GDT_NO_MOUSE" in env:
+                assert not capture and b"\x1b[?1006h" not in output
+            else:
+                assert capture == ["h"] + ["l", "h"] * handoffs, capture
+                assert b"\x1b[?1006l" in output and b"\x1b[?1000l" in output
         finally:
             if process.poll() is None:
                 process.kill()
@@ -97,6 +106,9 @@ with tempfile.TemporaryDirectory() as directory:
             os.close(master)
 
     session([(b"", b"clean")])
+    env["GDT_NO_MOUSE"] = "1"
+    session([(b"", b"clean"), (b"m", b"Open repository"), (b"\x1b", b"Changes")])
+    env.pop("GDT_NO_MOUSE")
     # Some PTY relays update the dimensions without forwarding SIGWINCH.
     session([(b"", b"clean"), (b"resize-quiet", b"Changes")])
     session([(b"", b"clean"), (b"]", b"Files 43"), (b"[", b"Files 39"),
@@ -136,7 +148,7 @@ with tempfile.TemporaryDirectory() as directory:
     session([(b"",b"clean"),(b"C",b"saved"),(b"\x1b",b"clean")])
     git("config", "desktop.editor", "/bin/true")
     file.write_text("editor-test\n")
-    session([(b"", b"editor-test"), (b":edit\r", b"Ctrl-Y"), (b"\x19", b"Completed")])
+    session([(b"", b"editor-test"), (b":edit\r", b"Ctrl-Y"), (b"\x19", b"Completed")], handoffs=1)
     session([(b"", b"editor-test"), (b":copy name\r", b"Ctrl-Y"), (b"\x19", b"\x1b]52;c;")])
     session([(b"", b"editor-test"), (b"h", b"saved"), (b"\r", b"Author"), (b"\x1b", b"saved"), (b"\x1b", b"Changes")])
     git("add", "partial")
@@ -222,7 +234,7 @@ esac
                  (b"\x15new folder\r", b"occupied"), (b"\x1b", b"Search"), (b"\x1b", b"No repository")], cwd=outside)
         env["GH_TOKEN"] = "synthetic-override"
         session([(b"", b"No repository"), (b"A", b"demo-user"), (b"\r", b"Ctrl-Y"),
-                 (b"\x19", b"Account updated"), (b"\x1b", b"No repository")], cwd=outside)
+                 (b"\x19", b"Account updated"), (b"\x1b", b"No repository")], cwd=outside, handoffs=1)
         env.pop("GH_TOKEN")
     session([(b"", b"Changes"), (b"A", b"demo-user"), (b"jjd", b"Sign out of github.com/demo-user"),
              (b"\x1b", b"Active"), (b"s", b"Switch to github.com/demo-user"), (b"\x19", b"Account updated"),
@@ -242,7 +254,7 @@ esac
              (b"\x19", b"compilejob"), (b"\x1b", b"Changes")])
     git("config", "desktop.account", "enterprise.invalid/other")
     session([(b"", b"editor-test"), (b":switch-account enterprise.invalid/user\r", b"Ctrl-Y"), (b"\x19", b"Completed")])
-    session([(b"", b"editor-test"), (b":login enterprise.invalid\r", b"Review"), (b"\x19", b"Completed")])
+    session([(b"", b"editor-test"), (b":login enterprise.invalid\r", b"Review"), (b"\x19", b"Completed")], handoffs=1)
     git("config", "--unset", "desktop.account")
     hook.unlink()
     git("commit", "-qm", "prepare checkout")

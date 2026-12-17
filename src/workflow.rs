@@ -233,23 +233,17 @@ pub(crate) fn interactive(process: &mut std::process::Command) -> Result<(), Str
         return Err("This action requires an active terminal.".into());
     }
     use crossterm::{
-        cursor::Show,
         execute,
         terminal::{EnterAlternateScreen, enable_raw_mode},
     };
     let mut out = std::io::stdout();
-    execute!(out, crossterm::event::DisableBracketedPaste, Show)
+    crate::input::capture(false)
         .and_then(|_| ratatui::try_restore())
         .map_err(|_| "Cannot restore terminal.")?;
     let result = process.status();
     enable_raw_mode()
-        .and_then(|_| {
-            execute!(
-                out,
-                EnterAlternateScreen,
-                crossterm::event::EnableBracketedPaste
-            )
-        })
+        .and_then(|_| execute!(out, EnterAlternateScreen))
+        .and_then(|_| crate::input::capture(true))
         .map_err(|_| "Cannot reopen terminal.")?;
     if !result.is_ok_and(|s| s.success()) {
         return Err("External command failed. Check executable and permissions.".into());

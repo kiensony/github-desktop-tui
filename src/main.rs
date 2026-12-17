@@ -1,12 +1,8 @@
-use crossterm::{
-    cursor::Show,
-    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
-    execute,
-};
+use crossterm::event::{self, Event, KeyEventKind};
 use github_desktop_tui::{
     app::{Action, App, Request},
     git::{diff::patch, inspect},
-    input::{Intent, Workflow, key, workflow_key},
+    input::{Intent, Workflow, capture, key, workflow_key},
     ui::render,
     workflow::{execute, review},
 };
@@ -139,12 +135,12 @@ fn main() -> Result<(), String> {
     });
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let _ = execute!(io::stdout(), DisableBracketedPaste, Show);
+        let _ = capture(false);
         previous(info)
     }));
     let session = (|| -> io::Result<()> {
         let mut terminal = ratatui::try_init()?;
-        execute!(io::stdout(), EnableBracketedPaste)?;
+        capture(true)?;
         if let Some(req) = initial {
             tx.send(req)
                 .map_err(|_| io::Error::other("Patch worker stopped"))?;
@@ -581,7 +577,7 @@ fn main() -> Result<(), String> {
         }
         Ok(())
     })();
-    let cursor = execute!(io::stdout(), DisableBracketedPaste, Show);
+    let cursor = capture(false);
     let restore = ratatui::try_restore();
     session
         .and(cursor)
