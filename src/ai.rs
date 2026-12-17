@@ -369,3 +369,116 @@ pub fn ollama(model: &str, diff: &str, cancel: &AtomicBool) -> Result<String, St
     }
     clean_message(result["response"].as_str().unwrap_or_default())
 }
+#[cfg(test)]
+#[test]
+fn copilot_runs_through_gh_with_one_private_attachment_and_no_repository_tools() {
+    use std::os::unix::fs::PermissionsExt;
+    if std::env::var_os("GDT_TEST_COPILOT").is_some() {
+        let cancel = AtomicBool::new(false);
+        assert_eq!(
+            copilot("synthetic patch", &cancel).unwrap(),
+            "Handle empty cart"
+        );
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("gh");
+    std::fs::write(
+        &bin,
+        r#"#!/bin/sh
+set -e
+test "$1" = copilot && test "$2" = -- || exit 12
+test ! -d .git
+test -z "$GH_TOKEN" || exit 42
+test -z "$COPILOT_PROVIDER_BASE_URL" || exit 43
+test "$COPILOT_HOME" = "$PWD/home"
+case "$*" in
+  *'synthetic patch'*|*'--allow-all'*) exit 1;;
+  *'--available-tools=ask_user'*'--no-ask-user'*'--sync-session=off'*) ;;
+  *) exit 2;;
+esac
+while [ "$#" -gt 0 ] && [ "$1" != "--attachment" ]; do shift; done
+test "$2" = "changes.txt"
+IFS= read -r patch < "$2" || :
+test "$patch" = 'synthetic patch'
+echo 'Handle empty cart'
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .env("PATH", dir.path())
+        .env("GDT_TEST_COPILOT", "1")
+        .env("GH_TOKEN", "synthetic")
+        .env("COPILOT_PROVIDER_BASE_URL", "example.invalid")
+        .arg("copilot_runs_through")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+}
+
+/// Give gh copilot a private working directory and only one reviewed
+/// attachment. No diff is placed in argv, shell commands or the prompt.
+pub fn copilot(diff: &str, cancel: &AtomicBool) -> Result<String, String> {
+    use std::os::unix::fs::PermissionsExt;
+    const PREPARE: &str = "Cannot prepare a private Copilot attachment.";
+    let private = tempfile::Builder::new()
+        .prefix("gdt-ai-")
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()
+        .map_err(|_| PREPARE)?;
+    let cwd = private.path().canonicalize().map_err(|_| PREPARE)?;
+    std::fs::write(cwd.join("changes.txt"), diff).map_err(|_| PREPARE)?;
+    let mut cmd = Command::new("gh");
+    cmd.current_dir(&cwd).env_clear();
+    // Use gh's stored GitHub.com account. Exclude provider redirects,
+    // inherited agent flags, tokens and Git process overrides.
+    for name in [
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "GH_CONFIG_DIR",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            cmd.env(name, value);
+        }
+    }
+    cmd.env("COPILOT_HOME", cwd.join("home"))
+        .env("GH_HOST", "github.com")
+        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .env("NO_COLOR", "1")
+        .args([
+            "copilot",
+            "--",
+            "-p",
+            INSTRUCTIONS,
+            "--silent",
+            "--no-color",
+            "--stream=off",
+            "--available-tools=ask_user",
+            "--no-ask-user",
+            "--deny-tool=read,write,shell,url,memory",
+            "--disable-builtin-mcps",
+            "--no-custom-instructions",
+            "--no-auto-update",
+            "--log-level=none",
+            "--sync-session=off",
+            "--attachment",
+            "changes.txt",
+        ]);
+    let data = run_limited(&mut cmd, &[], cancel, 16 << 10, GENERATION_TIMEOUT).map_err(|e| {
+        if e == "AI provider failed." {
+            "Copilot failed. Check gh copilot, GitHub sign-in and Copilot access.".to_owned()
+        } else {
+            e
+        }
+    })?;
+    clean_message(std::str::from_utf8(&data).map_err(|_| "Invalid Copilot response.")?)
+}
