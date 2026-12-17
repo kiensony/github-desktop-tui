@@ -2,7 +2,11 @@ use crossterm::event::{self, Event, KeyEventKind};
 use github_desktop_tui::{
     app::{Action, App, Request},
     git::{diff::patch, inspect},
-    input::{Intent, Workflow, capture, key, mouse::Mouse, workflow_key},
+    input::{
+        Intent, Workflow, capture, key,
+        mouse::{Mouse, Response},
+        workflow_key,
+    },
     ui::{render, render_with_mouse},
     workflow::{execute, review},
 };
@@ -272,21 +276,27 @@ fn main() -> Result<(), String> {
             }
             let event = event::read()?;
             dirty = true;
-            match event {
-                Event::Mouse(e) => {
-                    if !mouse_enabled || e.kind == event::MouseEventKind::Moved {
+            let event = if let Event::Mouse(e) = event {
+                if !mouse_enabled || e.kind == event::MouseEventKind::Moved {
+                    dirty = false;
+                    continue;
+                }
+                if terminal.size()? != terminal.get_frame().area().as_size() {
+                    mouse = Mouse::default();
+                    continue;
+                }
+                match mouse.event(&mut app, e) {
+                    Response::Ignore => {
                         dirty = false;
                         continue;
                     }
-                    if terminal.size()? != terminal.get_frame().area().as_size() {
-                        mouse = Mouse::default();
-                        continue;
-                    }
-                    dirty = matches!(
-                        mouse.event(&mut app, e),
-                        github_desktop_tui::input::mouse::Response::Redraw
-                    );
+                    Response::Redraw => continue,
+                    Response::Key(key) => Event::Key(key),
                 }
+            } else {
+                event
+            };
+            match event {
                 Event::Paste(value) => github_desktop_tui::input::paste(&mut app, &value),
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
                     mouse = Mouse::default();

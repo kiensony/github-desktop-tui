@@ -180,6 +180,7 @@ pub fn render(frame: &mut Frame, app: &App) {
 /// Record interactive regions in the same coordinate space as the widgets.
 pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     use crate::input::menu::{MENUS, MenuAction};
+    use crossterm::event::KeyCode::*;
     mouse.regions.clear();
     let area = frame.area();
     let modal = app.clone_dialog.is_some()
@@ -212,17 +213,28 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     let focus = Style::new().black().on_cyan().bold();
     let mut start = 0;
     let mut tabs = Vec::new();
+    let mut bind_tab = |offset: u16, width: u16, target| {
+        if !modal && bar.height > 0 && offset < bar.width {
+            let tab = Rect::new(bar.x + offset, bar.y, width.min(bar.width - offset), 1);
+            mouse.regions.push((tab, target));
+        }
+    };
     if width >= total {
+        let mut x = 0;
         for (i, (name, _)) in MENUS.iter().enumerate() {
-            if active.is_some_and(|column| column > i) {
-                start += name.len() as u16 + 2;
+            let span = name.len() as u16 + 2;
+            bind_tab(x, span, Target::Menu(i));
+            if active == Some(i) {
+                start = x;
             }
+            x += span;
             tabs.push(Span::styled(
                 format!(" {name} "),
                 if active == Some(i) { focus } else { base },
             ));
         }
         if !modal && width >= total + 13 {
+            bind_tab(bar.width - 13, 13, Target::Key(Char('m')));
             tabs.push(Span::styled(
                 format!("{:>pad$}", "m / F10 Menu ", pad = width - total),
                 base.cyan(),
@@ -231,8 +243,14 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     } else if let Some(column) = active
         && let Some((label, _)) = MENUS.get(column)
     {
+        bind_tab(0, 3, Target::Key(Left));
+        bind_tab(3, label.len() as u16, Target::Menu(column));
+        bind_tab(3 + label.len() as u16, 3, Target::Key(Right));
         tabs.push(Span::styled(format!(" ‹ {label} › "), focus));
     } else {
+        bind_tab(0, 14, Target::Key(Char('m')));
+        bind_tab(15, 7, Target::Key(Char('o')));
+        bind_tab(24, 11, Target::Key(Char('A')));
         tabs.push(Span::styled(
             if modal {
                 " GitHub Desktop TUI"
@@ -256,6 +274,15 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     };
     frame.render_widget(ratatui::widgets::Clear, footer);
     frame.render_widget(Paragraph::new(hints).style(focus), footer);
+    if !footer.is_empty() {
+        mouse.regions.push((
+            Rect {
+                width: footer.width.min(9),
+                ..footer
+            },
+            Target::Key(Esc),
+        ));
+    }
     let width = available.width.min(35);
     let height = available.height.min(items.len() as u16 + 2);
     let popup = Rect::new(
@@ -283,6 +310,8 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         .skip(offset)
         .take(inside.height as usize)
         .map(|(i, (label, hint, action))| {
+            let row = Rect::new(inside.x, inside.y + (i - offset) as u16, inside.width, 1);
+            mouse.regions.push((row, Target::MenuItem(i)));
             let selected = menu.row == i;
             let enabled = app.status.is_some() || matches!(action, MenuAction::Global(_));
             let label = format!("{} {label}", if selected { "›" } else { " " });

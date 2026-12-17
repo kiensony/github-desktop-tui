@@ -1,5 +1,5 @@
 use crate::app::App;
-use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 /// Rebuilt from the last rendered frame. Later regions cover earlier ones.
@@ -14,11 +14,15 @@ pub struct Mouse {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Divider,
+    Key(KeyCode),
+    Menu(usize),
+    MenuItem(usize),
 }
 
 pub enum Response {
     Ignore,
     Redraw,
+    Key(KeyEvent),
 }
 
 impl Mouse {
@@ -34,10 +38,37 @@ impl Mouse {
         match event.kind {
             Down(MouseButton::Left) => {
                 self.drag = None;
-                if let Some((area, Target::Divider)) = hit {
-                    self.drag = Some(area.right() - 1 - pos.x);
-                    return Response::Redraw;
+                let Some((area, target)) = hit else {
+                    return if app.menu.take().is_some() {
+                        Response::Redraw
+                    } else {
+                        Response::Ignore
+                    };
+                };
+                match target {
+                    Target::Divider => self.drag = Some(area.right() - 1 - pos.x),
+                    Target::Key(code) => return Response::Key(code.into()),
+                    Target::Menu(column) => {
+                        let close = app.menu.as_ref().is_some_and(|m| m.column == column);
+                        app.menu = (!close).then_some(super::menu::Menu { column, row: 0 });
+                        app.notice.clear();
+                    }
+                    Target::MenuItem(row) => {
+                        if let Some(menu) = &mut app.menu {
+                            menu.row = row;
+                            return Response::Key(KeyCode::Enter.into());
+                        }
+                    }
                 }
+                return Response::Redraw;
+            }
+            ScrollUp | ScrollDown if app.menu.is_some() => {
+                let code = if event.kind == ScrollUp {
+                    KeyCode::Up
+                } else {
+                    KeyCode::Down
+                };
+                return Response::Key(code.into());
             }
             Drag(MouseButton::Left) | Up(MouseButton::Left) => {
                 let Some(offset) = self.drag else {

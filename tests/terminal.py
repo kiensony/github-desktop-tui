@@ -28,6 +28,9 @@ with tempfile.TemporaryDirectory() as directory:
         suffix = "m" if release else "M"
         return f"\x1b[<{code};{x+1};{y+1}{suffix}".encode()
 
+    def click(x, y):
+        return mouse(x, y) + mouse(x, y, release=True)
+
     git("init", "-q", "-b", "main")
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.invalid")
@@ -120,6 +123,14 @@ with tempfile.TemporaryDirectory() as directory:
              (b"[", b"Files 35"), (b"\\", b"Files 39"), (b"resize", b"Changes"),
              (b"]", b"single pane")])
     session([(b"", b"F10"), (b"m", b"Open repository"), (b"\r", b"Enter open"), (b"\x1b", b"Changes")])
+    session([(b"", b"clean"), (click(2, 0), b"Open repository"),
+             (click(9, 0), b"Commit history"), (click(11, 2), b"initial"),
+             (b"\x1b", b"Changes"), (click(33, 0), b"Generate with AI"),
+             (click(85, 19), b"Tab focus"), (click(103, 0), b"Open repository"),
+             (click(7, 2), b"Enter open"), (b"\x1b", b"Changes")])
+    session([(b"", b"clean"), (b"resize", b"F10"), (click(6, 0), b"Open repository"),
+             (click(8, 0), b"Commit history"), (click(1, 0), b"Open repository"),
+             (click(7, 2), b"Enter open"), (b"\x1b", b"Changes")])
     session([(b"", b"clean"), (b"\x1b[21~", b"Ctrl-O"), (b"\x1b[C", b"Commit history"),
              (b"\r", b"initial"), (b"\x1b", b"Changes")])
     with tempfile.TemporaryDirectory(prefix="open folder ") as other:
