@@ -7,7 +7,7 @@ mod welcome;
 use crate::{
     app::App,
     git::status::Branch,
-    input::mouse::{Mouse, Target},
+    input::mouse::{Divider, Mouse, Target},
     input::{HELP, HINTS},
 };
 use ratatui::{
@@ -439,15 +439,21 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         Constraint::Length(1),
     ])
     .areas(area);
-    let dragging = mouse.drag.is_some();
+    let dragging = mouse.drag;
     let mut buttons = |keys: &'static str| {
         mouse.shortcuts(bottom, keys);
         keys.to_owned()
     };
-    let hints = if dragging && let Some(width) = app.sidebar_width(area.width) {
+    let hints = if let Some(drag) = dragging {
+        let columns = drag.bounds.width;
+        let (left, right, width) = match drag.kind {
+            Divider::Files => ("Files", "Patch", app.sidebar_width(columns)),
+            Divider::Revisions => ("Old", "New", app.revision_width(columns)),
+        };
+        let width = width.unwrap_or_default();
         format!(
-            "Files {width} • Patch {}    Release to finish    \\ reset",
-            area.width - width
+            "{left} {width} • {right} {}    Release to finish    \\ reset",
+            columns - width
         )
     } else if app.composing && app.review.is_none() {
         if app.notice.is_empty() {
@@ -732,24 +738,30 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         }
         frame.render_widget(Paragraph::new(lines).block(patch), right);
     }
-    if wide
-        && body.height >= 3
-        && app.menu.is_none()
-        && app.command.is_none()
-        && app.editing.is_none()
-    {
-        let seam = Rect::new(right.x - 1, body.y, 2, body.height);
-        mouse.regions.push((seam, Target::Divider));
-        if mouse.drag.is_some() {
-            frame
-                .buffer_mut()
-                .set_style(seam, Style::new().black().on_cyan().bold());
+    if active && body.height >= 3 {
+        if let Some(width) = sidebar {
+            divider(frame, mouse, body, width, Divider::Files);
         }
-        frame.render_widget(
-            Paragraph::new("◀▶").black().on_cyan().bold(),
-            Rect::new(seam.x, seam.y + seam.height / 2, 2, 1),
-        );
+        if (wide || app.focus_patch)
+            && let Some(width) = app.revision_width(right.width)
+        {
+            divider(frame, mouse, right, width, Divider::Revisions);
+        }
     }
+}
+
+fn divider(frame: &mut Frame, mouse: &mut Mouse, bounds: Rect, width: u16, kind: Divider) {
+    let seam = Rect::new(bounds.x + width - 1, bounds.y, 2, bounds.height);
+    mouse.regions.push((seam, Target::Divider(kind, bounds)));
+    if mouse.drag.is_some_and(|d| d.kind == kind) {
+        frame
+            .buffer_mut()
+            .set_style(seam, Style::new().black().on_cyan().bold());
+    }
+    frame.render_widget(
+        Paragraph::new("◀▶").black().on_cyan().bold(),
+        Rect::new(seam.x, seam.y + seam.height / 2, 2, 1),
+    );
 }
 
 #[cfg(test)]

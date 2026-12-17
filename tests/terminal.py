@@ -155,6 +155,13 @@ with tempfile.TemporaryDirectory() as directory:
         return (git("rev-parse", "HEAD"), (repo / ".git/index").read_bytes(), file.read_bytes())
 
     original = snapshot()
+    session([(b"", b"work-only"), (b"[", b"Files 35"), (b"v", b"New"),
+             (mouse(72, 9), b"Old 38"), (mouse(82, 9, 32), b"Old 47"),
+             (mouse(11, 9, 32), b"Old 28"), (mouse(76, 9, 32), b"Old 42"),
+             (mouse(76, 9, release=True), b"Tab focus"),
+             (mouse(35, 10), b"Files 35"), (mouse(35, 10, release=True), b"Tab focus"),
+             (mouse(77, 9), b"Old 42"), (mouse(77, 9, release=True), b"Tab focus")])
+    assert snapshot() == original
     with tempfile.TemporaryDirectory(dir=repo) as many:
         for i in range(24):
             (Path(many) / f"row-{i:02}").write_text(f"body-{i:02}\n")

@@ -7,14 +7,27 @@ use ratatui::layout::{Position, Rect};
 pub struct Mouse {
     pub(crate) regions: Vec<(Rect, Target)>,
     pub(crate) viewport: Rect,
-    /// Distance from the grabbed border cell to the start of the patch.
-    pub(crate) drag: Option<u16>,
+    pub(crate) drag: Option<DividerDrag>,
     pub(crate) pressed: Option<Rect>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Divider {
+    Files,
+    Revisions,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct DividerDrag {
+    pub kind: Divider,
+    pub bounds: Rect,
+    /// Distance from the grabbed border cell to the start of the right pane.
+    offset: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
-    Divider,
+    Divider(Divider, Rect),
     Key(KeyCode),
     Control(char),
     Files(usize),
@@ -124,7 +137,14 @@ impl Mouse {
                     };
                 };
                 match target {
-                    Target::Divider => self.drag = Some(area.right() - 1 - pos.x),
+                    Target::Divider(kind, bounds) => {
+                        self.drag = Some(DividerDrag {
+                            kind,
+                            bounds,
+                            offset: area.right() - 1 - pos.x,
+                        });
+                        app.notice.clear();
+                    }
                     Target::Key(code) => return Response::Key(code.into()),
                     Target::Control('y') => self.pressed = Some(area),
                     Target::Control(c) => {
@@ -205,16 +225,24 @@ impl Mouse {
                 return Self::wheel(app, event, hit);
             }
             Drag(MouseButton::Left) | Up(MouseButton::Left) => {
-                let Some(offset) = self.drag else {
+                let Some(drag) = self.drag else {
                     return Response::Ignore;
                 };
-                let columns = self.viewport.width;
-                if let Some(width) = app.sidebar_width(columns) {
-                    let desired = pos.x.saturating_sub(self.viewport.x).saturating_add(offset);
-                    if desired != width {
+                let columns = drag.bounds.width;
+                let desired = pos
+                    .x
+                    .saturating_sub(drag.bounds.x)
+                    .saturating_add(drag.offset);
+                match drag.kind {
+                    Divider::Files if app.sidebar_width(columns) != Some(desired) => {
                         app.sidebar = Some(desired);
                         app.sidebar = app.sidebar_width(columns);
                     }
+                    Divider::Revisions if app.revision_width(columns) != Some(desired) => {
+                        app.old_width = Some(desired);
+                        app.old_width = app.revision_width(columns);
+                    }
+                    _ => {}
                 }
                 if matches!(event.kind, Up(_)) {
                     self.drag = None;
