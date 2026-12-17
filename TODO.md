@@ -10,6 +10,16 @@ and has been verified. A feature can take several [function commits](HOW_TO_IMPL
 The remote actions below describe product features. They give agents no permission
 to push this project.
 
+## Verification scope
+
+Checked entries cover the implemented terminal workflow. Local Git tests use
+disposable repositories, including a bare remote. GitHub-specific screens and
+actions were exercised offline with synthetic CLI responses and command plans.
+Live authentication, hosted checks, forks, browser forms and publishing still
+need a separate end-to-end check with an authorized account. No project branch
+was pushed. See [COMMANDS.md](COMMANDS.md) for usage and [HANDOFF.md](HANDOFF.md)
+for limitations.
+
 ## 1. Read-only Changes view
 
 ### First checkpoint — repository status
@@ -115,7 +125,7 @@ See [history actions][history], [multi-commit operations][operations], and
 - [x] Add an existing local repository, including one without a GitHub remote.
 - [x] Clone by URL or choose a repository from an authenticated account.
 - [x] Show clone progress, cancellation, and recovery from a failed clone.
-- [ ] Publish a local repository with an explicit owner, name, description, and visibility.
+- [x] Publish a local repository with an explicit owner, name, description, and visibility.
 - [x] Inspect and change the remote URL.
 - [x] Configure a fork's upstream and choose where contributions should go.
 - [x] Fetch on demand and show the last fetch time and ahead/behind counts.
@@ -128,14 +138,14 @@ See [history actions][history], [multi-commit operations][operations], and
 
 ### Pull requests and checks
 
-- [ ] List and filter open pull requests by number, title, or branch.
-- [ ] Show the pull request associated with the current branch.
-- [ ] Check out a pull request locally, including one from a fork.
+- [x] List and filter open pull requests by number, title, or branch.
+- [x] Show the pull request associated with the current branch.
+- [x] Check out a pull request locally, including one from a fork.
 - [x] Preview the base, head, changed files, diffs, and mergeability before opening a pull request.
-- [ ] Open the GitHub form to finish creating a pull request or issue.
-- [ ] Open an existing pull request on GitHub for discussion, review, or merging.
-- [ ] Display pending, passing, and failed checks with job and step details.
-- [ ] Re-run a failed check when authorized and refresh its status.
+- [x] Open the GitHub form to finish creating a pull request or issue.
+- [x] Open an existing pull request on GitHub for discussion, review, or merging.
+- [x] Display pending, passing, and failed checks with job and step details.
+- [x] Re-run a failed check when authorized and refresh its status.
 
 See [repository and branch commands][menu], [pull request workflows][prs],
 and [check runs][checks].
@@ -147,9 +157,9 @@ and [check runs][checks].
 - [x] Group and filter known repositories, switch between them, and reopen recent ones.
 - [x] Set or clear a local alias and copy the repository name or path.
 - [x] Locate a moved repository or remove a missing entry without deleting its files.
-- [ ] Open a repository or file in an editor, file manager, shell, or on GitHub as applicable.
+- [x] Open a repository or file in an editor, file manager, shell, or on GitHub as applicable.
 - [x] List linked worktrees with paths and checked-out branches or commits.
-- [ ] Create a worktree for a new branch, existing branch, or pull request.
+- [x] Create a worktree for a new branch, existing branch, or pull request.
 - [x] Switch worktrees and show when a branch is already checked out elsewhere.
 - [x] Rename a worktree, copy its path, or remove it after checking for local changes.
 - [x] Identify missing worktree folders and offer to clean up stale entries.
@@ -168,7 +178,7 @@ and [check runs][checks].
 ### Accounts, settings, and help
 
 - [x] **TUI** Use `gh` for GitHub account access and keep local workflows available when signed out.
-- [ ] Support GitHub.com and Enterprise hosts, account switching, and reauthentication.
+- [x] Support GitHub.com and Enterprise hosts, account switching, and reauthentication.
 - [x] Choose an account per repository independently of the Git author identity.
 - [x] Configure author name, email, default branch name, and repository-specific overrides.
 - [x] Set the preferred editor, shell, appearance, accessibility, and notification options.

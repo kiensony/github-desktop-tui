@@ -1,6 +1,8 @@
 """Run after cargo build on Unix. Only uses temporary repositories."""
 import os
 import pty
+import re
+import unicodedata
 import select
 import signal
 import subprocess
@@ -29,6 +31,10 @@ with tempfile.TemporaryDirectory() as directory:
         termios.tcsetwinsize(slave, (24, 110))
         before = termios.tcgetattr(slave)
         process = subprocess.Popen([binary], stdin=slave, stdout=slave, stderr=slave, cwd=repo, env=env)
+        # Ratatui redraws only changed cells. An unchanged letter in a
+        # marker may not be sent twice. Reconstruct the rows between frames.
+        screen = [[" "] * 110 for _ in range(24)]
+        x = y = 0
         try:
             for key, marker in keys:
                 if key == b"resize":
@@ -38,14 +44,34 @@ with tempfile.TemporaryDirectory() as directory:
                     os.write(master, key)
                 end = time.monotonic() + 5
                 seen = b""
-                while marker not in seen:
+                visible = b""
+                while marker not in seen and marker not in visible:
                     assert time.monotonic() < end, (key, marker)
                     if select.select([master], [], [], 0.1)[0]:
-                        seen += os.read(master, 65536)
+                        chunk = os.read(master, 65536)
+                        seen += chunk
+                        for seq in re.finditer(r"\x1b\[([?;\d]*)([A-Za-z])|\x1b\][^\x07]*\x07|([^\x1b]+)", chunk.decode(errors="replace")):
+                            args, cmd, text = seq.groups()
+                            if cmd == "H" and ";" in args:
+                                y, x = [int(i) - 1 for i in args.split(";")]
+                            elif cmd == "J" or (cmd == "h" and args == "?1049"):
+                                screen = [[" "] * 110 for _ in range(24)]
+                            elif text:
+                                for char in text:
+                                    if y < 24 and x < 110:
+                                        screen[y][x] = char
+                                    x += 2 if unicodedata.east_asian_width(char) in "WF" else 1
+                        visible = "\n".join("".join(line) for line in screen).encode()
             os.write(master, b"q")
-            assert process.wait(timeout=3) == 0
+            output = b""
+            end = time.monotonic() + 5
+            while process.poll() is None or select.select([master], [], [], 0)[0]:
+                assert time.monotonic() < end, "terminal did not exit"
+                if select.select([master], [], [], 0.02)[0]:
+                    output += os.read(master, 65536)
+            assert process.returncode == 0
             assert termios.tcgetattr(slave) == before
-            assert b"\x1b[?1049l" in os.read(master, 65536)
+            assert b"\x1b[?1049l" in output
         finally:
             if process.poll() is None:
                 process.kill()
@@ -99,6 +125,9 @@ case "$*" in
   "pr view 17 --web"|"issue create --web"|"browse") ;;
   "repo create sample/demo --private --description sample --source=. --remote=github") ;;
   "auth switch --hostname enterprise.invalid --user user") ;;
+  "auth login --hostname enterprise.invalid --web") test -t 0 ;;
+  "pr checkout 17 --branch pr-17") git switch -qc pr-17 ;;
+  "pr checkout 18 --branch pr-18") git switch -qc pr-18 ;;
   *) exit 1 ;;
 esac
 """)
@@ -117,3 +146,14 @@ esac
              (b"\x19", b"compilejob"), (b"\x1b", b"Changes")])
     git("config", "desktop.account", "enterprise.invalid/other")
     session([(b"", b"editor-test"), (b":switch-account enterprise.invalid/user\r", b"Ctrl-Y"), (b"\x19", b"Completed")])
+    session([(b"", b"editor-test"), (b":login enterprise.invalid\r", b"Review"), (b"\x19", b"Completed")])
+    git("config", "--unset", "desktop.account")
+    hook.unlink()
+    git("commit", "-qm", "prepare checkout")
+    session([(b"", b"clean"), (b":pr-checkout 17\r", b"Review"), (b"\x19", b"Completed")])
+    assert git("branch", "--show-current") == b"pr-17\n"
+    with tempfile.TemporaryDirectory() as outside:
+        destination = Path(outside) / "linked"
+        session([(b"", b"clean"), (f":worktree-pr 18 {destination}\r".encode(), b"Review"), (b"\x19", b"Completed")])
+        assert git("branch", "--show-current") == b"pr-17\n"
+        assert subprocess.check_output(["git", "branch", "--show-current"], cwd=destination, env=env) == b"pr-18\n"
