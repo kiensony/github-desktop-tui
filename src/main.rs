@@ -277,11 +277,14 @@ fn main() -> Result<(), String> {
             let event = event::read()?;
             dirty = true;
             let event = if let Event::Mouse(e) = event {
-                if !mouse_enabled || e.kind == event::MouseEventKind::Moved {
+                if !mouse_enabled {
                     dirty = false;
                     continue;
                 }
-                if terminal.size()? != terminal.get_frame().area().as_size() {
+                if (e.kind != event::MouseEventKind::Moved
+                    || size_checked.elapsed() >= Duration::from_millis(250))
+                    && terminal.size()? != terminal.get_frame().area().as_size()
+                {
                     mouse = Mouse::default();
                     continue;
                 }

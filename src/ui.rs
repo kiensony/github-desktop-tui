@@ -198,6 +198,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         || app.help;
     if mouse.viewport != area {
         mouse.pressed = None;
+        mouse.hover = None;
     }
     if mouse.viewport != area || modal || app.menu.is_some() {
         mouse.drag = None;
@@ -277,6 +278,11 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         ));
     }
     frame.render_widget(Paragraph::new(Line::from(tabs)).style(base), bar);
+    if let Some(hover) = mouse.hover {
+        frame
+            .buffer_mut()
+            .set_style(hover, Style::new().underlined());
+    }
     let Some(menu) = &app.menu else { return };
     let Some((title, items)) = MENUS.get(menu.column) else {
         return;
@@ -331,6 +337,11 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
                 base
             } else {
                 base.dark_gray()
+            };
+            let style = if enabled && mouse.hover == Some(row) {
+                style.underlined()
+            } else {
+                style
             };
             Line::from(format!("{label}{key:>rest$}")).style(style)
         })
@@ -751,7 +762,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
 fn divider(frame: &mut Frame, mouse: &mut Mouse, bounds: Rect, width: u16, kind: Divider) {
     let seam = Rect::new(bounds.x + width - 1, bounds.y, 2, bounds.height);
     mouse.regions.push((seam, Target::Divider(kind, bounds)));
-    if mouse.drag.is_some_and(|d| d.kind == kind) {
+    if mouse.drag.is_some_and(|d| d.kind == kind) || mouse.hover == Some(seam) {
         frame
             .buffer_mut()
             .set_style(seam, Style::new().black().on_cyan().bold());

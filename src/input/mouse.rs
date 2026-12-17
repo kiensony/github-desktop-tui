@@ -10,6 +10,7 @@ pub struct Mouse {
     pub(crate) viewport: Rect,
     pub(crate) drag: Option<DividerDrag>,
     pub(crate) pressed: Option<Rect>,
+    pub(crate) hover: Option<Rect>,
 }
 
 #[derive(Clone, Copy)]
@@ -123,8 +124,10 @@ impl Mouse {
             return Response::Redraw;
         }
         match event.kind {
+            Moved => return self.hover(app, pos, hit),
             Down(MouseButton::Left) => {
                 self.drag = None;
+                self.hover = None;
                 let Some((area, target)) = hit else {
                     return if app.menu.take().is_some() {
                         Response::Redraw
@@ -253,6 +256,34 @@ impl Mouse {
         Response::Ignore
     }
 
+    fn hover(&mut self, app: &App, pos: Position, hit: Option<(Rect, Target)>) -> Response {
+        // Motion with no button down also recovers from a lost release.
+        let released = self.drag.take().is_some();
+        let next = match hit {
+            None | Some((_, Target::Patch | Target::Caret(_))) => None,
+            Some((rows, Target::Files(top))) => {
+                let index = top + usize::from(pos.y - rows.y);
+                if index >= app.visible.len() {
+                    None
+                } else if (1..=3).contains(&(pos.x - rows.x)) {
+                    Some(Rect::new(rows.x + 1, pos.y, 3.min(rows.width - 1), 1))
+                } else {
+                    Some(Rect {
+                        y: pos.y,
+                        height: 1,
+                        ..rows
+                    })
+                }
+            }
+            Some((area, _)) => Some(area),
+        };
+        if !released && next == self.hover {
+            return Response::Ignore;
+        }
+        self.hover = next;
+        Response::Redraw
+    }
+
     fn wheel(app: &mut App, event: MouseEvent, hit: Option<(Rect, Target)>) -> Response {
         use MouseEventKind::*;
         let back = matches!(event.kind, ScrollUp | ScrollLeft);
@@ -334,6 +365,49 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn hovering_highlights_targets_without_activating_or_repainting_each_cell() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        app.update(Action::Refresh(
+            parse_status(b"# branch.head main\0# branch.oid abc\0? a\0? b\0").unwrap(),
+        ));
+        assert!(matches!(
+            send(&mut app, &mut mouse, Moved, 2, 0),
+            Response::Redraw
+        ));
+        assert!(matches!(
+            send(&mut app, &mut mouse, Moved, 3, 0),
+            Response::Ignore
+        ));
+        assert!(app.menu.is_none());
+        let mut t = Terminal::new(TestBackend::new(100, 18)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        assert!(
+            t.backend().buffer()[(2, 0)]
+                .modifier
+                .contains(ratatui::style::Modifier::UNDERLINED)
+        );
+        assert!(matches!(
+            send(&mut app, &mut mouse, Moved, 3, 5),
+            Response::Redraw
+        ));
+        assert!(app.marked.is_empty() && app.selected == 0);
+        assert!(matches!(
+            send(&mut app, &mut mouse, Moved, 54, 5),
+            Response::Redraw
+        ));
+        assert!(matches!(
+            send(&mut app, &mut mouse, Moved, 54, 7),
+            Response::Ignore
+        ));
+        assert!(!app.focus_patch);
+        send(&mut app, &mut mouse, Down(MouseButton::Left), 35, 4);
+        send(&mut app, &mut mouse, Moved, 72, 4);
+        send(&mut app, &mut mouse, Drag(MouseButton::Left), 73, 5);
+        assert_eq!(app.sidebar, None);
     }
 
     #[test]
