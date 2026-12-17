@@ -48,21 +48,35 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
     } else {
         "GitHub Copilot  •  online"
     };
-    let names = std::iter::once(hosted.to_owned()).chain(
-        chooser
-            .local
-            .iter()
-            .map(|s| format!("Ollama  •  {}", safe(s))),
-    );
+    use crate::ai::Choice;
+    let choices = chooser.choices();
     let offset = chooser
         .selected
         .saturating_sub(usize::from(list.height.saturating_sub(1)));
-    let rows: Vec<_> = names
+    let rows: Vec<_> = choices
+        .iter()
         .enumerate()
         .skip(offset)
         .take(list.height as usize)
-        .map(|(i, name)| {
-            if chooser.loading.is_none() {
+        .map(|(i, choice)| {
+            let name = match choice {
+                Choice::Copilot => hosted.into(),
+                Choice::Local(id) => format!("Ollama  •  {}", safe(id)),
+                Choice::Saved(index, model) => {
+                    let tag = if chooser.models.preferred == Some(*index) {
+                        "Default"
+                    } else {
+                        "Saved"
+                    };
+                    let service = if model.endpoint.is_empty() {
+                        "Ollama".to_owned()
+                    } else {
+                        safe(&model.endpoint)
+                    };
+                    format!("{tag}  •  {}  •  {service}", safe(&model.id))
+                }
+            };
+            if chooser.loading.is_none() || matches!(choice, Choice::Saved(..)) {
                 let row = Rect::new(list.x, list.y + (i - offset) as u16, list.width, 1);
                 mouse.regions.push((row, Target::Provider(i)));
             }
@@ -74,21 +88,95 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
         })
         .collect();
     frame.render_widget(Paragraph::new(rows), list);
-    let mut lines = vec![
-        Line::from(if chooser.unavailable && chooser.selected == 0 {
-            "Install a current GitHub CLI with gh copilot, or choose an Ollama model."
-        } else if chooser.selected == 0 {
+    let mut lines = match choices.get(chooser.selected) {
+        Some(Choice::Saved(_, model)) if !model.endpoint.is_empty() => {
+            let auth = if model.key_env.is_empty() {
+                "No API key".to_owned()
+            } else {
+                format!("Key variable • {}", safe(&model.key_env))
+            };
+            vec![Line::from(safe(&model.endpoint)).cyan(), Line::from(auth)]
+        }
+        Some(Choice::Copilot) if chooser.unavailable => vec![
+            "Install a current GitHub CLI with gh copilot, or choose another model."
+                .yellow()
+                .into(),
+        ],
+        Some(Choice::Copilot) => vec![
             "Requires gh copilot, GitHub sign-in and Copilot access."
-        } else {
-            "Local Ollama server  •  127.0.0.1:11434"
-        })
-        .cyan(),
-    ];
-    if chooser.loading.is_some() {
-        lines.push("Looking for local models…".dark_gray().into());
-    } else if !chooser.notice.is_empty() {
-        lines.push(Line::from(safe(&chooser.notice)).yellow());
+                .cyan()
+                .into(),
+        ],
+        Some(Choice::Saved(_, model))
+            if chooser.loading.is_none() && !chooser.local.contains(&model.id) =>
+        {
+            vec![
+                "Ollama model not detected. Install it locally and start Ollama."
+                    .yellow()
+                    .into(),
+            ]
+        }
+        _ => vec!["Local Ollama server  •  127.0.0.1:11434".cyan().into()],
+    };
+    if lines.len() == 1 {
+        if chooser.loading.is_some() {
+            lines.push("Looking for local models…".dark_gray().into());
+        } else if !chooser.notice.is_empty() {
+            lines.push(Line::from(safe(&chooser.notice)).yellow());
+        }
     }
     lines.push("You will review the exact patch before sending it.".into());
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), notes);
+}
+
+#[test]
+fn saved_models_identify_the_default_and_server_and_share_the_visible_click_target() {
+    use crate::ai::{
+        Chooser,
+        models::{Model, Models},
+    };
+    let mut app = App::default();
+    app.chooser = Some(Chooser {
+        models: Models {
+            saved: vec![
+                Model {
+                    id: "demo:1b".into(),
+                    ..Default::default()
+                },
+                Model {
+                    id: "org/name".into(),
+                    endpoint: "https://example.invalid/v1/chat/completions".into(),
+                    key_env: "SAMPLE_KEY".into(),
+                },
+            ],
+            preferred: Some(1),
+        },
+        selected: 2,
+        local: vec!["demo:1b".into(), "slow:1b".into()],
+        ..Default::default()
+    });
+    let mut mouse = Mouse::default();
+    for (width, height) in [(95, 16), (36, 9)] {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let buffer = t.backend().buffer();
+        let row = mouse
+            .regions
+            .iter()
+            .find_map(|(rect, target)| (*target == Target::Provider(2)).then_some(rect.y))
+            .unwrap();
+        let text = (0..width)
+            .map(|x| buffer[(x, row)].symbol())
+            .collect::<String>();
+        assert!(
+            text.contains("org/name") && text.contains("Default"),
+            "{text}"
+        );
+        if width > 60 {
+            let view = format!("{}", t.backend());
+            assert!(view.contains("https://example.invalid/v1/chat/completions"));
+            assert_eq!(view.matches("demo:1b").count(), 1);
+            assert!(view.contains("SAMPLE_KEY"));
+        }
+    }
 }
