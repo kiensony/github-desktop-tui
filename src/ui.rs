@@ -4,6 +4,7 @@ mod clone;
 mod editor;
 mod files;
 mod picker;
+mod preferences;
 mod review;
 mod welcome;
 use crate::{
@@ -187,7 +188,8 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode::*;
     mouse.regions.clear();
     let area = frame.area();
-    let modal = app.clone_dialog.is_some()
+    let modal = app.model_preferences.is_some()
+        || app.clone_dialog.is_some()
         || app.chooser.is_some()
         || app.generating.is_some()
         || app.accounts.is_some()
@@ -473,6 +475,11 @@ fn prompt(frame: &mut Frame, content: Rect, mouse: &mut Mouse, prefix: &str, val
 
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode;
+    if let Some(panel) = &app.model_preferences
+        && let Some(form) = &panel.form
+    {
+        return preferences::render_form(frame, area, panel, form, mouse);
+    }
     if let Some(panel) = &app.clone_dialog {
         return clone::render_clone(frame, area, app, panel, mouse);
     }
