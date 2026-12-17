@@ -159,3 +159,75 @@ pub fn repository_name(value: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
+#[cfg(test)]
+#[test]
+fn repository_picker_receives_only_account_repository_names() {
+    use std::os::unix::fs::PermissionsExt;
+    if std::env::var_os("GDT_TEST_CLONE_LIST").is_some() {
+        assert_eq!(
+            owned_repositories("github.com").unwrap(),
+            ["owner/repo", "owner/project"]
+        );
+        assert!(owned_repositories("--bad").is_err());
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("gh");
+    std::fs::write(
+        &path,
+        r#"#!/bin/sh
+test "$GH_HOST" = github.com && test -z "$GH_TOKEN" || exit 1
+test "$*" = 'repo list --limit 200 --json nameWithOwner --jq .[].nameWithOwner' || exit 2
+echo owner/repo
+echo invalid/extra/path
+echo owner/project
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        Command::new(std::env::current_exe().unwrap())
+            .env("PATH", temp.path())
+            .env("GH_TOKEN", "override")
+            .env("GDT_TEST_CLONE_LIST", "1")
+            .arg("repository_picker_receives_only")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+/// List repositories for the active stored account on this host. The
+/// current worktree (and its account override) can be entirely absent.
+pub fn owned_repositories(host: &str) -> Result<Vec<String>, String> {
+    accounts::AuthChange::Login(host.into()).args()?;
+    let mut gh = accounts::auth_command(&[
+        "repo",
+        "list",
+        "--limit",
+        "200",
+        "--json",
+        "nameWithOwner",
+        "--jq",
+        ".[].nameWithOwner",
+    ]);
+    let output = gh
+        .env("GH_HOST", host)
+        .env("GH_PROMPT_DISABLED", "1")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| "Install GitHub CLI (gh) to list repositories.")?;
+    if !output.status.success() {
+        return Err(
+            "Cannot list repositories. Check sign-in in Accounts or enter OWNER/REPO.".into(),
+        );
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|s| repository_name(s))
+        .take(200)
+        .map(str::to_owned)
+        .collect())
+}
