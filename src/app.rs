@@ -16,6 +16,11 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct App {
+    pub review: Option<crate::workflow::Review>,
+    pub page: usize,
+    pub command: Option<String>,
+    pub composing: bool,
+    pub amend: bool,
     pub draft: String,
     pub marked: std::collections::BTreeSet<PathBuf>,
     pub root: PathBuf,

@@ -92,3 +92,134 @@ fn dialog_consumes_quit_and_movement() {
     assert!(app.focus_patch);
     assert!(matches!(send(&mut app, Char('q')), Intent::Quit));
 }
+#[cfg(test)]
+#[test]
+fn only_explicit_confirmation_accepts_writes() {
+    use crate::{
+        git::status::parse_status,
+        workflow::{Review, Step},
+    };
+    let mut app = App::default();
+    let panel = Review {
+        root: "/tmp".into(),
+        status: parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap(),
+        title: "discard".into(),
+        body: "x".into(),
+        steps: vec![Step::Ignore("x".into())],
+        guard: vec![],
+    };
+    let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
+    app.review = Some(panel.clone());
+    assert!(matches!(send(&mut app, Enter), Workflow::Stay));
+    assert!(matches!(send(&mut app, Esc), Workflow::Stay));
+    assert!(app.review.is_none());
+    app.review = Some(panel);
+    assert!(matches!(
+        workflow_key(&mut app, KeyEvent::new(Char('y'), KeyModifiers::CONTROL)),
+        Workflow::Confirm
+    ));
+    app.review = None;
+    send(&mut app, Char('c'));
+    send(&mut app, Char('q'));
+    send(&mut app, Enter);
+    send(&mut app, Char('b'));
+    assert!(
+        matches!(workflow_key(&mut app,KeyEvent::new(Char('s'),KeyModifiers::CONTROL)),Workflow::Command(s) if s=="commit")
+    );
+    assert_eq!(app.draft, "q\nb");
+}
+pub enum Workflow {
+    Pass,
+    Stay,
+    Command(String),
+    Confirm,
+}
+pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
+    use Workflow::*;
+    let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
+    let code = event.code;
+    if let Some(plan) = &app.review {
+        match code {
+            Esc | Char('q') => {
+                app.review = None;
+                app.page = 0;
+            }
+            Char('y') if ctrl && !plan.steps.is_empty() => return Confirm,
+            Down | Char('j') | PageDown | End => {
+                app.page = app
+                    .page
+                    .saturating_add(match code {
+                        PageDown => 10,
+                        End => usize::MAX,
+                        _ => 1,
+                    })
+                    .min(plan.body.lines().count().saturating_sub(1))
+            }
+            Up | Char('k') | PageUp | Home => {
+                app.page = app.page.saturating_sub(match code {
+                    PageUp => 10,
+                    Home => usize::MAX,
+                    _ => 1,
+                })
+            }
+            _ => {}
+        }
+        return Stay;
+    }
+    if app.composing {
+        match code {
+            Esc => app.composing = false,
+            Char('s') if ctrl => {
+                app.composing = false;
+                return Command(if app.amend { "amend" } else { "commit" }.into());
+            }
+            Char('u') if ctrl => app.draft.clear(),
+            Char('a') if ctrl => app.draft.push_str("\n\nCo-authored-by: "),
+            Char(c) if !ctrl => app.draft.push(c),
+            Backspace => {
+                app.draft.pop();
+            }
+            Enter => app.draft.push('\n'),
+            _ => {}
+        }
+        return Stay;
+    }
+    if let Some(line) = &mut app.command {
+        match code {
+            Char(c) if !ctrl => line.push(c),
+            Backspace => {
+                line.pop();
+            }
+            Esc => app.command = None,
+            Enter => return Command(app.command.take().unwrap_or_default().trim().to_owned()),
+            _ => {}
+        }
+        return Stay;
+    }
+    if app.editing.is_some() || app.help {
+        return Pass;
+    }
+    match code {
+        Char(':') => app.command = Some(String::new()),
+        Char(' ') => {
+            if let Some(f) = app.visible.get(app.selected)
+                && !app.marked.remove(&f.path)
+            {
+                app.marked.insert(f.path.clone());
+            }
+        }
+        Char('c' | 'C') if !ctrl => {
+            app.amend = code == Char('C');
+            app.composing = true;
+        }
+        Char('a') => return Command("stage".into()),
+        Char('u') => return Command("unstage".into()),
+        Char('d') => return Command("discard".into()),
+        Esc => {
+            app.marked.clear();
+            return Pass;
+        }
+        _ => return Pass,
+    }
+    Stay
+}
