@@ -118,3 +118,44 @@ fn account_status_extracts_only_host_login_and_activity() {
     assert!(!format!("{parsed:?}").contains("DO_NOT_RENDER"));
     assert!(accounts::parse("You are not logged into any GitHub hosts.").is_empty());
 }
+#[cfg(test)]
+#[test]
+fn clone_sources_are_trusted_owner_and_repo_names_without_credentials() {
+    for name in ["org/name", "test-org/project_1", "a/.github"] {
+        assert!(repository_name(name));
+    }
+    for name in [
+        "--flag/x",
+        "a/.",
+        "a/..",
+        "a/",
+        "/tmp/example",
+        "file://host/path",
+        "a:b/c",
+        "user@host/org/repo",
+        "foo/bar\n",
+        "foo/bar#other",
+        "a/b/c",
+    ] {
+        assert!(!repository_name(name), "{name}");
+    }
+}
+
+/// Accept only a GitHub owner and repository for the in-app chooser.
+/// URLs, local paths, option-like owners and embedded credentials stay out.
+pub fn repository_name(value: &str) -> bool {
+    let Some((owner, repo)) = value.split_once('/') else {
+        return false;
+    };
+    !owner.is_empty()
+        && !owner.starts_with('-')
+        && owner.len() <= 100
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        && !matches!(repo, "" | "." | "..")
+        && repo.len() <= 100
+        && repo
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
