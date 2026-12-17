@@ -153,7 +153,8 @@ with tempfile.TemporaryDirectory() as directory:
     with tempfile.TemporaryDirectory(dir=repo) as many:
         for i in range(24):
             (Path(many) / f"row-{i:02}").write_text(f"body-{i:02}\n")
-        session([(b"", b"work-only"), (click(16, 5), b"body-00"),
+        session([(b"", b"work-only"), (mouse(16, 6, 65), b"body-02"),
+                 (mouse(16, 6, 64), b"work-only"), (click(16, 5), b"body-00"),
                  (click(3, 6), b"body-01"), (click(3, 6), b"0 checked"),
                  (click(4, 3), b"25 checked"), (click(2, 3), b"0 checked"),
                  (b"\x1b[F", b"body-23"), (click(18, 4), b"body-11"),

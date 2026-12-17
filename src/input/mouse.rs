@@ -90,13 +90,8 @@ impl Mouse {
                 }
                 return Response::Redraw;
             }
-            ScrollUp | ScrollDown if app.menu.is_some() => {
-                let code = if event.kind == ScrollUp {
-                    KeyCode::Up
-                } else {
-                    KeyCode::Down
-                };
-                return Response::Key(code.into());
+            ScrollUp | ScrollDown | ScrollLeft | ScrollRight if self.drag.is_none() => {
+                return Self::wheel(app, event, hit);
             }
             Drag(MouseButton::Left) | Up(MouseButton::Left) => {
                 let Some(offset) = self.drag else {
@@ -118,5 +113,123 @@ impl Mouse {
             _ => {}
         }
         Response::Ignore
+    }
+
+    fn wheel(app: &mut App, event: MouseEvent, hit: Option<(Rect, Target)>) -> Response {
+        use MouseEventKind::*;
+        let back = matches!(event.kind, ScrollUp | ScrollLeft);
+        let horizontal = matches!(event.kind, ScrollLeft | ScrollRight)
+            || event.modifiers.contains(KeyModifiers::SHIFT);
+        if app.review.is_some() || matches!(hit, Some((_, Target::Patch))) {
+            if app.review.is_none() {
+                app.focus_patch = true;
+                if !horizontal {
+                    app.scroll = app
+                        .scroll
+                        .saturating_add_signed(if back { -3 } else { 3 })
+                        .min(app.rows.len().saturating_sub(1));
+                    return Response::Redraw;
+                }
+            }
+            if horizontal {
+                return Response::Key(if back { KeyCode::Left } else { KeyCode::Right }.into());
+            }
+        }
+        if horizontal {
+            return Response::Ignore;
+        }
+        if let Some((area, Target::Files(top))) = hit {
+            app.focus_patch = false;
+            let by = if back { -3 } else { 3 };
+            let last = app.visible.len().saturating_sub(1);
+            app.file_top = top
+                .saturating_add_signed(by)
+                .min(app.visible.len().saturating_sub(area.height.into()));
+            if app.selected.saturating_add_signed(by).min(last) != app.selected {
+                return Response::Move(by);
+            }
+            return Response::Redraw;
+        }
+        let list = app.menu.is_some()
+            || app.review.is_some()
+            || app.chooser.is_some()
+            || app.picker.as_ref().is_some_and(|p| p.typed.is_empty())
+            || app
+                .clone_dialog
+                .as_ref()
+                .is_some_and(|p| p.source.is_none())
+            || app
+                .accounts
+                .as_ref()
+                .is_some_and(|p| p.pending.is_none() && p.enterprise.is_none());
+        if list {
+            return Response::Key(if back { KeyCode::Up } else { KeyCode::Down }.into());
+        }
+        Response::Ignore
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{app::Action, git::status::parse_status, ui::render_with_mouse};
+    use MouseEventKind::*;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn send(
+        app: &mut App,
+        mouse: &mut Mouse,
+        kind: MouseEventKind,
+        column: u16,
+        row: u16,
+    ) -> Response {
+        let mut terminal = Terminal::new(TestBackend::new(100, 18)).unwrap();
+        terminal
+            .draw(|frame| render_with_mouse(frame, app, mouse))
+            .unwrap();
+        mouse.event(
+            app,
+            MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            },
+        )
+    }
+
+    #[test]
+    fn wheel_uses_the_pane_under_the_pointer_and_respects_overlays() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        let mut status = String::from("# branch.head main\0# branch.oid abc\0");
+        for row in 0..22 {
+            status.push_str(&format!("? item-{row}\0"));
+        }
+        let request = app
+            .update(Action::Refresh(parse_status(status.as_bytes()).unwrap()))
+            .unwrap();
+        app.update(Action::Loaded(request, Ok("a\nb\nc\nd\ne\n".into())));
+        send(&mut app, &mut mouse, ScrollDown, 73, 8);
+        assert!(app.focus_patch);
+        assert_eq!(app.scroll, 3);
+        assert_eq!(app.selected, 0);
+        send(&mut app, &mut mouse, ScrollDown, 73, 8);
+        assert_eq!(app.scroll, 4);
+        send(&mut app, &mut mouse, ScrollUp, 73, 8);
+        assert_eq!(app.scroll, 1);
+        let outcome = send(&mut app, &mut mouse, ScrollDown, 12, 6);
+        assert!(matches!(outcome, Response::Move(3)));
+        app.update(Action::Move(3));
+        assert!(!app.focus_patch);
+        assert_eq!(app.file_top, 3);
+        send(&mut app, &mut mouse, Down(MouseButton::Left), 3, 4);
+        assert_eq!(app.marked, ["item-3".into()].into());
+        app.command = Some("discard".into());
+        assert!(matches!(
+            send(&mut app, &mut mouse, ScrollDown, 12, 6),
+            Response::Ignore
+        ));
+        assert_eq!(app.file_top, 3);
     }
 }
