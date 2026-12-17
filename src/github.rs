@@ -1,3 +1,4 @@
+pub mod accounts;
 use crate::git::run_git;
 use std::{
     io::Read,
@@ -103,4 +104,17 @@ fn cli_unavailable_or_invalid_commands_get_sanitized_diagnostics() {
     }
     let err = gh(d.path(), &["--invalid-flag-example".into()]).unwrap_err();
     assert!(!err.contains("invalid-flag-example") && err.contains("gh"));
+}
+#[cfg(test)]
+#[test]
+fn account_status_extracts_only_host_login_and_activity() {
+    let text = "github.com\n  ✓ Logged in to github.com account test-user (keyring)\n  - Active account: true\n  - Token: DO_NOT_RENDER\n  - Token scopes: 'repo'\n  ✓ Logged in to github.com account second (keyring)\n  - Active account: false\nexample.invalid\n ✓ Logged in to example.invalid as user_org (oauth_token)\n ✓ Logged in to --unsafe account nope\n ✓ Logged in to github.com account bad/login\n";
+    let parsed = accounts::parse(text);
+    assert_eq!(parsed.len(), 3);
+    assert_eq!(parsed[0].host, "github.com");
+    assert_eq!(parsed[0].login, "test-user");
+    assert!(parsed[0].active && !parsed[1].active && parsed[2].active);
+    assert_eq!(parsed[2].login, "user_org");
+    assert!(!format!("{parsed:?}").contains("DO_NOT_RENDER"));
+    assert!(accounts::parse("You are not logged into any GitHub hosts.").is_empty());
 }
