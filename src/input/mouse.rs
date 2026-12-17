@@ -578,6 +578,62 @@ mod tests {
     }
 
     #[test]
+    fn resizing_cancels_pointer_gestures_and_hides_clipped_confirmations() {
+        use crate::workflow::{Review, Step};
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        let status = parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap();
+        app.status = Some(status.clone());
+        let draw = |app: &App, mouse: &mut Mouse, w, h| {
+            let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+            t.draw(|frame| render_with_mouse(frame, app, mouse))
+                .unwrap();
+        };
+        let left = MouseButton::Left;
+        send(&mut app, &mut mouse, Down(left), 35, 7);
+        assert!(mouse.drag.is_some());
+        draw(&app, &mut mouse, 77, 12);
+        assert!(mouse.drag.is_none());
+        send(&mut app, &mut mouse, Up(left), 43, 8);
+        assert_eq!(app.sidebar, None);
+        app.review = Some(Review {
+            root: "/work".into(),
+            status,
+            title: "ignore".into(),
+            body: "Ignore a generated path".into(),
+            steps: vec![Step::Ignore("build/".into())],
+            guard: vec![],
+        });
+        send(&mut app, &mut mouse, Down(left), 95, 17);
+        assert!(mouse.pressed.is_some());
+        for (width, height) in [
+            (99, 18),
+            (40, 8),
+            (39, 8),
+            (40, 7),
+            (10, 2),
+            (1, 1),
+            (100, 18),
+        ] {
+            draw(&app, &mut mouse, width, height);
+            assert!(mouse.pressed.is_none());
+            let confirm = mouse
+                .regions
+                .iter()
+                .find(|(_, action)| *action == Target::Control('y'));
+            assert_eq!(confirm.is_some(), width >= 40 && height >= 8);
+            if let Some((rect, _)) = confirm {
+                assert_eq!((rect.right(), rect.bottom()), (width, height));
+            }
+        }
+        assert!(matches!(
+            send(&mut app, &mut mouse, Up(left), 95, 17),
+            Response::Ignore
+        ));
+        assert!(app.review.is_some());
+    }
+
+    #[test]
     fn confirming_requires_down_and_up_inside_the_same_button() {
         let mut app = App::default();
         let mut mouse = Mouse::default();

@@ -115,7 +115,8 @@ with tempfile.TemporaryDirectory() as directory:
 
     session([(b"", b"clean")])
     env["GDT_NO_MOUSE"] = "1"
-    session([(b"", b"clean"), (b"m", b"Open repository"), (b"\x1b", b"Changes")])
+    # Even if a relay still reports clicks, the editor must stay closed.
+    session([(b"", b"clean"), (click(7, 21) + b"m", b"Ctrl-O"), (b"\x1b", b"Changes")])
     env.pop("GDT_NO_MOUSE")
     # Some PTY relays update the dimensions without forwarding SIGWINCH.
     session([(b"", b"clean"), (b"resize-quiet", b"Changes")])
@@ -206,6 +207,10 @@ with tempfile.TemporaryDirectory() as directory:
     session([(b"", b"work-only"), (b"s", b"base"), (b"r", b"Loading"), (b"resize", b"Changes")])
     assert snapshot() == original
     session([(b"", b"work-only"), (b"d", b"Ctrl-Y"), (b"\x1b", b"Changes")])
+    assert snapshot() == original
+    session([(b"", b"work-only"), (b"d", b"Ctrl-Y"), (mouse(103, 23), b"confirm"),
+             (b"resize-quiet", b"enlarge terminal"),
+             (mouse(103, 23, release=True) + click(2, 9), b"Changes")])
     assert snapshot() == original
     session([(b"", b"work-only"), (b"d", b"Ctrl-Y"),
              (mouse(103, 23) + mouse(76, 22, 32) + mouse(103, 23, release=True) + click(3, 23),
