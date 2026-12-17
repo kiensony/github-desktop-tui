@@ -325,6 +325,29 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     frame.render_widget(Paragraph::new(lines).style(base), inside);
 }
 
+/// Keep the approval button clear of the previous screen's review action.
+fn confirmation(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, action: &str, armed: bool) {
+    if footer.width < 40 || footer.height == 0 {
+        return;
+    }
+    let action = if armed { "again to confirm" } else { action };
+    let mut label = format!(" Ctrl-Y {action} ");
+    if label.len() + 24 > usize::from(footer.width) {
+        label = format!(
+            " Ctrl-Y {} ",
+            action.split_whitespace().next().unwrap_or("confirm")
+        );
+    }
+    let width = label.len() as u16;
+    let button = Rect::new(footer.right() - width, footer.y, width, 1);
+    mouse.regions.push((button, Target::Control('y')));
+    let mut style = Style::new().black().on_yellow().bold();
+    if mouse.pressed == Some(button) {
+        style = style.reversed();
+    }
+    frame.render_widget(Paragraph::new(label).style(style), button);
+}
+
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode;
     if let Some(panel) = &app.clone_dialog {
@@ -367,9 +390,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             )
         }
     } else if let Some(plan) = &app.review {
-        if app.armed {
-            buttons("Esc cancel  Ctrl-Y again to confirm")
-        } else if plan.steps.is_empty() {
+        if plan.steps.is_empty() {
             if plan.title.starts_with("history") {
                 buttons("Esc back  j/k select top  Enter details")
             } else if plan.title.split_whitespace().next() == Some("repos") {
@@ -379,13 +400,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             }
         } else if height < 8 || area.width < 40 {
             buttons("Esc cancel  enlarge terminal")
-        } else if matches!(
-            plan.steps.as_slice(),
-            [crate::workflow::Step::Generate { .. }]
-        ) {
-            buttons("Esc cancel  Ctrl-Y send patch  j/k scroll  ←→ pan  Home reset")
         } else {
-            buttons("Esc cancel  Ctrl-Y confirm  j/k scroll  ←→ pan  Home reset")
+            buttons("Esc cancel  j/k scroll  ←→ pan  Home reset")
         }
     } else if let Some(cmd) = &app.command {
         format!(": {}▏", safe(cmd))
@@ -511,6 +527,17 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         top,
     );
     if let Some(review) = &app.review {
+        if !review.steps.is_empty() && height >= 8 {
+            let label = if matches!(
+                review.steps.as_slice(),
+                [crate::workflow::Step::Generate { .. }]
+            ) {
+                "send patch"
+            } else {
+                "confirm"
+            };
+            confirmation(frame, bottom, mouse, label, app.armed);
+        }
         let body = if review.title == "Image" && body.width >= 76 && body.height >= 12 && !app.plain
         {
             let [text, images] =

@@ -183,6 +183,10 @@ with tempfile.TemporaryDirectory() as directory:
     assert snapshot() == original
     session([(b"", b"work-only"), (b"d", b"Ctrl-Y"), (b"\x1b", b"Changes")])
     assert snapshot() == original
+    session([(b"", b"work-only"), (b"d", b"Ctrl-Y"),
+             (mouse(103, 23) + mouse(76, 22, 32) + mouse(103, 23, release=True) + click(3, 23),
+              b"Changes")])
+    assert snapshot() == original
     session([(b"", b"work-only"), (b"a", b"Ctrl-Y"), (b"\x19", b"Completed")])
     assert git("show", ":partial") == b"work-only\n"
     session([(b"", b"work-only"), (b"c", b"summary"), (b"saved\x13", b"confirm"), (b"\x19", b"Completed")])
@@ -324,4 +328,13 @@ esac
              (b"c", b"summary"), (b"checked commit\x13", b"Checked changes"),
              (b"\x19", b"Completed")])
     assert git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == b"chosen\n"
+    assert git("diff", "--cached", "--name-only") == b"partial\n"
+
+    git("config", "desktop.confirm", "twice")
+    (repo / "by-mouse").write_text("controlled change\n")
+    session([(b"", b"Changes"), (click(3, 5), b"1 checked"), (click(6, 21), b"Ctrl-S"),
+             (b"mouse commit", b"mouse commit"), (click(18, 23), b"Checked changes"),
+             (click(18, 23) + click(103, 23), b"again to confirm"),
+             (click(103, 23), b"Completed")])
+    assert git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == b"by-mouse\n"
     assert git("diff", "--cached", "--name-only") == b"partial\n"
