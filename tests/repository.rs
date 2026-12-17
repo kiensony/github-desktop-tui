@@ -1652,3 +1652,40 @@ fn enter_on_filtered_recent_repository_opens_the_saved_raw_path() {
     assert!(matches!(open,Workflow::Open(ref path) if path==p));
     assert!(app.review.is_none());
 }
+#[test]
+fn checked_commit_does_not_reset_an_index_after_a_hook_switches_refs() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::{execute, review},
+    };
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(p.join("one"), "start\n").unwrap();
+    git(p, &["add", "one"]);
+    git(p, &["commit", "-m", "start"]);
+    git(p, &["branch", "other"]);
+    fs::write(p.join("one"), "stage\n").unwrap();
+    git(p, &["add", "one"]);
+    fs::write(p.join("one"), "work\n").unwrap();
+    let hooks = p.join(".git/hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    git(p, &["config", "core.hooksPath", hooks.to_str().unwrap()]);
+    fs::write(
+        hooks.join("post-commit"),
+        "#!/bin/sh\ngit symbolic-ref HEAD refs/heads/other\n",
+    )
+    .unwrap();
+    fs::set_permissions(hooks.join("post-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.checked = true;
+    app.marked.insert("one".into());
+    app.draft = "checked".into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let plan = review(&app, "commit").unwrap();
+    assert!(execute(&app, &plan).unwrap_err().contains("Commit created"));
+    assert_eq!(git(p, &["show", "main:one"]), b"work\n");
+    assert_eq!(git(p, &["show", ":one"]), b"stage\n");
+}

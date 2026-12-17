@@ -177,6 +177,8 @@ pub fn commit(
     message: &[u8],
 ) -> Result<(), String> {
     let read_index = || run_git(root, &["ls-files", "--stage", "-z"], None, 32 << 20);
+    let read_ref = || run_git(root, &["symbolic-ref", "HEAD"], None, 65536);
+    let original_ref = read_ref()?;
     let original = read_index()?;
     let selected = prepare(root, status, checked, false)?;
     let (current, fresh) = super::inspect(root)?;
@@ -191,6 +193,7 @@ pub fn commit(
         file: selected.directory.path().join("index"),
         objects: None,
     };
+    let tree = run_indexed(root, &["write-tree"], None, 256, Some(&index))?;
     run_indexed(
         root,
         &["commit", "-F", "-"],
@@ -200,7 +203,19 @@ pub fn commit(
     )?;
     const RECOVER: &str =
         "Commit created. The index needs review. Check history and staged paths before retrying.";
-    if read_index().map_err(|_| RECOVER)? != original {
+    // A hook or another Git client may have moved HEAD or changed the
+    // committed tree. Only reconcile against the exact approved snapshot.
+    let log = run_git(root, &["log", "-1", "--format=%H %T %P"], None, 512).map_err(|_| RECOVER)?;
+    let mut ids = std::str::from_utf8(&log)
+        .map_err(|_| RECOVER)?
+        .split_whitespace();
+    let new_tip = ids.next().ok_or(RECOVER)?;
+    if ids.next() != Some(std::str::from_utf8(&tree).map_err(|_| RECOVER)?.trim())
+        || ids.next() != status.oid.as_deref()
+        || ids.next().is_some()
+        || read_ref().map_err(|_| RECOVER)? != original_ref
+        || read_index().map_err(|_| RECOVER)? != original
+    {
         return Err(RECOVER.into());
     }
     run_git(
@@ -209,7 +224,7 @@ pub fn commit(
             "reset",
             "--quiet",
             "--no-refresh",
-            "HEAD",
+            new_tip,
             "--pathspec-from-file=-",
             "--pathspec-file-nul",
         ],
