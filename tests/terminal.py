@@ -150,6 +150,21 @@ with tempfile.TemporaryDirectory() as directory:
         return (git("rev-parse", "HEAD"), (repo / ".git/index").read_bytes(), file.read_bytes())
 
     original = snapshot()
+    with tempfile.TemporaryDirectory(dir=repo) as many:
+        for i in range(24):
+            (Path(many) / f"row-{i:02}").write_text(f"body-{i:02}\n")
+        session([(b"", b"work-only"), (click(16, 5), b"body-00"),
+                 (click(3, 6), b"body-01"), (click(3, 6), b"0 checked"),
+                 (click(4, 3), b"25 checked"), (click(2, 3), b"0 checked"),
+                 (b"\x1b[F", b"body-23"), (click(18, 4), b"body-11"),
+                 (click(3, 5), b"body-12"), (click(3, 5), b"0 checked"),
+                 (b"resize", b"Changes"), (click(14, 4), b"Files"),
+                 (click(4, 8), b"Changes")])
+    assert snapshot() == original
+    session([(b"", b"work-only"), (click(43, 3), b"index-only"),
+             (click(41, 3), b"work-only"), (click(2, 0), b"Open repository"),
+             (click(3, 13), b"Tab focus"), (click(2, 4), b"1 checked")])
+    assert snapshot() == original
     # Both borders at x=38 and x=39 are handles. Clamp without losing the
     # grabbed column, then ignore unpressed movement and drags after release.
     session([(b"", b"work-only"), (mouse(38, 8), b"Files 39"),

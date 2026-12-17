@@ -1,5 +1,5 @@
 use crate::app::App;
-use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 /// Rebuilt from the last rendered frame. Later regions cover earlier ones.
@@ -15,6 +15,9 @@ pub struct Mouse {
 pub(crate) enum Target {
     Divider,
     Key(KeyCode),
+    Control(char),
+    Files(usize),
+    Patch,
     Menu(usize),
     MenuItem(usize),
 }
@@ -23,6 +26,7 @@ pub enum Response {
     Ignore,
     Redraw,
     Key(KeyEvent),
+    Move(isize),
 }
 
 impl Mouse {
@@ -48,6 +52,30 @@ impl Mouse {
                 match target {
                     Target::Divider => self.drag = Some(area.right() - 1 - pos.x),
                     Target::Key(code) => return Response::Key(code.into()),
+                    Target::Control(c) => {
+                        return Response::Key(KeyEvent::new(
+                            KeyCode::Char(c),
+                            KeyModifiers::CONTROL,
+                        ));
+                    }
+                    Target::Files(top) => {
+                        let index = top + usize::from(pos.y - area.y);
+                        app.focus_patch = false;
+                        if index < app.visible.len() {
+                            let checkbox = (1..=3).contains(&(pos.x - area.x));
+                            app.file_top = top;
+                            app.notice.clear();
+                            if checkbox {
+                                super::toggle_file(app, index);
+                            } else if app.sidebar_width(self.viewport.width).is_none() {
+                                app.focus_patch = true;
+                            }
+                            if index != app.selected {
+                                return Response::Move(index as isize - app.selected as isize);
+                            }
+                        }
+                    }
+                    Target::Patch => app.focus_patch = true,
                     Target::Menu(column) => {
                         let close = app.menu.as_ref().is_some_and(|m| m.column == column);
                         app.menu = (!close).then_some(super::menu::Menu { column, row: 0 });

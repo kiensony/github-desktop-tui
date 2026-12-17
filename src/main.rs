@@ -291,6 +291,10 @@ fn main() -> Result<(), String> {
                         continue;
                     }
                     Response::Redraw => continue,
+                    Response::Move(by) => {
+                        action = Some(Action::Move(by));
+                        continue;
+                    }
                     Response::Key(key) => Event::Key(key),
                 }
             } else {

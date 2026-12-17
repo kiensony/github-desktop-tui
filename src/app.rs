@@ -65,6 +65,8 @@ pub struct App {
     pub status: Option<Status>,
     pub visible: Vec<Change>,
     pub selected: usize,
+    /// First visible file after scrolling or clicking within a long list.
+    pub file_top: usize,
     pub filter: String,
     pub kind: Kind,
     pub opts: Options,

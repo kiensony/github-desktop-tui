@@ -331,6 +331,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
 }
 
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
+    use crossterm::event::KeyCode;
     if let Some(panel) = &app.clone_dialog {
         return clone::render_clone(frame, area, app, panel);
     }
@@ -628,16 +629,29 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             left
         };
         let mut list = Vec::new();
+        let rows = left.inner(Margin::new(1, 1));
+        let count = usize::from(rows.height);
         let offset = app
-            .selected
-            .saturating_sub(usize::from(left.height.saturating_sub(3)));
-        for (i, file) in app
-            .visible
-            .iter()
-            .enumerate()
-            .skip(offset)
-            .take(left.height.into())
-        {
+            .file_top
+            .min(app.visible.len().saturating_sub(count))
+            .min(app.selected)
+            .max(app.selected.saturating_sub(count.saturating_sub(1)));
+        mouse.regions.push((rows, Target::Files(offset)));
+        let all = if app.visible.is_empty() {
+            ""
+        } else {
+            if left.width >= 6 && left.height > 0 {
+                mouse
+                    .regions
+                    .push((Rect::new(left.x + 2, left.y, 3, 1), Target::Control('a')));
+            }
+            if app.visible.iter().all(|f| app.marked.contains(&f.path)) {
+                "[x] "
+            } else {
+                "[ ] "
+            }
+        };
+        for (i, file) in app.visible.iter().enumerate().skip(offset).take(count) {
             let rename = file
                 .old
                 .as_ref()
@@ -678,7 +692,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             Paragraph::new(list).block(
                 block(
                     !app.focus_patch,
-                    format!(" Changes • {scope} {} ", safe(&app.filter)),
+                    format!(" {all}Changes • {scope} {} ", safe(&app.filter)),
                 )
                 .title_bottom(if left.width >= 30 {
                     " Space check • I W status "
@@ -690,6 +704,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         );
     }
     if wide || app.focus_patch {
+        mouse.regions.push((right, Target::Patch));
         let split = app.split && right.width >= 74;
         let (lines, new) = patch_lines(app, split, right.width.into(), right.height.into());
         let right = if split {
@@ -708,13 +723,23 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             .map(|f| safe(&f.path.to_string_lossy()))
             .unwrap_or_default();
         let mode = if app.opts.ignore_space { " -w" } else { "" };
-        frame.render_widget(
-            Paragraph::new(lines).block(block(
-                app.focus_patch,
-                format!(" {:?}{mode} • {label} ", app.kind),
-            )),
-            right,
-        );
+        let mode = format!(" {:?}{mode} ", app.kind);
+        let mut patch = block(app.focus_patch, format!("{mode}• {label} "));
+        if right.height > 0 && right.width > 2 {
+            let width = (mode.len() as u16).min(right.width - 2);
+            mouse.regions.push((
+                Rect::new(right.x + 1, right.y, width, 1),
+                Target::Key(KeyCode::Char('s')),
+            ));
+            if !wide && right.height >= 2 {
+                patch = patch.title_bottom(" ← Files ");
+                mouse.regions.push((
+                    Rect::new(right.x + 1, right.bottom() - 1, 9.min(right.width - 2), 1),
+                    Target::Key(KeyCode::Tab),
+                ));
+            }
+        }
+        frame.render_widget(Paragraph::new(lines).block(patch), right);
     }
     if wide
         && body.height >= 3
