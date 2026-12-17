@@ -1,13 +1,24 @@
-# 2026-12-17 · GitHub Desktop TUI handoff
+# 2026-12-18 · GitHub Desktop TUI handoff
 
 ## Current state
 
 The Rust 2024 binary runs on Unix terminals. Launch with `cargo run --locked`
 or `cargo run --locked -- PATH`. See the [README](README.md),
 [command guide](COMMANDS.md) and [project map](CODEBASE.md). The guide also
-opens with `:help` and Enter. All 113 [checklist entries](TODO.md) have
+opens with `:help` and Enter. All 116 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
+- Mouse reporting is on by default. Click menu items, repository and branch
+  controls, file checkboxes, draft actions or shortcuts. The wheel scrolls
+  the pane under the pointer. Press and release on the same button to confirm.
+  Drag away or resize to cancel that press. Set `GDT_NO_MOUSE=1` for native
+  terminal text selection.
+- Drag either edge of a divider marked **◀▶** to resize the file list or
+  split patch. Use `[` and `]` for the list, `{` and `}` for the two revisions,
+  and `\` or View → Reset pane widths for both defaults. Widths stay in
+  memory across repository switches. Below 78 columns or in accessible
+  mode, Tab switches panes. A split diff needs 74 patch columns. See
+  [mouse and pane sizes](README.md#mouse-and-pane-sizes).
 - The top menu opens with m or F10. Ctrl-O browses folders and recent
   worktrees from Changes or the welcome screen. The app remembers up to
   32 paths on disk unless `GDT_NO_RECENTS=1`. Drafts, checks, aliases,
@@ -34,23 +45,26 @@ Nothing was pushed.
 ## Verified on Linux
 
 - Rust 1.97.1, Git 2.53.0 and GitHub CLI 2.46.0. Formatting, Clippy with
-  warnings denied, 121 Rust tests (66 library, 2 CLI, 53 Git integration),
-  locked offline debug and release builds, documentation links and
-  whitespace checks passed.
-- `python3 tests/terminal.py` passed with regular reads and with
-  `GDT_TEST_READ_SIZE=7`. The suite also passed against the release build.
-  It covers startup, recent folders, paste, menus, resize, clean and dirty
-  worktrees, partial staging, reviews, cancellation, hook failures, drafts
-  and terminal restoration. Git mutations ran in disposable repositories.
-- Both debug and release tmux runs used a real local Ollama model
-  (`qwen3.5:4b`) with synthetic changes at 108×22 and resized to 38×9.
-  Generating a draft left HEAD, index bytes and the working file unchanged.
-  Confirming the commit included only the checked file and left an unrelated
-  file staged. Opening the picker, resizing, navigating and exiting worked.
-- Simulated gh responses exercised browser handoff, switching, sign-out,
-  repository listing, clone and Copilot. No personal account was used.
-  Installed gh supports switch and local sign-out but lacks `gh copilot`.
-  The app shows that provider as unavailable with this CLI.
+  warnings denied, 141 Rust tests (84 library, 1 binary, 2 CLI and 54
+  repository), locked offline debug and release builds, Markdown links
+  and whitespace checks passed.
+- `python3 tests/terminal.py` passed with normal reads and with
+  `GDT_TEST_READ_SIZE=7`. The suite passed against the release build too.
+  It covers menu and dialog clicks, scroll offsets, both divider edges,
+  size changes with and without a resize signal, a cancelled discard,
+  a mouse-confirmed checked commit preserving unrelated staged changes,
+  opt-out, handoffs and terminal restoration. Git writes used disposable
+  repositories. TestBackend also covers narrow layouts, safe confirmation
+  boundaries and clicks in wrapped and multibyte draft text.
+- With synthetic changes in a disposable worktree, both builds passed a
+  tmux check at 125×23 and 38×9. Injected SGR mouse events exercised
+  menus, a checkbox, both dividers, width reset, caret positioning, quick
+  help, `:help` and single-pane navigation. HEAD, index bytes and the
+  working file matched their original state after exit.
+- The earlier session verified a local Ollama draft and a checked commit
+  using a synthetic patch. This session used simulated gh and curl responses
+  for browser handoff, account operations, listing, cloning and AI drafts.
+  No personal account was used. The installed gh lacks `gh copilot`.
 
 ## Open decisions and next step
 
@@ -68,10 +82,56 @@ Nothing was pushed.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
 
+## Mouse and resize commits
+
+These 39 local commits follow `e95a766`. The handoff commit itself is
+reported separately.
+
+```text
+64b2121 feat(ui): size the Changes panes from a bounded sidebar preference
+56bd7fe feat(input): adjust or reset the Changes sidebar from the keyboard
+61b8d80 fix(terminal): refresh pane geometry when a resize signal is missed
+1eacb85 feat(terminal): capture mouse events and release them during external handoffs
+540b224 feat(ui): mark both draggable borders using the rendered pane geometry
+58f0f29 feat(input): drag the file and patch divider from either edge with live feedback
+5e7e32a feat(menu): open tabs and select menu commands by mouse at any width
+6fda8a1 refactor(input): check a file by its visible row and raw path
+3b3f2c3 feat(changes): click files, checkboxes, patch modes and the visible selection
+9608702 feat(input): scroll the pointed pane, dropdown, picker or review with the wheel
+ab71c4d feat(commit): open the editor or AI picker from the visible sidebar controls
+8ed9656 feat(ui): activate the displayed footer shortcuts without binding user text
+123ba81 feat(input): require a matching mouse press and release for confirmations
+f92c8b8 feat(review): place deliberate mouse approval apart from the review shortcut
+e4e1724 feat(picker): browse folders and open recent worktrees with a click
+ee43094 feat(ai): click a model to review the patch and cancel generation by mouse
+5c68c88 feat(clone): select a repository and approve its destination by mouse
+951851f feat(accounts): select saved accounts and review sign-in actions with the mouse
+a454387 feat(welcome): click launch actions and wrapped recent repository paths
+efc6ce9 feat(history): open clicked commits and repository rows after wrapping or panning
+de3f42a feat(header): click the worktree, branch or changed count from Changes
+68f5334 feat(session): retain the chosen pane width across worktree switches
+a7c3278 feat(diff): bound the old and new revision widths independently of the sidebar
+0d8fa51 feat(diff): drag the old and new divider without shifting the file pane
+2938a17 feat(input): resize split diffs with braces and reset both pane widths
+623d10c feat(input): apply and dismiss prompts or clear empty filters by mouse
+58ac8dd feat(editor): position the draft caret by grapheme across wrapped and scrolled lines
+2906205 feat(ui): underline hovered controls and highlight the active divider
+ad805f2 fix(commit): fit the full AI and staging controls at minimum pane width
+202af60 feat(changes): check the focused file or clear a filter from the pane footer
+764994f perf(input): skip redundant divider redraws at the same width
+61922e5 perf(terminal): throttle size checks during continuous mouse movement
+73f3e4d test(input): guard pointer gestures through resize and mouse opt-out
+e8c6221 feat(help): show mouse and pane controls in compact quick help
+559c243 docs(cli): show drag handles, keyboard resizing and mouse opt-out in help
+61503f9 feat(menu): reset both pane widths from the View menu
+67302ea feat(diff): toggle split views from the patch footer and explain the width limit
+0eb1849 fix(diff): keep the split control visible on narrow terminals
+e5db44b docs: explain mouse controls, pane resizing and terminal checks
+```
+
 ## Desktop workflow commits
 
-These 67 local commits follow `947f798`. The handoff commit itself is
-reported separately.
+These 68 local commits follow `947f798` and include the previous handoff.
 
 ```text
 5fbf207 feat(git): isolate preview index and object writes
@@ -141,6 +201,7 @@ ea3b5c7 feat(repositories): open the selected result directly from recent reposi
 58bc8b4 docs(cli): show repository, account and draft shortcuts in startup help
 3c27cdb fix(commit): verify the committed tree and branch before reconciling checked paths
 69d23e0 docs: explain the desktop menu, accounts, checked commits and private AI reviews
+e95a766 docs: record desktop workflow verification and local commit report
 ```
 
 ## Earlier implementation
