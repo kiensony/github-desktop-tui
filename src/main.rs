@@ -16,7 +16,7 @@ use std::{
     path::PathBuf,
     sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn main() -> Result<(), String> {
@@ -151,6 +151,7 @@ fn main() -> Result<(), String> {
         }
         let mut action = None;
         let mut dirty = true;
+        let mut size_checked = Instant::now();
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
         loop {
             if let Some(panel) = &mut app.clone_dialog {
@@ -263,6 +264,12 @@ fn main() -> Result<(), String> {
                 dirty = false
             }
             if !event::poll(Duration::from_millis(40))? {
+                // PTY relays can change the window size without a SIGWINCH.
+                // Check occasionally while idle, without redrawing unchanged cells.
+                if size_checked.elapsed() >= Duration::from_millis(250) {
+                    size_checked = Instant::now();
+                    dirty = terminal.size()? != terminal.get_frame().area().as_size();
+                }
                 continue;
             }
             dirty = true;

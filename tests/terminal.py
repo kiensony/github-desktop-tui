@@ -43,9 +43,10 @@ with tempfile.TemporaryDirectory() as directory:
         x = y = 0
         try:
             for key, marker in keys:
-                if key == b"resize":
+                if key in (b"resize", b"resize-quiet"):
                     termios.tcsetwinsize(slave, (10, 34))
-                    process.send_signal(signal.SIGWINCH)
+                    if key == b"resize":
+                        process.send_signal(signal.SIGWINCH)
                 else:
                     os.write(master, key)
                 end = time.monotonic() + 5
@@ -96,6 +97,8 @@ with tempfile.TemporaryDirectory() as directory:
             os.close(master)
 
     session([(b"", b"clean")])
+    # Some PTY relays update the dimensions without forwarding SIGWINCH.
+    session([(b"", b"clean"), (b"resize-quiet", b"Changes")])
     session([(b"", b"clean"), (b"]", b"Files 43"), (b"[", b"Files 39"),
              (b"[", b"Files 35"), (b"\\", b"Files 39"), (b"resize", b"Changes"),
              (b"]", b"single pane")])
