@@ -51,6 +51,7 @@ pub struct App {
     pub history_page: usize,
     pub review: Option<crate::workflow::Review>,
     pub page: usize,
+    pub review_pan: u16,
     pub command: Option<String>,
     pub composing: bool,
     pub amend: bool,

@@ -188,7 +188,12 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     if let Some(plan) = &app.review {
         let armed = std::mem::take(&mut app.armed);
+        if matches!(code, Esc | Home | Enter | Char('q')) || (ctrl && code == Char('y')) {
+            app.review_pan = 0;
+        }
         match code {
+            Right => app.review_pan = app.review_pan.saturating_add(16),
+            Left => app.review_pan = app.review_pan.saturating_sub(16),
             Esc | Char('q') => {
                 if plan.title == "history" {
                     app.history_page = app.page

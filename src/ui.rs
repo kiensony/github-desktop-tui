@@ -328,9 +328,9 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
             plan.steps.as_slice(),
             [crate::workflow::Step::Generate { .. }]
         ) {
-            "Esc cancel  Ctrl-Y send patch  j/k scroll  PgUp/PgDn".into()
+            "Esc cancel  Ctrl-Y send patch  j/k scroll  ←→ pan  Home reset".into()
         } else {
-            "Esc cancel  Ctrl-Y confirm  j/k scroll  PgUp/PgDn".into()
+            "Esc cancel  Ctrl-Y confirm  j/k scroll  ←→ pan  Home reset".into()
         }
     } else if let Some(cmd) = &app.command {
         format!(": {}▏", safe(cmd))
@@ -493,8 +493,14 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             "Review"
         };
+        let preview = Paragraph::new(rows);
+        let preview = if app.review_pan == 0 {
+            preview.wrap(Wrap { trim: false })
+        } else {
+            preview.scroll((0, app.review_pan))
+        };
         frame.render_widget(
-            Paragraph::new(rows).wrap(Wrap { trim: false }).block(
+            preview.block(
                 Block::bordered()
                     .title(format!(" {title} • {} ", safe(&review.title)))
                     .border_style(Style::new().yellow()),
@@ -1125,4 +1131,31 @@ fn clone_dialog_shows_host_repository_destination_and_explicit_approval() {
     ] {
         assert!(page.contains(s), "{s}");
     }
+}
+#[cfg(test)]
+#[test]
+fn review_can_pan_across_a_single_wrapped_line_before_sending() {
+    use crossterm::event::{KeyCode, KeyEvent};
+    let mut app = App::default();
+    app.review = Some(crate::workflow::Review {
+        root: "/tmp/test".into(),
+        status: crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0")
+            .unwrap(),
+        title: "ai copilot".into(),
+        body: format!("+{}LAST_DATA", "a".repeat(500)),
+        steps: vec![crate::workflow::Step::Generate {
+            provider: crate::ai::Provider::Copilot,
+            patch: "text".into(),
+        }],
+        guard: vec![],
+    });
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(60, 10)).unwrap();
+    for _ in 0..30 {
+        crate::input::workflow_key(&mut app, KeyEvent::from(KeyCode::Right));
+    }
+    t.draw(|f| render(f, &app)).unwrap();
+    assert!(format!("{}", t.backend()).contains("LAST_DATA"));
+    crate::input::workflow_key(&mut app, KeyEvent::from(KeyCode::Home));
+    t.draw(|f| render(f, &app)).unwrap();
+    assert!(format!("{}", t.backend()).contains("+aaaaa"));
 }
