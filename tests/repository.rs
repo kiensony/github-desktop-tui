@@ -463,3 +463,42 @@ fn repository_switch_restores_draft_and_resolves_aliases() {
     assert!(app.workspace("open /nonexistent").is_err());
     assert_eq!(app.root, p);
 }
+#[test]
+fn remote_previews_hide_credentials_and_fetch_local_tracking_refs() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    let other = repo();
+    git(other.path(), &["commit", "--allow-empty", "-m", "remote"]);
+    git(
+        p,
+        &["remote", "add", "origin", other.path().to_str().unwrap()],
+    );
+    git(
+        p,
+        &[
+            "remote",
+            "add",
+            "private",
+            "https://example:example@example.invalid/r?fake=1",
+        ],
+    );
+    let list = review(&app, "remotes").unwrap();
+    assert!(list.body.contains("origin"));
+    assert!(!list.body.contains("example:example") && !list.body.contains("fake"));
+    assert!(review(&app, "remote origin https://user@example.invalid/a").is_err());
+    execute(&app, &review(&app, "fetch origin").unwrap()).unwrap();
+    assert!(git(p, &["rev-parse", "origin/main"]).len() > 30);
+    git(p, &["switch", "-C", "main", "origin/main"]);
+    execute(&app, &review(&app, "track origin/main").unwrap()).unwrap();
+    assert!(inspect(p).unwrap().1.tracking.contains("origin/main"));
+    git(other.path(), &["commit", "--allow-empty", "-m", "second"]);
+    execute(&app, &review(&app, "pull").unwrap()).unwrap();
+    assert_eq!(git(p, &["log", "-1", "--format=%s"]), b"second\n");
+    let push = review(&app, "push origin").unwrap();
+    assert!(push.body.contains("refs/heads/main"));
+    assert!(review(&app, "push --all").is_err());
+    assert!(review(&app, "lease origin").is_err());
+}

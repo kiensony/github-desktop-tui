@@ -1,3 +1,4 @@
+mod remote;
 mod worktree;
 fn rewrite(app: &App, command: &str) -> Result<Review, String> {
     let (root, status) = inspect(&app.root)?;
@@ -635,6 +636,8 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "remotes" | "remote" | "target" | "track" | "fetch" | "pull" | "push"
+        | "publish-branch" | "push-tag" | "lease" | "delete-remote" => remote::plan(app, command),
         "worktree-add" | "worktree-new" | "worktree-move" | "worktree-remove"
         | "worktree-prune" => worktree::plan(app, command),
         "help" => browse(app, command),
