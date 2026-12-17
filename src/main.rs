@@ -1,6 +1,6 @@
 use crossterm::{
     cursor::Show,
-    event::{self, Event, KeyEventKind},
+    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
     execute,
 };
 use github_desktop_tui::{
@@ -100,11 +100,12 @@ fn main() -> Result<(), String> {
     });
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let _ = execute!(io::stdout(), Show);
+        let _ = execute!(io::stdout(), DisableBracketedPaste, Show);
         previous(info)
     }));
     let session = (|| -> io::Result<()> {
         let mut terminal = ratatui::try_init()?;
+        execute!(io::stdout(), EnableBracketedPaste)?;
         let mut action = Some(Action::Refresh(status));
         let mut dirty = true;
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
@@ -160,6 +161,7 @@ fn main() -> Result<(), String> {
             }
             dirty = true;
             match event::read()? {
+                Event::Paste(value) => github_desktop_tui::input::paste(&mut app, &value),
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
@@ -290,7 +292,7 @@ fn main() -> Result<(), String> {
         }
         Ok(())
     })();
-    let cursor = execute!(io::stdout(), Show);
+    let cursor = execute!(io::stdout(), DisableBracketedPaste, Show);
     let restore = ratatui::try_restore();
     session
         .and(cursor)

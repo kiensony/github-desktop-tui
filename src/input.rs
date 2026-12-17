@@ -311,6 +311,28 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     Stay
 }
 
+/// Bracketed pastes are data. Never translate pasted keys into actions.
+pub fn paste(app: &mut App, value: &str) {
+    if app.review.is_some() {
+        return;
+    }
+    if app.composing {
+        let clean: String = value
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .chars()
+            .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+            .collect();
+        let at = app
+            .draft
+            .floor_char_boundary(app.caret.min(app.draft.len()));
+        app.draft.insert_str(at, &clean);
+        app.caret = at + clean.len();
+    } else if let Some(line) = app.command.as_mut().or(app.editing.as_mut()) {
+        line.extend(value.chars().filter(|c| !c.is_control()))
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn dialog_consumes_quit_and_movement() {
@@ -432,4 +454,22 @@ fn compose_edits_unicode_inside_a_draft() {
     assert!(!app.composing);
     send(&mut app, Char('c'));
     assert_eq!(app.draft, "雪b\nc");
+}
+#[cfg(test)]
+#[test]
+fn pasting_control_keys_never_dispatches_a_write() {
+    let mut app = App::default();
+    paste(&mut app, ":discard all\r\u{19}");
+    assert!(app.command.is_none() && app.review.is_none());
+    app.command = Some("stage".into());
+    paste(&mut app, " all\n\u{19}");
+    assert_eq!(app.command.as_deref(), Some("stage all"));
+    assert!(app.review.is_none());
+    app.command = None;
+    app.composing = true;
+    app.draft = "X".into();
+    app.caret = 0;
+    paste(&mut app, "Title\r\n\r\nBody \u{19}");
+    assert_eq!(app.draft, "Title\n\nBody X");
+    assert_eq!(app.caret, 12);
 }

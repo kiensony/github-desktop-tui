@@ -162,7 +162,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                     terminal::{EnterAlternateScreen, enable_raw_mode},
                 };
                 let mut out = std::io::stdout();
-                execute!(out, Show)
+                execute!(out, crossterm::event::DisableBracketedPaste, Show)
                     .and_then(|_| ratatui::try_restore())
                     .map_err(|_| "Cannot restore terminal.")?;
                 let result = std::process::Command::new(&args[0])
@@ -170,7 +170,13 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                     .current_dir(&plan.root)
                     .status();
                 enable_raw_mode()
-                    .and_then(|_| execute!(out, EnterAlternateScreen))
+                    .and_then(|_| {
+                        execute!(
+                            out,
+                            EnterAlternateScreen,
+                            crossterm::event::EnableBracketedPaste
+                        )
+                    })
                     .map_err(|_| "Cannot reopen terminal.")?;
                 if !result.is_ok_and(|s| s.success()) {
                     return Err("External command failed. Check executable and permissions.".into());

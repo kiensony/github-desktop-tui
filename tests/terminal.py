@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as directory:
                     output += os.read(master, 65536)
             assert process.returncode == 0
             assert termios.tcgetattr(slave) == before
-            assert b"\x1b[?1049l" in output
+            assert b"\x1b[?1049l" in output and b"\x1b[?2004l" in output
         finally:
             if process.poll() is None:
                 process.kill()
@@ -87,6 +87,9 @@ with tempfile.TemporaryDirectory() as directory:
         return (git("rev-parse", "HEAD"), (repo / ".git/index").read_bytes(), file.read_bytes())
 
     original = snapshot()
+    session([(b"", b"work-only"), (b"c", b"summary"),
+             (b"\x1b[200~title\r\n\r\npastebody\x19\x1b[201~", b"pastebody"),
+             (b"\x1b", b"Unstaged")])
     session([(b"", b"work-only"), (b"s", b"base"), (b"r", b"Loading"), (b"resize", b"Changes")])
     assert snapshot() == original
     session([(b"", b"work-only"), (b"d", b"Ctrl-Y"), (b"\x1b", b"Changes")])
