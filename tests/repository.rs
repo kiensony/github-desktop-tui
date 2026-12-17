@@ -1015,3 +1015,24 @@ fn clone_progress_reports_counts_and_failure_recovery_without_raw_output() {
         b"base\n"
     );
 }
+#[test]
+fn account_switch_and_file_browsing_are_explicit() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    fs::write(p.join("--help"), "a").unwrap();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let plan = review(&app, "github-file").unwrap();
+    assert!(matches!(&plan.steps[0],Step::Gh(args) if args==&["browse","--","--help"]));
+    let switch = review(&app, "switch-account enterprise.invalid/reader").unwrap();
+    assert!(switch.body.contains("global") && switch.body.contains("enterprise.invalid"));
+    assert!(
+        matches!(&switch.steps[0],Step::Gh(args) if args==&["auth","switch","--hostname","enterprise.invalid","--user","reader"])
+    );
+    assert!(review(&app, "switch-account --bad/user").is_err());
+}

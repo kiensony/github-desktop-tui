@@ -67,6 +67,31 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
         "run" => read(&["run", "view", &number()?, "--verbose"])?,
         "my-repos" => read(&["repo", "list", "--limit", "100"])?,
         "whoami" => read(&["api", "user", "--jq", ".login"])?,
+        "switch-account" => {
+            let (host, user) = arg.split_once('/').ok_or("Use switch-account HOST/USER.")?;
+            if [host, user].iter().any(|s| {
+                s.is_empty()
+                    || s.starts_with('-')
+                    || !s
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+            }) {
+                return Err("Invalid account.".into());
+            }
+            action(&["auth", "switch", "--hostname", host, "--user", user]);
+            format!(
+                "Change the global gh account on {host} to {user}. Repository overrides remain active."
+            )
+        }
+        "github-file" => {
+            let path = app
+                .visible
+                .get(app.selected)
+                .and_then(|f| f.path.to_str())
+                .ok_or("Choose a UTF-8 path.")?;
+            action(&["browse", "--", path]);
+            format!("Open {path:?} on GitHub. Unpublished edits are unavailable online.")
+        }
         "account" => {
             if arg == "default" {
                 steps.push(Step::Git(

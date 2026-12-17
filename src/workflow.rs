@@ -766,7 +766,7 @@ pub fn review(app: &App, command: &str) -> Result<Review, String> {
         "resolve" => resolve(app, command),
         "prs" | "pr" | "checks" | "runs" | "run" | "my-repos" | "whoami" | "account"
         | "worktree-pr" | "pr-checkout" | "pr-open" | "issue-new" | "pr-new" | "rerun"
-        | "github" | "publish" => github::plan(app, command),
+        | "github-file" | "switch-account" | "github" | "publish" => github::plan(app, command),
         "auto-fetch" | "remotes" | "remote" | "target" | "track" | "fetch" | "pull" | "push"
         | "publish-branch" | "push-tag" | "lease" | "delete-remote" => remote::plan(app, command),
         "worktree-add" | "worktree-new" | "worktree-move" | "worktree-remove"
