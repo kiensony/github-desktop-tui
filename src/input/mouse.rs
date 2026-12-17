@@ -25,6 +25,7 @@ pub(crate) enum Target {
     Divider(Divider, Rect),
     Key(KeyCode),
     Control(char),
+    Caret(usize),
     Files(usize),
     Picker(usize),
     Recent(usize),
@@ -141,6 +142,9 @@ impl Mouse {
                         app.notice.clear();
                     }
                     Target::Key(code) => return Response::Key(code.into()),
+                    Target::Caret(byte) => {
+                        app.caret = app.draft.floor_char_boundary(byte.min(app.draft.len()));
+                    }
                     Target::Control('y') => self.pressed = Some(area),
                     Target::Control(c) => {
                         return Response::Key(KeyEvent::new(
@@ -330,6 +334,35 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn draft_clicks_map_terminal_cells_to_utf8_offsets_in_visible_lines() {
+        let mut app = App::default();
+        app.status = Some(parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+        app.composing = true;
+        app.draft = "a雪e\u{301}b\n\nxyz\tend".into();
+        app.caret = app.draft.len();
+        let mut mouse = Mouse::default();
+        for (x, y, expected) in [
+            (3, 4, 1), // Second cell of the wide character.
+            (4, 4, 4), // Base and combining mark share a single cell.
+            (5, 4, 7),
+            (75, 4, 8),
+            (1, 5, 9),
+            (2, 6, 11),
+            (6, 6, 14), // Tab displayed as the two printable characters "\\t".
+        ] {
+            send(&mut app, &mut mouse, Down(MouseButton::Left), x, y);
+            assert_eq!(app.caret, expected, "{x}, {y}");
+        }
+        app.draft = format!("{}{}", "previous\n".repeat(26), "a".repeat(110));
+        app.caret = app.draft.len();
+        send(&mut app, &mut mouse, Down(MouseButton::Left), 2, 15);
+        assert!(app.draft.len() - app.caret < 15);
+        assert!(app.draft.len() - app.caret > 5);
+        super::super::workflow_key(&mut app, KeyCode::Char('Z').into());
+        assert_eq!(app.draft.as_bytes()[app.caret - 1], b'Z');
     }
 
     #[test]

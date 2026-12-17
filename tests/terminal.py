@@ -155,6 +155,10 @@ with tempfile.TemporaryDirectory() as directory:
         return (git("rev-parse", "HEAD"), (repo / ".git/index").read_bytes(), file.read_bytes())
 
     original = snapshot()
+    session([(b"", b"work-only"), (click(7, 21), b"Ctrl-S"),
+             (b"one two", b"one two"), (click(5, 4) + b"more ", b"one more two"),
+             (click(3, 23), b"Edit draft")])
+    assert snapshot() == original
     session([(b"", b"work-only"), (click(96, 23), b"Filter"), (b"missing", b"missing"),
              (click(104, 23), b"No matches"), (click(7, 4), b"work-only"),
              (b"f", b"Find"), (click(89, 23), b"Tab focus"),

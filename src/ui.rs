@@ -1,6 +1,7 @@
 mod accounts;
 mod ai;
 mod clone;
+mod editor;
 mod picker;
 mod review;
 mod welcome;
@@ -574,35 +575,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         return;
     }
     if app.composing {
-        let mut draft = app.draft.clone();
-        let pos = draft.floor_char_boundary(app.caret.min(draft.len()));
-        draft.insert(pos, '▏');
-        let lines: Vec<_> = draft.split('\n').map(|s| Line::from(safe(s))).collect();
-        let cursor_row = draft[..pos]
-            .split('\n')
-            .map(|s| {
-                Line::from(safe(s))
-                    .width()
-                    .max(1)
-                    .div_ceil(body.width.saturating_sub(2).max(1) as usize)
-            })
-            .sum::<usize>();
-        let offset = cursor_row.saturating_sub(body.height.saturating_sub(2) as usize);
-        frame.render_widget(
-            Paragraph::new(lines)
-                .scroll((offset as u16, 0))
-                .wrap(Wrap { trim: false })
-                .block(
-                    Block::bordered()
-                        .title(format!(
-                            " {} • {scope} • summary then description ",
-                            if app.amend { "Amend" } else { "Commit" }
-                        ))
-                        .border_style(Style::new().cyan()),
-                ),
-            body,
-        );
-        return;
+        return editor::render_editor(frame, body, app, &scope, mouse);
     }
     if app.help {
         frame.render_widget(
