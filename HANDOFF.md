@@ -5,7 +5,7 @@
 The Rust 2024 binary runs on Unix terminals. Launch with `cargo run --locked`
 or `cargo run --locked -- PATH`. See the [README](README.md),
 [command guide](COMMANDS.md) and [project map](CODEBASE.md). The guide also
-opens with `:help` and Enter. All 116 [checklist entries](TODO.md) have
+opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
 - Mouse reporting is on by default. Click menu items, repository and branch
@@ -32,24 +32,32 @@ implementations. Hosted verification is still pending.
   separate temporary index isolates checked commits. After a commit the
   app checks the result before updating only the reviewed index paths.
   If reconciliation stops, inspect history and staged paths before retrying.
+- File → Preferences, p, `:preferences` and `:models` open the user-wide
+  [model list](README.md#add-a-model). Add with a, edit with e, save with
+  Ctrl-S and select a default with Enter. Use d then Ctrl-Y to remove a
+  saved entry. The first entry becomes the default. Automatic prioritizes
+  Copilot, local Ollama and then the first saved API model. The AI picker
+  also accepts p and can prefill an installed Ollama ID with a.
+- Leave the URL blank for native Ollama. A Chat Completions server accepts
+  a base URL or full endpoint, with HTTP restricted to loopback. Use an
+  uppercase environment variable name for an optional bearer key. Only
+  its name is stored in the private XDG configuration file. The user-wide
+  settings are independent of repository configuration and recent paths.
 - Press g in Changes or Ctrl-G in a new draft to choose a model. Ctrl-Y in
   the AI review sends the displayed UTF-8 patch, up to 16 KiB, to the chosen
   provider. Ctrl-Z restores the previous draft. Creating a local commit
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
-The application history ends with the mouse and resize handoff `35b102e`.
-Commit `60332ab` adds the project skills and their licenses under
-`.agents/skills/` separately from the app. Before initial publication,
-GitHub CLI confirmed an empty destination with `main` as the default
-branch. Formatting, Clippy, all 141 Rust tests and the terminal suite
-passed again. Future pushes require a new explicit request.
+The previous session published through `7859543` on main. The model
+preferences work is local. See [commit details](#model-preferences-commits).
+Future pushes require a new explicit request.
 
 ## Verified on Linux
 
 - Rust 1.97.1, Git 2.53.0 and GitHub CLI 2.46.0. Formatting, Clippy with
-  warnings denied, 141 Rust tests (84 library, 1 binary, 2 CLI and 54
-  repository), locked offline debug and release builds, Markdown links
+  warnings denied, 163 Rust tests (103 library, 1 binary, 2 CLI and 57
+  repository) in debug and release, locked offline builds, Markdown links
   and whitespace checks passed.
 - `python3 tests/terminal.py` passed with normal reads and with
   `GDT_TEST_READ_SIZE=7`. The suite passed against the release build too.
@@ -59,19 +67,39 @@ passed again. Future pushes require a new explicit request.
   opt-out, handoffs and terminal restoration. Git writes used disposable
   repositories. TestBackend also covers narrow layouts, safe confirmation
   boundaries and clicks in wrapped and multibyte draft text.
-- With synthetic changes in a disposable worktree, both builds passed a
-  tmux check at 125×23 and 38×9. Injected SGR mouse events exercised
+- The updated terminal suite adds a model from the welcome menu, reopens it
+  after restart, returns to Settings and the draft picker, exercises form
+  errors, mouse scrolling, an absent key, simulated generation, undo, edit,
+  removal cancellation and confirmation, and an installed ID shortcut.
+  TestBackend covers small forms, a 20-entry list, horizontal caret placement
+  and disabled removal below 40×8. The Rust tests also cover stale saves,
+  duplicate models and settings changed before and during generation.
+- Release tmux checks at 112×24 and 34×10 used an isolated configuration
+  directory, a synthetic bearer key, a disposable repository and a loopback
+  HTTP server. The first review was cancelled. After confirmation, real curl
+  sent one request containing the exact checked patch. Unchecked changes
+  and the previous draft stayed out. Undo worked and HEAD, the index and
+  both files stayed unchanged.
+- The debug binary generated editable drafts with an installed local Ollama
+  model via both native generation and the Chat Completions API. Switching
+  the default and restoring the prior draft worked for the synthetic change.
+  No real credentials or externally hosted models were used.
+- In the previous session, both builds passed a
+  tmux check at 125×23 and 38×9 in a disposable worktree. Mouse events exercised
   menus, a checkbox, both dividers, width reset, caret positioning, quick
   help, `:help` and single-pane navigation. HEAD, index bytes and the
   working file matched their original state after exit.
-- The earlier session verified a local Ollama draft and a checked commit
-  using a synthetic patch. This session used simulated gh and curl responses
-  for browser handoff, account operations, listing, cloning and AI drafts.
-  No personal account was used. The installed gh lacks `gh copilot`.
+- Tests used simulated gh responses for account operations, repository
+  listing, cloning and Copilot generation. The installed gh lacks
+  `gh copilot`. No personal account was used.
 
 ## Open decisions and next step
 
-- Next, use an authorized test account and a Copilot-capable gh to verify
+- For the next hosted model check, configure an authorized test endpoint
+  and key variable with a disposable XDG configuration. Verify the destination,
+  approve only a synthetic patch, check Ctrl-Z and confirm no Git mutations.
+  This remains unverified against a live external service.
+- Use an authorized test account and a Copilot-capable gh to verify
   browser login, repository listing and a disposable clone. Confirm model
   access and use a synthetic patch for the first hosted draft. Follow
   [GitHub access rules](HOW_TO_IMPLEMENT_FUNCTION.md#local-commits-and-github-access).
@@ -84,6 +112,41 @@ passed again. Future pushes require a new explicit request.
   input and a multi-step operation can stop after earlier steps succeeded.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
+
+## Model preferences commits
+
+These 28 local commits follow `7859543` and precede this handoff.
+
+```text
+ec30a2d feat(ai): validate saved model IDs, API endpoints and key variable names
+4a75f58 feat(ai): validate the default model and reject duplicate server entries
+87554cc feat(preferences): read bounded model settings from a regular user config file
+e96db6e feat(preferences): persist private model settings with stale write protection
+2110793 feat(ai): generate editable drafts with an authenticated Chat Completions endpoint
+cbb591a feat(preferences): keep model configuration outside worktrees across repository switches
+ea6281e feat(ai): review and revalidate saved destinations before sharing a patch
+e475f3a feat(ai): combine saved models and discovered Ollama entries without duplicates
+51b8034 feat(input): route each saved model selection to a separate patch review
+7358270 feat(ui): show saved providers, destinations and default model in the AI picker
+940605d feat(ai): preselect the saved default when opening the commit model picker
+1371cfc feat(preferences): manage saved models and keep the active picker in sync
+9d9df3b feat(preferences): isolate pasted model fields from drafts and reject unsafe input
+5f5d833 feat(preferences): edit model fields, choose defaults and confirm removals by keyboard
+2662931 feat(input): select preference rows and place the caret in scrolled model fields
+a4b2d04 feat(ui): render editable model fields with clickable inputs and save controls
+6487820 feat(ui): show AI model preferences with a scrollable list and guarded removal
+299e445 feat(preferences): open AI models from File, Settings and the draft picker
+718b787 fix(input): scroll saved models without changing fields or the view underneath
+61de157 test(terminal): exercise custom model setup, draft generation and removal
+d3a40d5 feat(preferences): prefill installed Ollama models from the AI picker
+c4c8bb9 fix(ui): keep model actions clickable in narrow preferences windows
+cb9d8ed fix(ui): explain empty model fields in compact and plain text layouts
+1d6bdf1 fix(ai): accept empty tool lists and reject non-text actions in model replies
+1721156 fix(ai): explain when changed model preferences invalidate a send review
+33b5c9b fix(ai): explain why late drafts are kept out after model changes
+c048528 docs: explain model setup, default selection and reviewed API requests
+d64981b fix(preferences): show when Automatic can select a saved API model
+```
 
 ## Mouse and resize commits
 
