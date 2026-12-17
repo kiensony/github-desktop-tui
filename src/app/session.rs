@@ -102,6 +102,7 @@ impl App {
         };
         recent.insert(0, entry);
         *self = Self {
+            sidebar: self.sidebar,
             root,
             draft,
             before_ai,
