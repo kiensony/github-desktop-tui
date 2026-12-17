@@ -1,4 +1,5 @@
 """Run after cargo build on Unix. Only uses temporary repositories."""
+import codecs
 import os
 import pty
 import re
@@ -37,6 +38,8 @@ with tempfile.TemporaryDirectory() as directory:
         # Ratatui redraws only changed cells. An unchanged letter in a
         # marker may not be sent twice. Reconstruct the rows between frames.
         screen = [[" "] * 110 for _ in range(24)]
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        pending = ""
         x = y = 0
         try:
             for key, marker in keys:
@@ -48,12 +51,22 @@ with tempfile.TemporaryDirectory() as directory:
                 end = time.monotonic() + 5
                 seen = b""
                 visible = b""
-                while marker not in seen and marker not in visible:
+                # Drain each redraw before the next key. In particular an
+                # immediate letter following Escape may be read as Alt+letter.
+                while (marker not in seen and marker not in visible
+                       or select.select([master], [], [], 0.012)[0]):
                     assert time.monotonic() < end, (key, marker)
                     if select.select([master], [], [], 0.1)[0]:
-                        chunk = os.read(master, 65536)
+                        chunk = os.read(master, int(env.get("GDT_TEST_READ_SIZE", "65536")))
                         seen += chunk
-                        for seq in re.finditer(r"\x1b\[([?;\d]*)([A-Za-z])|\x1b\][^\x07]*\x07|([^\x1b]+)", chunk.decode(errors="replace")):
+                        # A PTY read can split a UTF-8 character or a control
+                        # sequence, even between the escape and opening '['.
+                        data = pending + decoder.decode(chunk)
+                        split = re.search(r"\x1b(?:\[[?;\d]*|\][^\x07]*)?\Z", data)
+                        pending = data[split.start():] if split else ""
+                        if split:
+                            data = data[:split.start()]
+                        for seq in re.finditer(r"\x1b\[([?;\d]*)([A-Za-z])|\x1b\][^\x07]*\x07|([^\x1b]+)", data):
                             args, cmd, text = seq.groups()
                             if cmd == "H" and ";" in args:
                                 y, x = [int(i) - 1 for i in args.split(";")]
