@@ -1632,3 +1632,23 @@ fn repository_account_pins_accept_managed_logins_and_validate_hosts_consistently
     assert!(review(&app, "account invalid..host/reader").is_err());
     assert!(review(&app, "account enterprise.invalid/user/more").is_err());
 }
+#[test]
+fn enter_on_filtered_recent_repository_opens_the_saved_raw_path() {
+    let d = repo();
+    let p = d.path();
+
+    use crossterm::event::{KeyCode, KeyEvent};
+    use github_desktop_tui::{
+        app::App,
+        input::{Workflow, workflow_key},
+    };
+    let other = repo();
+    let mut app = App::default();
+    app.open_repository(p).unwrap();
+    app.workspace("alias client").unwrap();
+    app.open_repository(other.path()).unwrap();
+    app.workspace("repos client").unwrap();
+    let open = workflow_key(&mut app, KeyEvent::from(KeyCode::Enter));
+    assert!(matches!(open,Workflow::Open(ref path) if path==p));
+    assert!(app.review.is_none());
+}

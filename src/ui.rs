@@ -319,6 +319,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
         } else if plan.steps.is_empty() {
             if plan.title.starts_with("history") {
                 "Esc back  j/k select top  Enter details".into()
+            } else if plan.title.split_whitespace().next() == Some("repos") {
+                "Esc back  j/k select top  Enter open repository".into()
             } else {
                 "Esc back  j/k scroll".into()
             }

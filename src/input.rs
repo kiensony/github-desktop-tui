@@ -209,6 +209,21 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
                     app.page = 0
                 }
             }
+            Enter if plan.title.split_whitespace().next() == Some("repos") => {
+                if let Some(saved) = plan
+                    .body
+                    .lines()
+                    .nth(app.page)
+                    .and_then(|row| row.split_whitespace().next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .and_then(|n| n.checked_sub(1))
+                    .and_then(|i| app.recent.get(i))
+                {
+                    app.review = None;
+                    app.page = 0;
+                    return Open(saved.path.clone());
+                }
+            }
             Enter if plan.title.starts_with("history") => {
                 if let Some(id) = plan
                     .body
