@@ -80,6 +80,13 @@ with tempfile.TemporaryDirectory() as directory:
             os.close(master)
 
     session([(b"", b"clean")])
+    with tempfile.TemporaryDirectory(prefix="open folder ") as other:
+        subprocess.run(["git", "init", "-q", "-b", "another-branch"], cwd=other, env=env, check=True)
+        session([(b"", b"clean"), (b"c", b"summary"), (b"keep draft\x1b", b"Changes"),
+                 (b"\x0f", b"Open repository"),
+                 (b"\x1b[200~" + os.fsencode(other) + b"\x1b[201~\r", b"another-branch"),
+                 (b"o", b"Recent"), (b"\x1b[B\r", b"main"), (b"c", b"keep draft"),
+                 (b"\x1b", b"clean")])
     file.write_text("index-only\n")
     git("add", "partial")
     file.write_text("work-only\n")

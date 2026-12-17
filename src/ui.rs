@@ -1,3 +1,4 @@
+mod picker;
 use crate::{
     app::App,
     git::status::Branch,
@@ -170,6 +171,9 @@ fn patch_lines(
 
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
+    if let Some(picker) = &app.picker {
+        return picker::render_picker(frame, area, app, picker);
+    }
     let height = area.height;
     let [top, body, bottom] = Layout::vertical([
         Constraint::Length(if height >= 7 { 2 } else { 0 }),
@@ -634,4 +638,43 @@ fn file_list_and_editor_show_checked_scope() {
     assert!(draw(&app).contains("1 checked"));
     app.checked = false;
     assert!(draw(&app).contains("staged"));
+}
+#[cfg(test)]
+#[test]
+fn picker_shows_recent_worktrees_folders_and_path_errors_at_small_sizes() {
+    use crate::app::{Picker, Saved};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("projects")).unwrap();
+    let mut app = App::default();
+    app.recent.push(Saved {
+        path: "/other/sandbox".into(),
+        alias: "work".into(),
+        ..Saved::default()
+    });
+    app.picker = Some(Picker::browse(dir.path(), &app.recent).unwrap());
+    let draw = |app: &App, w, h| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        format!("{}", t.backend())
+    };
+    let wide = draw(&app, 100, 18);
+    for s in [
+        "Open repository",
+        "Recent",
+        "work",
+        "sandbox",
+        "projects",
+        "Enter",
+        "Esc",
+    ] {
+        assert!(wide.contains(s), "{s}");
+    }
+    let picker = app.picker.as_mut().unwrap();
+    picker.error = "Missing folder".into();
+    picker.typed = "long/path/entry".into();
+    let small = draw(&app, 32, 9);
+    for s in ["Missing folder", "entry", "Esc"] {
+        assert!(small.contains(s), "{s}");
+    }
+    assert!(draw(&app, 10, 1).contains("Esc"));
 }
