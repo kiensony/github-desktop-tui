@@ -216,3 +216,79 @@ impl Models {
         Ok(self)
     }
 }
+
+#[test]
+fn model_loading_rejects_bad_and_redirected_configs_without_echoing_them() {
+    use std::fs::write;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("models.json");
+    assert_eq!(Models::load(&file).unwrap(), Models::default());
+    assert!(Models::load(std::path::Path::new("models.json")).is_err());
+    write(
+        &file,
+        r#"{"saved":[{"id":"reviewer","endpoint":"http://localhost:8080"}],"preferred":0}"#,
+    )
+    .unwrap();
+    let book = Models::load(&file).unwrap();
+    assert_eq!(book.preferred, Some(0));
+    assert_eq!(
+        book.saved[0].endpoint,
+        "http://localhost:8080/v1/chat/completions"
+    );
+    for input in [
+        r#"{"saved":[{"id":"x","key":"sensitive"}]}"#,
+        r#"{"saved":[{"id":"x","endpoint":"http://sensitive.invalid"}]}"#,
+        "{sensitive",
+        &"x".repeat(140000),
+    ] {
+        write(&file, input).unwrap();
+        assert!(!Models::load(&file).unwrap_err().contains("sensitive"));
+    }
+    write(&file, "{}").unwrap();
+    let link = dir.path().join("link");
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    assert!(Models::load(&link).is_err());
+    assert!(Models::load(dir.path()).is_err());
+}
+
+const MAX_CONFIG: u64 = 128 << 10;
+
+impl Models {
+    pub fn load(file: &std::path::Path) -> Result<Self, String> {
+        use rustix::fs::OFlags;
+        use std::{
+            fs::OpenOptions,
+            io::{ErrorKind, Read},
+            os::unix::fs::OpenOptionsExt,
+        };
+        if !file.is_absolute() {
+            return Err(
+                "Set XDG_CONFIG_HOME or HOME to an absolute directory for AI preferences.".into(),
+            );
+        }
+        const READ: &str = "Cannot read models.json. Check its type and permissions.";
+        let input = match OpenOptions::new()
+            .read(true)
+            .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
+            .open(file)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::default()),
+            Err(_) => return Err(READ.into()),
+        };
+        if !input.metadata().map_err(|_| READ)?.is_file() {
+            return Err(READ.into());
+        }
+        let mut data = Vec::new();
+        input
+            .take(MAX_CONFIG + 1)
+            .read_to_end(&mut data)
+            .map_err(|_| READ)?;
+        if data.len() as u64 > MAX_CONFIG {
+            return Err("models.json exceeds 128 KiB.".into());
+        }
+        serde_json::from_slice::<Self>(&data)
+            .map_err(|_| "Invalid models.json. Fix the model preferences file before saving.")?
+            .normalized()
+    }
+}
