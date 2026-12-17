@@ -22,7 +22,7 @@ pub(crate) struct DividerDrag {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Target {
+pub enum Target {
     Divider(Divider, Rect),
     Key(KeyCode),
     Control(char),
@@ -34,6 +34,8 @@ pub(crate) enum Target {
     Repository(usize),
     Account(usize),
     Provider(usize),
+    ModelRow(usize),
+    ModelField(usize, usize),
     Patch,
     Menu(usize),
     MenuItem(usize),
@@ -200,6 +202,28 @@ impl Mouse {
                         if let Some(chooser) = &mut app.chooser {
                             chooser.selected = index;
                             return Response::Key(KeyCode::Enter.into());
+                        }
+                    }
+                    Target::ModelRow(index) => {
+                        if let Some(panel) = &mut app.model_preferences
+                            && !panel.removing
+                            && panel.form.is_none()
+                            && index <= panel.models.saved.len()
+                        {
+                            panel.selected = index;
+                            panel.notice.clear();
+                        }
+                    }
+                    Target::ModelField(field, offset) => {
+                        if let Some(panel) = &mut app.model_preferences
+                            && let Some(form) = &mut panel.form
+                            && let Some(value) = form.values.get(field)
+                        {
+                            form.field = field;
+                            form.caret = offset
+                                .saturating_add(usize::from(pos.x - area.x))
+                                .min(value.len());
+                            panel.notice.clear();
                         }
                     }
                     Target::Picker(index) => {
@@ -379,6 +403,64 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn model_row_click_only_selects_and_field_clicks_include_horizontal_scroll() {
+        use crate::app::{ModelForm, ModelPreferences};
+        let mut app = App::default();
+        let mut prefs = ModelPreferences::default();
+        prefs.models.saved.push(crate::ai::models::Model {
+            id: "custom".into(),
+            ..Default::default()
+        });
+        app.model_preferences = Some(prefs);
+        let click = |app: &mut App, target, x| {
+            let mut mouse = Mouse::default();
+            mouse.regions.push((Rect::new(8, 4, 40, 1), target));
+            mouse.event(
+                app,
+                MouseEvent {
+                    kind: Down(MouseButton::Left),
+                    column: x,
+                    row: 4,
+                    modifiers: KeyModifiers::NONE,
+                },
+            )
+        };
+        assert!(matches!(
+            click(&mut app, Target::ModelRow(1), 10),
+            Response::Redraw
+        ));
+        let panel = app.model_preferences.as_mut().unwrap();
+        assert_eq!(panel.selected, 1);
+        assert_eq!(panel.models.preferred, None);
+        panel.form = Some(ModelForm {
+            values: [
+                String::new(),
+                "https://localhost:1234/v1".into(),
+                String::new(),
+            ],
+            ..Default::default()
+        });
+        click(&mut app, Target::ModelField(1, 5), 12);
+        let form = app
+            .model_preferences
+            .as_ref()
+            .unwrap()
+            .form
+            .as_ref()
+            .unwrap();
+        assert_eq!((form.field, form.caret), (1, 9));
+        click(&mut app, Target::ModelField(2, 0), 18);
+        let form = app
+            .model_preferences
+            .as_ref()
+            .unwrap()
+            .form
+            .as_ref()
+            .unwrap();
+        assert_eq!((form.field, form.caret), (2, 0));
     }
 
     #[test]
