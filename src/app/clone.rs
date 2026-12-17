@@ -92,3 +92,57 @@ impl CloneDialog {
         names
     }
 }
+#[cfg(test)]
+#[test]
+fn clone_requires_a_review_and_revalidates_before_start() {
+    let d = tempfile::tempdir().unwrap();
+    let mut panel = CloneDialog {
+        host: "github.com".into(),
+        base: d.path().into(),
+        source: Some("org/project".into()),
+        destination: "clone".into(),
+        ..Default::default()
+    };
+    assert!(panel.start().is_err());
+    panel.target = Some(panel.resolve().unwrap());
+    std::fs::create_dir(panel.target.as_ref().unwrap()).unwrap();
+    assert!(panel.start().is_err());
+    assert!(panel.job.is_none());
+}
+
+impl CloneDialog {
+    pub fn start(&mut self) -> Result<(), String> {
+        use crate::setup::{CloneSource, clone_with_progress};
+        use std::sync::atomic::Ordering;
+        let name = self.source.clone().ok_or("Choose a GitHub repository.")?;
+        let host = self.host.clone();
+        let dest = self.resolve()?;
+        if self.job.is_some() || self.target.as_ref() != Some(&dest) {
+            return Err("Review the current destination before cloning.".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let progress = Arc::new(AtomicU8::new(0));
+        let (stop, report) = (cancel.clone(), progress.clone());
+        let handle = std::thread::Builder::new()
+            .name("clone".into())
+            .spawn(move || {
+                clone_with_progress(
+                    CloneSource::Account {
+                        host: &host,
+                        name: &name,
+                    },
+                    &dest,
+                    || stop.load(Ordering::Relaxed),
+                    move |n| report.store(n, Ordering::Relaxed),
+                )
+            })
+            .map_err(|_| "Cannot start the clone worker.")?;
+        self.job = Some(CloneJob {
+            handle,
+            cancel,
+            progress,
+            shown: 0,
+        });
+        Ok(())
+    }
+}
