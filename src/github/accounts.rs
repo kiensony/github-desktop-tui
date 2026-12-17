@@ -92,3 +92,77 @@ pub(crate) fn auth_command(args: &[impl AsRef<std::ffi::OsStr>]) -> std::process
         .env("GH_PAGER", "cat");
     gh
 }
+#[cfg(test)]
+#[test]
+fn identities_handle_signed_out_and_stderr_only_gh_replies() {
+    if std::env::var_os("GDT_TEST_AUTH_STATUS").is_some() {
+        let rows = identities().unwrap();
+        if std::env::var_os("GDT_TEST_AUTH_EMPTY").is_some() {
+            assert!(rows.is_empty());
+            return;
+        }
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].login, "reader");
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let cli = d.path().join("gh");
+    std::fs::write(&cli,r#"#!/bin/sh
+case "$*" in
+  'auth status --help') echo '--no-refresh' ;;
+  'auth status --no-refresh')
+    if [ -n "$GDT_TEST_AUTH_EMPTY" ]; then echo 'You are not logged into any GitHub hosts.' >&2; exit 1; fi
+    echo '✓ Logged in to github.com account reader (keyring)' >&2
+    echo '  - Active account: true' >&2
+    echo '  - Token: OMIT' >&2 ;;
+  *) exit 2 ;;
+esac
+"#).unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut check = std::process::Command::new(std::env::current_exe().unwrap());
+    let result = check
+        .env("PATH", d.path())
+        .env("GDT_TEST_AUTH_STATUS", "1")
+        .arg("identities_handle_signed_out_and_stderr_only_gh_replies")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert!(
+        check
+            .env("GDT_TEST_AUTH_EMPTY", "1")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+/// Called on demand from the Accounts screen, never during local navigation.
+pub fn identities() -> Result<Vec<Account>, String> {
+    let help = auth_command(&["auth", "status", "--help"])
+        .output()
+        .map_err(|_| "Install GitHub CLI (gh) to sign in.")?;
+    let mut cmd = auth_command(&["auth", "status"]);
+    if String::from_utf8_lossy(&help.stdout).contains("--no-refresh") {
+        cmd.arg("--no-refresh");
+    }
+    let out = cmd
+        .output()
+        .map_err(|_| "Cannot check GitHub accounts. Check gh on PATH.")?;
+    if out.stdout.len() + out.stderr.len() > 1 << 20 {
+        return Err("Unexpected gh account response.".into());
+    }
+    let data = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let accounts = parse(&data);
+    if accounts.is_empty() && !data.contains("not logged in") && !data.contains("not logged into") {
+        return Err(
+            "No verified accounts. Check network access and gh auth status, or sign in.".into(),
+        );
+    }
+    Ok(accounts)
+}
