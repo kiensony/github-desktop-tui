@@ -293,6 +293,14 @@ case "$*" in
       *demo:1b*editor-test*) echo '{"done":true,"response":"Local test draft"}' ;;
       *) exit 2 ;;
     esac ;;
+  *https://example.invalid/v1/chat/completions)
+    request=$(cat)
+    case "$request" in
+      *"old draft"*) exit 2 ;;
+      *"Bearer test-value"*editor-test*demo/custom*)
+         printf '%s\\n200' '{"choices":[{"message":{"content":"Custom review draft"},"finish_reason":"stop"}]}' ;;
+      *) exit 2 ;;
+    esac ;;
   *) exit 2 ;;
 esac
 """)
@@ -314,6 +322,32 @@ esac
              (b"\x1b", b"desktop.appearance"), (b"\x1b", b"Changes")])
     session([(b"", b"AI draft"), (b"g", b"Default"), (b"\r", b"127.0.0.1:11434"),
              (b"\x19", b"Local test draft"), (b"\x1b", b"Edit draft")])
+    assert before_ai == snapshot()
+    config.unlink()
+    env["GDT_DEMO_KEY"] = "test-value"
+    session([(b"", b"Changes"), (b"p", b"AI models"), (b"a", b"Model ID"),
+             (b"demo/custom", b"demo/custom"),
+             (b"\thttp://example.invalid/v1\x13", b"HTTP is only allowed on loopback"),
+             (b"\x15https://example.invalid/v1", b"https://example.invalid"),
+             (b"\tGDT_DEMO_KEY", b"GDT_DEMO_KEY"), (b"\x13", b"Model saved as default"),
+             (b"\x1b", b"Changes")])
+    saved = json.loads(config.read_text())
+    assert saved == {"preferred": 0, "saved": [{
+        "id": "demo/custom", "endpoint": "https://example.invalid/v1/chat/completions",
+        "key_env": "GDT_DEMO_KEY"}]}
+    session([(b"", b"Changes"), (b"c", b"Ctrl-G"), (b"old draft\x07", b"demo/custom"),
+             (click(15, 23), b"AI models"), (b"\x1b", b"Generate commit message"),
+             (b"\r", b"Ctrl-Y send"), (b"\x19", b"Custom review draft"),
+             (b"\x1a", b"old draft"), (b"\x1b", b"Edit draft")])
+    del env["GDT_DEMO_KEY"]
+    session([(b"", b"Changes"), (b":ai saved 1\r", b"Ctrl-Y send"),
+             (b"\x19", b"Set GDT_DEMO_KEY")])
+    session([(b"", b"Changes"), (b":models\r", b"demo/custom"), (b"e", b"Edit model"),
+             (b"\x15different\x13", b"Model updated"), (b"d", b"Remove different?"),
+             (b"\x1b", b"AI models"), (mouse(9, 5, 64), b"Enter Automatic"),
+             (mouse(9, 4, 65), b"Set default"), (b"d", b"Remove different?"),
+             (b"\x19", b"Model removed"), (b"\x1b", b"Changes")])
+    assert json.loads(config.read_text()) == {"saved": [], "preferred": None}
     assert before_ai == snapshot()
     config.unlink()
     session([(b"", b"AI draft"), (click(23, 21), b"demo:1b"),
