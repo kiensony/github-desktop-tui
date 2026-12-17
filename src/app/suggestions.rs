@@ -138,7 +138,7 @@ impl App {
 }
 
 impl App {
-    /// A generated draft is never applied to a different or outdated patch.
+    /// Apply a result only if both the destination and the patch still match.
     pub fn finish_generation(&mut self) -> bool {
         if !self
             .generating
@@ -164,7 +164,7 @@ impl App {
                 if !crate::workflow::review(self, &job.reviewed.title)
                     .is_ok_and(|current| current == job.reviewed) =>
             {
-                self.notice = "The patch changed during generation. Draft kept.".into();
+                self.notice = "The model or patch changed during generation. Draft kept.".into();
             }
             Ok(message) => {
                 self.before_ai = Some(std::mem::replace(&mut self.draft, message));

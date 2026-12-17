@@ -1797,3 +1797,40 @@ fn saved_model_reviews_pin_the_destination_key_variable_and_selected_patch() {
     assert_eq!(app.draft, "existing message");
     assert_eq!(fs::read(p.join(".git/index")).unwrap(), original);
 }
+
+#[test]
+fn changing_the_saved_model_while_waiting_keeps_the_previous_draft() {
+    use github_desktop_tui::{ai::Generation, app::App, workflow::review};
+    let d = repo();
+    let prefs = tempfile::tempdir().unwrap();
+    fs::write(d.path().join("a"), "changed\n").unwrap();
+    git(d.path(), &["add", "a"]);
+    let mut app = App::default();
+    app.models_file = prefs.path().join("models.json");
+    app.open_repository(d.path()).unwrap();
+    app.draft = "untouched".into();
+    app.composing = true;
+    fs::write(&app.models_file, r#"{"saved":[{"id":"first"}]}"#).unwrap();
+    let request = review(&app, "ai saved 1").unwrap();
+    let index = fs::read(d.path().join(".git/index")).unwrap();
+    let (reply, result) = std::sync::mpsc::channel();
+    app.generating = Some(Generation {
+        reviewed: request,
+        cancel: Default::default(),
+        worker: std::thread::spawn(move || result.recv().unwrap()),
+    });
+    fs::write(&app.models_file, r#"{"saved":[{"id":"second"}]}"#).unwrap();
+    reply.send(Ok("discard this".into())).unwrap();
+    while !app.generating.as_ref().unwrap().worker.is_finished() {
+        std::thread::yield_now();
+    }
+    assert!(app.finish_generation());
+    assert!(app.composing && app.before_ai.is_none());
+    assert_eq!(app.draft, "untouched");
+    assert!(
+        app.notice.to_lowercase().contains("model"),
+        "{}",
+        app.notice
+    );
+    assert_eq!(fs::read(d.path().join(".git/index")).unwrap(), index);
+}
