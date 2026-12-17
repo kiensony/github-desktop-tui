@@ -1,3 +1,110 @@
+fn rewrite(app: &App, command: &str) -> Result<Review, String> {
+    let (root, status) = inspect(&app.root)?;
+    if !matches!(status.branch, crate::git::status::Branch::Named(_)) || !status.files.is_empty() {
+        return Err("Switch to a clean local branch first.".into());
+    }
+    let text = |args: &[&str]| {
+        run_git(&root, args, None, 1 << 20)
+            .map(|s| String::from_utf8_lossy(&s).trim_end().to_owned())
+    };
+    let (verb, args) = command
+        .split_once(' ')
+        .ok_or("Use reorder OLD NEW ... or squash COUNT MESSAGE.")?;
+    let squash = verb == "squash";
+    let (count, message) = if squash {
+        let (n, msg) = args.split_once(' ').ok_or("Enter squash COUNT MESSAGE.")?;
+        if msg.trim().is_empty() {
+            return Err("Supply the combined message.".into());
+        }
+        (n.parse().map_err(|_| "Enter a commit count.")?, msg)
+    } else {
+        (args.split_whitespace().count(), "")
+    };
+    if !(2..=100).contains(&count) {
+        return Err("Choose 2–100 consecutive non-root commits ending at HEAD.".into());
+    }
+    let base = text(&["rev-parse", "--verify", &format!("HEAD~{count}")])?;
+    let range = format!("{base}..HEAD");
+    let old = text(&["rev-list", "--reverse", "--parents", &range])?;
+    if old.lines().count() != count || old.lines().any(|l| l.split_whitespace().count() != 2) {
+        return Err("Only linear history can be rewritten.".into());
+    }
+    let original: Vec<_> = old
+        .lines()
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    let mut ids = vec![];
+    if squash {
+        ids.extend(original.iter().map(|s| s.to_string()))
+    } else {
+        for name in args.split_whitespace() {
+            let id = text(&[
+                "rev-parse",
+                "--verify",
+                "--end-of-options",
+                &format!("{name}^{{commit}}"),
+            ])?;
+            if ids.contains(&id) || !original.contains(&id.as_str()) {
+                return Err("List every selected commit exactly once, oldest first.".into());
+            }
+            ids.push(id)
+        }
+    }
+    let published = text(&[
+        "for-each-ref",
+        &format!("--contains={}", original[0]),
+        "--format=%(refname:short)",
+        "refs/remotes",
+    ])?;
+    let mut body =
+        format!("WARNING • Rewrites history after {base}. Collaborators may need to rebase.\n");
+    if !published.is_empty() {
+        body.push_str(&format!("Published at {published}\n"))
+    }
+    let mut todo = String::new();
+    for (i, id) in ids.iter().enumerate() {
+        // The editor command may contain only verified hexadecimal object IDs and fixed verbs.
+        if !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Invalid object id.".into());
+        }
+        let op = if squash && i > 0 { "fixup" } else { "pick" };
+        todo.push_str(&format!("{op} {id}\\n"));
+        body.push_str(&format!(
+            "{op} {}\n",
+            text(&["show", "--no-patch", "--format=%h %s", id])?
+        ))
+    }
+    let editor = format!("sequence.editor=sh -c 'printf \"{todo}\" > \"$1\"' editor");
+    let args = vec![
+        "-c",
+        &editor,
+        "rebase",
+        "--interactive",
+        "--no-autosquash",
+        "--no-update-refs",
+        "--no-autostash",
+        &base,
+    ];
+    let mut steps = vec![Step::Git(
+        args.into_iter().map(Into::into).collect(),
+        vec![],
+    )];
+    if squash {
+        body.push_str(&format!("Combined message\n{message}\nIf rebase stops, finish it and amend the message manually."));
+        steps.push(Step::Git(
+            ["commit", "--amend", "-F", "-"].map(Into::into).into(),
+            message.as_bytes().into(),
+        ))
+    }
+    Ok(Review {
+        root,
+        status,
+        title: command.into(),
+        body,
+        steps,
+        guard: vec![],
+    })
+}
 fn integrate(app: &App, command: &str) -> Result<Review, String> {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
     let (root, status) = inspect(&app.root)?;
@@ -526,6 +633,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "reorder" | "squash" => rewrite(app, command),
         "merge" | "squash-merge" | "rebase" | "pick" | "reset" | "revert" | "abort"
         | "continue" => integrate(app, command),
         "new" | "switch" | "switch-stash" | "detach" | "rename" | "delete" | "tag" | "untag"

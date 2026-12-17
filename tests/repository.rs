@@ -346,3 +346,26 @@ fn integration_preview_predicts_conflicts_and_supports_abort_and_continue() {
     assert_eq!(git(p, &["show", "HEAD:f"]), b"resolved");
     assert!(review(&app, "abort").is_err());
 }
+#[test]
+fn reorder_requires_exact_linear_suffix_and_squash_uses_message() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    for name in ["base", "a", "b"] {
+        fs::write(p.join(name), name).unwrap();
+        git(p, &["add", name]);
+        git(p, &["commit", "-m", name]);
+    }
+    assert!(review(&app, "reorder HEAD HEAD").is_err());
+    let plan = review(&app, "reorder HEAD HEAD~1").unwrap();
+    assert!(plan.body.contains(" b") && plan.body.contains(" a"));
+    execute(&app, &plan).unwrap();
+    assert_eq!(git(p, &["log", "--format=%s"]), b"a\nb\nbase\n");
+    let tree = git(p, &["rev-parse", "HEAD^{tree}"]);
+    let plan = review(&app, "squash 2 combined changes").unwrap();
+    execute(&app, &plan).unwrap();
+    assert_eq!(git(p, &["log", "--format=%s"]), b"combined changes\nbase\n");
+    assert_eq!(git(p, &["rev-parse", "HEAD^{tree}"]), tree);
+}
