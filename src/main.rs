@@ -98,7 +98,31 @@ fn main() -> Result<(), String> {
         let mut terminal = ratatui::try_init()?;
         let mut action = Some(Action::Refresh(status));
         let mut dirty = true;
+        let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
         loop {
+            if fetching.as_ref().is_some_and(|j| j.is_finished())
+                && let Some(job) = fetching.take()
+            {
+                let (dir, result) = job
+                    .join()
+                    .map_err(|_| io::Error::other("Fetch worker stopped"))?;
+                if result.is_err() {
+                    app.watches.retain(|w| w.root != dir);
+                    app.notice = format!(
+                        "Background fetch stopped for {dir:?}. Check remote and credentials."
+                    );
+                    dirty = true;
+                } else if dir == app.root
+                    && let Ok((_, new)) = inspect(&dir)
+                    && let Some(status) = &mut app.status
+                {
+                    status.tracking = new.tracking;
+                    dirty = true
+                }
+            }
+            if fetching.is_none() && app.review.is_none() {
+                fetching = app.next_fetch()
+            }
             if let Some(update) = action.take() {
                 if let Some(req) = app.update(update) {
                     tx.send(req)
@@ -178,7 +202,15 @@ fn main() -> Result<(), String> {
                         app.page = 0;
                         app.notice = "Running Git and applicable hooks…".into();
                         terminal.draw(|f| render(f, &app))?;
-                        match execute(&app, &plan) {
+                        let outcome = if matches!(
+                            plan.steps.as_slice(),
+                            [github_desktop_tui::workflow::Step::Watch(_)]
+                        ) {
+                            app.watch(&plan)
+                        } else {
+                            execute(&app, &plan)
+                        };
+                        match outcome {
                             Ok(draft) => {
                                 app.preferences();
                                 if app.notify {

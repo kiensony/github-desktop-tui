@@ -695,8 +695,18 @@ fn background_fetch_is_opt_in_and_pauses_on_remote_change() {
     assert!(app.watches.is_empty());
     app.watch(&plan).unwrap();
     assert_eq!(app.watches.len(), 1);
+    git(
+        other.path(),
+        &["commit", "--allow-empty", "-m", "background"],
+    );
+    let job = app.next_fetch().unwrap();
+    assert!(app.next_fetch().is_none());
+    assert!(job.join().unwrap().1.is_ok());
+    assert!(git(p, &["rev-parse", "origin/main"]).len() > 30);
     git(p, &["remote", "set-url", "origin", "/nonexistent"]);
     assert!(app.watch(&plan).is_err());
+    app.watches[0].due = std::time::Instant::now();
+    assert!(app.next_fetch().unwrap().join().unwrap().1.is_err());
     let off = github_desktop_tui::workflow::review(&app, "auto-fetch off").unwrap();
     app.watch(&off).unwrap();
     assert!(app.watches.is_empty());

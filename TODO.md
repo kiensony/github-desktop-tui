@@ -119,7 +119,7 @@ See [history actions][history], [multi-commit operations][operations], and
 - [x] Inspect and change the remote URL.
 - [ ] Configure a fork's upstream and choose where contributions should go.
 - [x] Fetch on demand and show the last fetch time and ahead/behind counts.
-- [ ] Allow optional background fetching for known repositories.
+- [x] Allow optional background fetching for known repositories.
 - [x] Pull incoming changes and guide the user through divergence or conflicts.
 - [ ] Publish a new branch and show its upstream.
 - [ ] Push local commits or selected tags only on explicit user action.
