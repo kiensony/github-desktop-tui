@@ -30,6 +30,8 @@ pub struct Request {
 pub struct App {
     /// Preferred Changes sidebar width in terminal columns for this session.
     pub sidebar: Option<u16>,
+    /// Preferred width of the old revision inside a side-by-side diff.
+    pub old_width: Option<u16>,
     pub clone_dialog: Option<CloneDialog>,
     pub chooser: Option<crate::ai::Chooser>,
     pub generating: Option<crate::ai::Generation>,
@@ -93,6 +95,17 @@ pub enum Action {
 }
 
 impl App {
+    pub fn revision_width(&self, columns: u16) -> Option<u16> {
+        if !self.split || columns < 74 {
+            return None;
+        }
+        Some(
+            self.old_width
+                .unwrap_or_else(|| columns.div_ceil(2))
+                .clamp(28, columns - 28),
+        )
+    }
+
     /// Keep the commit controls and at least 32 patch columns visible.
     /// A temporary terminal resize must not overwrite a chosen width.
     pub fn sidebar_width(&self, columns: u16) -> Option<u16> {

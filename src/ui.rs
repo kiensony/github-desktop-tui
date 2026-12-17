@@ -690,10 +690,16 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     }
     if wide || app.focus_patch {
         mouse.regions.push((right, Target::Patch));
-        let split = app.split && right.width >= 74;
-        let (lines, new) = patch_lines(app, split, right.width.into(), right.height.into());
-        let right = if split {
-            let [old, after] = Layout::horizontal([Constraint::Percentage(50); 2]).areas(right);
+        let split = app.revision_width(right.width);
+        let (lines, new) = patch_lines(
+            app,
+            split.is_some(),
+            right.width.into(),
+            right.height.into(),
+        );
+        let right = if let Some(width) = split {
+            let [old, after] =
+                Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(right);
             frame.render_widget(
                 Paragraph::new(new).block(block(app.focus_patch, " New ".into())),
                 after,
@@ -760,6 +766,29 @@ fn numbers_restart_at_each_hunk() {
     assert_eq!(rows[4].numbers, (None, Some(9)));
     assert_eq!(rows[5].numbers, (Some(5), Some(10)));
     assert_eq!(rows[7].numbers, (None, Some(1)));
+}
+#[cfg(test)]
+#[test]
+fn split_diff_width_is_relative_to_the_patch_pane_and_clamped_at_both_ends() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.sidebar = Some(38);
+    app.split = true;
+    let new_column = |a: &App, width| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 18)).unwrap();
+        t.draw(|f| render(f, a)).unwrap();
+        let b = t.backend().buffer();
+        (0..width).find(|&x| b[(x, 3)].symbol() == "N")
+    };
+    assert_eq!(new_column(&app, 128), Some(85));
+    app.old_width = Some(58);
+    assert_eq!(new_column(&app, 128), Some(98));
+    assert_eq!(new_column(&app, 112), Some(86));
+    assert_eq!(new_column(&app, 111), None);
+    app.old_width = Some(2);
+    assert_eq!(new_column(&app, 128), Some(68));
+    assert_eq!(app.sidebar, Some(38));
 }
 #[cfg(test)]
 #[test]
