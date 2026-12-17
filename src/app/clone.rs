@@ -146,3 +146,91 @@ impl CloneDialog {
         Ok(())
     }
 }
+#[cfg(test)]
+#[test]
+fn successful_clone_opens_once_and_cancelled_clone_stays_in_the_dialog() {
+    let mut panel = CloneDialog {
+        listing: Some(std::thread::spawn(|| Ok(vec!["org/project".into()]))),
+        ..Default::default()
+    };
+    while matches!(panel.poll(), CloneUpdate::Idle) {
+        std::thread::yield_now();
+    }
+    assert_eq!(panel.choices(), ["org/project"]);
+    let path = PathBuf::from("/tmp/example");
+    for stopped in [false, true] {
+        panel.target = Some(path.clone());
+        panel.job = Some(CloneJob {
+            handle: std::thread::spawn(|| Ok(())),
+            cancel: Arc::new(AtomicBool::new(stopped)),
+            progress: Arc::new(AtomicU8::new(72)),
+            shown: 0,
+        });
+        let mut opened = None;
+        while panel.job.is_some() {
+            if let CloneUpdate::Open(dest) = panel.poll() {
+                opened = Some(dest);
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(opened, (!stopped).then_some(path.clone()));
+        assert!(matches!(panel.poll(), CloneUpdate::Idle));
+    }
+}
+
+pub enum CloneUpdate {
+    Idle,
+    Redraw,
+    Open(PathBuf),
+}
+
+impl CloneDialog {
+    pub fn poll(&mut self) -> CloneUpdate {
+        use std::sync::atomic::Ordering;
+        let mut result = CloneUpdate::Idle;
+        if self.listing.as_ref().is_some_and(|j| j.is_finished())
+            && let Some(listing) = self.listing.take()
+        {
+            match listing
+                .join()
+                .unwrap_or_else(|_| Err("Repository list unavailable.".into()))
+            {
+                Ok(list) => self.repos = list,
+                Err(e) if self.source.is_none() => self.notice = e,
+                _ => {}
+            }
+            result = CloneUpdate::Redraw;
+        }
+        if let Some(job) = &mut self.job {
+            let percent = job.progress.load(Ordering::Relaxed);
+            if job.shown != percent {
+                job.shown = percent;
+                result = CloneUpdate::Redraw;
+            }
+        }
+        if self.job.as_ref().is_some_and(|j| j.handle.is_finished())
+            && let Some(job) = self.job.take()
+        {
+            let target = self.target.take();
+            let status = job
+                .handle
+                .join()
+                .unwrap_or_else(|_| Err("Clone worker stopped. Inspect the destination.".into()));
+            match status {
+                Ok(()) if !job.cancel.load(Ordering::Relaxed) => {
+                    if let Some(path) = target {
+                        return CloneUpdate::Open(path);
+                    }
+                    self.notice = "Clone finished. Reopen the destination with Ctrl-O.".into();
+                }
+                Ok(()) => {
+                    self.notice =
+                        "Clone finished before cancellation. Open the folder with Ctrl-O.".into()
+                }
+                Err(e) => self.notice = e,
+            }
+            result = CloneUpdate::Redraw;
+        }
+        result
+    }
+}
