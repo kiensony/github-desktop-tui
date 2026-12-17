@@ -1,78 +1,58 @@
 # Project map
 
-GitHub Desktop TUI aims to bring the **Changes** and **History** workflows to
-the terminal. The first useful screen should answer three questions at a glance.
-Which branch am I on? Which files changed? What would go into my next commit?
+The Rust binary opens a worktree in Changes. See [README.md](README.md) for
+setup, [COMMANDS.md](COMMANDS.md) for controls and [TODO.md](TODO.md) for
+feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 
-## Current repository
-
-The repository is at the documentation stage. There is no Cargo manifest,
-application source, or test suite yet. See [HANDOFF.md](HANDOFF.md) for the
-latest checkpoint.
+## Runtime
 
 | Location | Purpose |
 | --- | --- |
-| [AGENTS.md](AGENTS.md) | Instructions for contributors using coding agents |
-| [TODO.md](TODO.md) | GitHub Desktop feature checklist and proposed TUI milestones |
-| [HOW_TO_IMPLEMENT_FUNCTION.md](HOW_TO_IMPLEMENT_FUNCTION.md) | Implement, verify, and commit one function at a time |
-| [TECHSTACK.md](TECHSTACK.md) | Technology choices, Git commands, and development checks |
-| [CODING_CONVENTION.md](CODING_CONVENTION.md) | Rust, terminal, Git, and testing conventions |
-| [HANDOFF.md](HANDOFF.md) | Current state and next task |
-| `.agents/skills/` | Local agent skills, kept outside the documentation commit |
+| [src/main.rs](src/main.rs) | CLI, terminal lifecycle, patch and fetch workers, dispatch |
+| [src/setup.rs](src/setup.rs) | Create repositories and clone into unused paths |
+| [src/lib.rs](src/lib.rs) | Modules shared by binary and tests |
+| [src/app.rs](src/app.rs) | Selection, filters, session repositories, preferences, drafts and thumbnails |
+| [src/input.rs](src/input.rs) | Keyboard bindings and modal focus |
+| [src/ui.rs](src/ui.rs) | Stateless Ratatui rendering, escaping, numbered and paired patches |
+| [src/git/mod.rs](src/git/mod.rs) | Git process boundary and worktree discovery |
+| [src/git/status.rs](src/git/status.rs) | NUL-delimited porcelain v2 parser |
+| [src/git/diff.rs](src/git/diff.rs) | File patches and line or hunk selection |
+| [src/github.rs](src/github.rs) | Optional GitHub CLI process boundary |
 
-## Proposed Rust layout
+## Review and execution
 
-Start with one Cargo package. Add modules as their first callers and tests appear.
+[The workflow module](src/workflow.rs) builds read-only views and explicit
+write plans. The latter include a status snapshot, steps and additional data
+for checking that the preview still applies. The terminal routes confirmation
+to the executor, which regenerates the plan before running the first step.
+A failure can leave earlier steps applied. The application refreshes after
+attempted writes and preserves failed drafts.
 
-```text
-Cargo.toml           Package and dependencies
-Cargo.lock           Reproducible dependency resolution for the binary
-src/
-  main.rs            Parse the repository path, start the app, report exit errors
-  lib.rs             Expose the app and Git boundary to integration tests
-  terminal.rs        Enter and restore terminal mode, read input, drive redraws
-  app.rs             Hold selection, focus, pending requests, and errors
-  git/
-    mod.rs           Run Git for a specific worktree and return typed results
-    status.rs        Parse branch headers, path records, and index/worktree states
-    diff.rs          Load a staged or unstaged patch for a selected path
-  ui.rs              Render the header, changes list, diff, and key hints
-tests/
-  repository.rs      Exercise the Git boundary in disposable worktrees
-```
+| Module | Commands |
+| --- | --- |
+| [workflow.rs](src/workflow.rs) | Changes, commits, history, refs, integration, conflict recovery |
+| [worktree.rs](src/workflow/worktree.rs) | Linked worktree lifecycle |
+| [remote.rs](src/workflow/remote.rs) | Transport, leases, tracking and background fetch opt-in |
+| [github.rs](src/workflow/github.rs) | GitHub account, publication, PR and checks |
+| [external.rs](src/workflow/external.rs) | Editor, shell, login, file manager, clipboard |
+| [settings.rs](src/workflow/settings.rs) | Git configuration, diagnostics and LFS |
 
-## Proposed first milestone
+## Changes and navigation
 
-Open the current directory or a supplied path in a **read-only Changes view**.
-Allow local use without GitHub credentials or a network connection.
+Status is read at startup and refresh. Selection is matched by raw path.
+A patch request includes the repository, file, side, options and generation.
+A worker skips queued obsolete requests. The app ignores responses that no
+longer match. Rendering never runs Git. History opens as a scrollable view,
+leaving Changes intact. Per-repository session settings are independent of
+the Git index.
 
-1. Resolve the worktree and show the repository, branch, and changed paths.
-   Distinguish a clean tree, a branch with no commits, detached HEAD, and a
-   directory outside a repository.
-2. Let the user select a file and inspect its staged or unstaged diff. If a file
-   has both kinds of changes, expose both views. Label untracked files, conflicts,
-   and binary changes explicitly when a regular text diff is unavailable.
-3. Support keyboard navigation, refresh, help, resize, and quit. Keep the current
-   selection on refresh when the same path and change kind still exist.
+## Tests and contributor guides
 
-### How a selection reaches the screen
-
-The terminal loop translates a key into an action. The app updates the selection
-and requests a diff. A worker runs Git and returns a result tagged with the
-repository, path, change kind, and request ID. The app accepts only the current
-request. Ratatui draws the resulting state.
-
-For example, if the user moves from file A to file B while A is loading, a late
-result for A must never replace B's patch. Cover this case with a state test.
-
-## Later milestones
-
-- **Commit workflow** — stage and unstage selected changes, review the index,
-  write a summary and optional description, and commit.
-- **History and branches** — browse commits and patches, create and switch
-  branches, and explain when local changes block a switch.
-- **Remotes** — fetch, pull, and push with visible upstream and progress information.
-  Decide separately which GitHub-specific features need authentication.
-
-These milestones are proposals. Move implemented behavior into the current map
-as it lands.
+- Unit tests beside production code cover parsers, state, input and TestBackend.
+- [Repository tests](tests/repository.rs) exercise disposable worktrees and
+  local transport. [CLI tests](tests/cli.rs) verify startup errors.
+- [Terminal scenarios](tests/terminal.py) use a pseudo-terminal, actual Git
+  and a test-only gh substitute for hosted actions.
+- [Technology and checks](TECHSTACK.md), [conventions](CODING_CONVENTION.md)
+  and [function commits](HOW_TO_IMPLEMENT_FUNCTION.md) describe development.
+  See [AGENTS.md](AGENTS.md) for repository instructions.

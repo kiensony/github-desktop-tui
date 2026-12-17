@@ -1,12 +1,11 @@
 # GitHub Desktop TUI feature checklist
 
 This backlog maps user-facing workflows from [GitHub Desktop at `aff8f71`][desktop]
-to the Rust TUI. The order follows the [proposed milestones](CODEBASE.md#proposed-first-milestone).
+to the Rust TUI. The order follows the [project map](CODEBASE.md#changes-and-navigation).
 **TUI** marks terminal-specific additions or changes to Desktop's interaction model.
-The order and optional features are proposals.
+Assisted workflows are opt-in and run locally.
 
-Start with the status screen in milestone 1. Check a box when its behavior works
-and has been verified. A feature can take several [function commits](HOW_TO_IMPLEMENT_FUNCTION.md).
+Check a box after verifying the behavior. A feature can take several [function commits](HOW_TO_IMPLEMENT_FUNCTION.md).
 The remote actions below describe product features. They give agents no permission
 to push this project.
 
@@ -193,7 +192,7 @@ and [check runs][checks].
 
 These items draw on [repository controls][repos], [worktrees][worktrees],
 [preferences][prefs], and [upstream release notes][releases]. Assisted workflows
-need a separate decision about provider access and what code may leave the machine.
+use local history, paths and conflict stages. No provider receives repository data.
 
 [desktop]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a
 [menu]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/main-process/menu/build-default-menu.ts

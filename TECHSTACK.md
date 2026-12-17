@@ -8,23 +8,22 @@
 | Ratatui | Terminal rendering | Draw the file list, patch, and status bar from a single application state. |
 | Git CLI | Repository operations | Use the installed Git executable and its existing repository configuration. |
 
-The installed application will need `git` on `PATH`.
-Local inspection should work without the GitHub CLI, an API
-token, or a configured remote.
+The binary uses Unix paths and processes. Install Git on PATH. Local browsing
+works without a network or GitHub account. GitHub commands use gh. Git
+transport uses the user's configured Git credentials, separate from gh identity.
 
-## Proposed supporting tools
+## Supporting tools
 
-- Use stable Rust with Cargo, rustfmt, and Clippy. Start with the 2024 edition.
-  Commit `Cargo.lock` when the binary package is created.
-- Use Crossterm for keyboard and resize events and terminal mode management.
-  Choose a version compatible with the selected Ratatui backend.
-- Start with `std::process::Command` and a worker thread with channels so slow
-  Git operations leave the input loop responsive.
-- Use Ratatui's `TestBackend` for screen tests and `tempfile` as a development
-  dependency for isolated Git fixtures.
-
-No dependency versions are pinned yet. Record the actual dependencies in
-`Cargo.toml` when scaffolding the application.
+- Stable Rust, edition 2024, Cargo, rustfmt and Clippy. [Cargo.toml](Cargo.toml)
+  selects dependencies and [Cargo.lock](Cargo.lock) records exact versions.
+- Ratatui 0.30 with Crossterm 0.29 handles terminal setup, events and drawing.
+- Standard library processes, channels and threads handle Git and gh. Patch
+  requests and optional background fetches run off the input thread. Manual
+  reviews, writes and external tool handoffs run synchronously.
+- The image crate decodes bounded PNG, JPEG, GIF and WebP thumbnails.
+  The base64 crate encodes terminal clipboard requests.
+- TestBackend, tempfile and the Python 3.11+ standard library support tests.
+  The Unix pseudo-terminal suite uses the debug binary under target/debug.
 
 ## Git read operations
 
@@ -33,7 +32,7 @@ to the repository-relative path of a tracked file. The application should
 pass each argument directly to Git through Rust.
 
 ```sh
-git --no-optional-locks status --porcelain=v2 --branch -z --untracked-files=normal
+git --no-optional-locks status --porcelain=v2 --branch -z --renames --untracked-files=all
 
 selected_file='example.txt'
 # Worktree compared with the index
@@ -50,7 +49,7 @@ can be empty.
 
 ## Development checks
 
-Check local prerequisites before scaffolding the application.
+Check local prerequisites.
 
 ```sh
 rustc --version
@@ -60,18 +59,21 @@ cargo clippy --version
 git --version
 ```
 
-**After the Cargo package exists**, run these from the repository root.
+Run these from the repository root.
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 cargo build
+python3 tests/terminal.py
 ```
 
-Once the proposed path argument is implemented, use `cargo run -- /path/to/repo`
-with a disposable worktree. Check the [first milestone](CODEBASE.md#proposed-first-milestone)
-and confirm that quitting restores the terminal.
+Use `cargo run -- /path/to/repo` with a disposable worktree. Check
+[Changes](CODEBASE.md#changes-and-navigation) with clean, dirty and partially
+staged paths. Verify terminal cleanup, resize and unchanged index after browsing.
+The tests use local repositories and synthetic gh responses. Do not use a
+personal working copy for mutation tests or publish anything to verify setup.
 
 For documentation-only changes, check relative links, headings, and whitespace.
 Use `git diff --check` for tracked edits and check newly created files separately.
