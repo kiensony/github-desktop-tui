@@ -71,6 +71,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
         "Commit",
         &[
             ("Write message…", "c", Shortcut('c')),
+            ("Generate with AI…", "g", Shortcut('g')),
             ("Check file", "Space", Shortcut(' ')),
             ("Toggle visible files", "Ctrl-A", Control('a')),
             ("Use staged changes", "i", Shortcut('i')),
@@ -101,7 +102,8 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
 /// Translate a menu choice back into the normal key / command pipeline
 /// so every action keeps its regular review and confirmation behavior.
 pub fn menu_event(app: &mut App, event: KeyEvent) -> Option<KeyEvent> {
-    if app.generating.is_some()
+    if app.chooser.is_some()
+        || app.generating.is_some()
         || app.accounts.is_some()
         || app.picker.is_some()
         || app.composing

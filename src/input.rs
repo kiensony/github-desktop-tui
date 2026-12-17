@@ -152,6 +152,28 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         }
         return Stay;
     }
+    if let Some(chooser) = &mut app.chooser {
+        match code {
+            Esc | Char('q') => app.chooser = None,
+            Up | Char('k') => chooser.selected = chooser.selected.saturating_sub(1),
+            Down | Char('j') => chooser.selected = (chooser.selected + 1).min(chooser.local.len()),
+            Home => chooser.selected = 0,
+            End => chooser.selected = chooser.local.len(),
+            Enter => {
+                let command = if chooser.selected == 0 {
+                    "ai copilot".into()
+                } else if let Some(model) = chooser.local.get(chooser.selected - 1) {
+                    format!("ai ollama {model}")
+                } else {
+                    return Stay;
+                };
+                app.chooser = None;
+                return Command(command);
+            }
+            _ => {}
+        }
+        return Stay;
+    }
     if app.accounts.is_some() {
         return account_key(app, event);
     }
@@ -235,6 +257,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
                 app.composing = false;
                 at
             }
+            Char('g') if ctrl => return Command("ai".into()),
             Char('s') if ctrl => {
                 app.composing = false;
                 return Command(if app.amend { "amend" } else { "commit" }.into());
@@ -315,6 +338,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
                     .to_path_buf(),
             );
         }
+        Char('g') => return Command("ai".into()),
         Char('h') => return Command("history".into()),
         Char('b') => return Command("branches".into()),
         Char(':') => app.command = Some(String::new()),
@@ -370,7 +394,11 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
 
 /// Bracketed pastes are data. Never translate pasted keys into actions.
 pub fn paste(app: &mut App, value: &str) {
-    if app.menu.is_some() || app.review.is_some() {
+    if app.chooser.is_some()
+        || app.generating.is_some()
+        || app.menu.is_some()
+        || app.review.is_some()
+    {
         return;
     }
     if app.composing {
@@ -804,4 +832,32 @@ fn menu_routes_shortcuts_and_prompts_but_never_steals_modal_keys() {
     app.command = None;
     app.composing = true;
     assert_eq!(step(&mut app, Char('m')), Some(Char('m')));
+}
+#[cfg(test)]
+#[test]
+fn ai_picker_returns_to_editor_and_routes_only_selected_provider_for_review() {
+    let mut app = App::default();
+    let send = |app: &mut App, c| workflow_key(app, KeyEvent::from(c));
+    assert!(matches!(send(&mut app,Char('g')),Workflow::Command(c) if c=="ai"));
+    app.composing = true;
+    app.draft = "original".into();
+    assert!(
+        matches!(workflow_key(&mut app,KeyEvent::new(Char('g'),KeyModifiers::CONTROL)),Workflow::Command(c) if c=="ai")
+    );
+    app.chooser = Some(Default::default());
+    send(&mut app, Esc);
+    assert!(app.chooser.is_none() && app.composing);
+    app.chooser = Some(crate::ai::Chooser {
+        local: vec!["tiny:4b".into()],
+        ..Default::default()
+    });
+    send(&mut app, Down);
+    assert!(matches!(send(&mut app,Enter),Workflow::Command(c) if c=="ai ollama tiny:4b"));
+    assert!(app.chooser.is_none() && app.review.is_none());
+    app.chooser = Some(Default::default());
+    assert!(matches!(send(&mut app,Enter),Workflow::Command(c) if c=="ai copilot"));
+    app.before_ai = Some("restore this".into());
+    workflow_key(&mut app, KeyEvent::new(Char('z'), KeyModifiers::CONTROL));
+    assert_eq!(app.draft, "restore this");
+    assert!(app.before_ai.is_none());
 }

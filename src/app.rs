@@ -26,6 +26,7 @@ pub struct Request {
 
 #[derive(Default)]
 pub struct App {
+    pub chooser: Option<crate::ai::Chooser>,
     pub generating: Option<crate::ai::Generation>,
     pub before_ai: Option<String>,
     pub menu: Option<crate::input::menu::Menu>,

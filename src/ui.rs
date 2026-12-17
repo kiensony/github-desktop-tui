@@ -909,7 +909,7 @@ fn menu_bar_and_dropdown_stay_visible_after_resize() {
     app.menu = Some(Default::default());
     let menu = draw(&app, 92, 18);
     assert!(menu.contains("Open repository") && menu.contains("Ctrl-O") && menu.contains("Esc"));
-    app.menu = Some(crate::input::menu::Menu { column: 4, row: 7 });
+    app.menu = Some(crate::input::menu::Menu { column: 4, row: 8 });
     let narrow = draw(&app, 31, 7);
     assert!(narrow.contains("Undo last commit") && narrow.contains("Esc"));
     assert!(draw(&app, 12, 2).contains("Esc"));

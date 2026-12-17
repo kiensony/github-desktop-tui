@@ -149,6 +149,22 @@ fn main() -> Result<(), String> {
         let mut dirty = true;
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
         loop {
+            if let Some(chooser) = &mut app.chooser
+                && chooser
+                    .loading
+                    .as_ref()
+                    .is_some_and(|job| job.is_finished())
+                && let Some(job) = chooser.loading.take()
+            {
+                match job
+                    .join()
+                    .unwrap_or_else(|_| Err("Model discovery stopped.".into()))
+                {
+                    Ok(list) => chooser.local = list,
+                    Err(e) => chooser.notice = e,
+                }
+                dirty = true;
+            }
             if app.finish_generation() {
                 dirty = true;
             }
@@ -333,6 +349,25 @@ fn main() -> Result<(), String> {
                             Err(e) => app.notice = e,
                         },
                         Workflow::Command(command) => {
+                            if command == "ai" {
+                                if app.status.is_none() {
+                                    app.notice = "Open a repository first.".into();
+                                    continue;
+                                }
+                                if app.composing && app.amend {
+                                    app.notice = "Use a new commit draft for AI generation.".into();
+                                    continue;
+                                }
+                                app.chooser = Some(github_desktop_tui::ai::Chooser {
+                                    loading: Some(thread::spawn(|| {
+                                        github_desktop_tui::ai::installed(
+                                            &std::sync::atomic::AtomicBool::new(false),
+                                        )
+                                    })),
+                                    ..Default::default()
+                                });
+                                continue;
+                            }
                             if command == "image" {
                                 if let Err(e) = app.compare_image() {
                                     app.notice = e

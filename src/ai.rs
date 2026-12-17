@@ -524,3 +524,11 @@ pub fn start(
         worker,
     })
 }
+
+#[derive(Default)]
+pub struct Chooser {
+    pub selected: usize,
+    pub local: Vec<String>,
+    pub loading: Option<thread::JoinHandle<Result<Vec<String>, String>>>,
+    pub notice: String,
+}
