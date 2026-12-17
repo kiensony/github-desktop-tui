@@ -341,6 +341,14 @@ fn integration_preview_predicts_conflicts_and_supports_abort_and_continue() {
     execute(&app, &abort).unwrap();
     assert_eq!(fs::read(p.join("f")).unwrap(), b"main");
     assert!(execute(&app, &review(&app, "merge topic").unwrap()).is_err());
+    app.update(github_desktop_tui::app::Action::Refresh(
+        inspect(p).unwrap().1,
+    ));
+    let choice = review(&app, "resolve theirs").unwrap();
+    assert!(choice.body.contains("topic"));
+    execute(&app, &choice).unwrap();
+    assert_eq!(fs::read(p.join("f")).unwrap(), b"topic");
+    assert!(inspect(p).unwrap().1.files[0].conflict);
     fs::write(p.join("f"), "resolved").unwrap();
     git(p, &["add", "f"]);
     execute(&app, &review(&app, "continue").unwrap()).unwrap();

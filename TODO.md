@@ -179,7 +179,7 @@ and [check runs][checks].
 
 - [x] Offer an opt-in commit message draft for the reviewed changes.
 - [x] Preview suggested commit groups and let the user edit each group before committing.
-- [ ] Review suggested conflict resolutions per file before applying them.
+- [x] Review suggested conflict resolutions per file before applying them.
 
 These items draw on [repository controls][repos], [worktrees][worktrees],
 [preferences][prefs], and [upstream release notes][releases]. Assisted workflows

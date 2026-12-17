@@ -1,3 +1,55 @@
+fn resolve(app: &App, command: &str) -> Result<Review, String> {
+    let (root, status) = inspect(&app.root)?;
+    let file = app
+        .visible
+        .get(app.selected)
+        .filter(|f| f.conflict && status.files.contains(f))
+        .ok_or("Select a conflicted file.")?;
+    let (stage, flag) = match command {
+        "resolve ours" => (":2:", "--ours"),
+        "resolve theirs" => (":3:", "--theirs"),
+        _ => return Err("Use resolve ours or resolve theirs.".into()),
+    };
+    let mut object = OsString::from(stage);
+    object.push(&file.path);
+    let proposed = run_git(
+        &root,
+        &[OsString::from("cat-file"), "blob".into(), object],
+        None,
+        1 << 20,
+    )?;
+    let path = root.join(&file.path);
+    if proposed.contains(&0)
+        || !path.is_file()
+        || path.is_symlink()
+        || path.metadata().map_err(|_| "Refresh first.")?.len() > 1 << 20
+    {
+        return Err("Review manually with your editor.".into());
+    }
+    let mut guard = std::fs::read(&path).map_err(|_| "Cannot read conflict.")?;
+    let body = format!(
+        "Replace the entire working file {:?} with {flag}. This discards manual edits. Rebase may swap the sides. Review and stage separately.\n\nCurrent\n{}\n\nProposed\n{}",
+        file.path,
+        String::from_utf8_lossy(&guard),
+        String::from_utf8_lossy(&proposed)
+    );
+    guard.extend(proposed);
+    let args = vec![
+        "restore".into(),
+        "--worktree".into(),
+        flag.into(),
+        "--".into(),
+        file.path.clone().into_os_string(),
+    ];
+    Ok(Review {
+        root,
+        status,
+        title: command.into(),
+        body,
+        guard,
+        steps: vec![Step::Git(args, vec![])],
+    })
+}
 mod github;
 mod remote;
 mod worktree;
@@ -640,6 +692,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "resolve" => resolve(app, command),
         "prs" | "pr" | "checks" | "runs" | "run" | "my-repos" | "whoami" | "account"
         | "pr-checkout" | "pr-open" | "issue-new" | "pr-new" | "rerun" | "github" | "publish" => {
             github::plan(app, command)
