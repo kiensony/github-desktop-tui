@@ -75,7 +75,9 @@ pub fn prepare(
         paths.extend_from_slice(path.as_os_str().as_bytes());
         paths.push(0);
     }
+    use std::os::unix::fs::PermissionsExt;
     let directory = tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
         .prefix("gdt-index-")
         .tempdir()
         .map_err(|_| "Cannot create a temporary Git index.")?;

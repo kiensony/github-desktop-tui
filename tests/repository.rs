@@ -1302,3 +1302,24 @@ fn opening_raw_directory_paths_preserves_per_repository_drafts() {
     app.open_repository(&raw).unwrap();
     assert_eq!(app.draft, "second");
 }
+#[test]
+fn checked_previews_keep_temporary_blobs_private() {
+    let d = repo();
+    let p = d.path();
+
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(p.join("new"), "synthetic").unwrap();
+    let status = inspect(p).unwrap().1;
+    let selected = selection::prepare(p, &status, &["new".into()].into(), true).unwrap();
+    assert_eq!(
+        selected
+            .directory
+            .path()
+            .metadata()
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o077,
+        0
+    );
+}
