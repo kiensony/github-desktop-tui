@@ -125,7 +125,11 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
             } else {
                 "Author"
             },
-            String::from_utf8_lossy(&author).trim(),
+            String::from_utf8_lossy(&author)
+                .trim()
+                .rsplitn(3, ' ')
+                .last()
+                .unwrap_or_default(),
             app.draft
         ));
         let staged: Vec<_> = status.files.iter().filter(|f| f.xy[0] != b'.').collect();

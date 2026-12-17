@@ -164,6 +164,7 @@ fn commit_review_shows_hidden_index_and_author() {
     app.update(Action::Filter("missing".into()));
     app.draft = "Title\n\nBody\n\nCo-authored-by: T <t@example.invalid>".into();
     let plan = commit_review(&app, "commit").unwrap();
+    assert!(plan.body.lines().next().unwrap().ends_with('>'));
     assert!(plan.body.contains("hidden") && plan.body.contains("test@example.invalid"));
     assert!(plan.body.contains("+first") && !plan.body.contains("second"));
     assert!(commit_review(&app, "amend").is_err());
