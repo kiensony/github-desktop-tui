@@ -52,18 +52,16 @@ pub fn prepare(
         }
     }
     let mut allowed = BTreeSet::new();
-    for path in checked {
-        let change = status
-            .files
-            .iter()
-            .find(|f| &f.path == path)
-            .ok_or("A checked file changed. Refresh and review the selection.")?;
-        allowed.insert(path.as_path());
+    for change in status.files.iter().filter(|f| checked.contains(&f.path)) {
+        allowed.insert(change.path.as_path());
         if change.xy.contains(&b'R')
             && let Some(old) = &change.old
         {
             allowed.insert(old);
         }
+    }
+    if checked.iter().any(|p| !allowed.contains(p.as_path())) {
+        return Err("A checked file changed. Refresh and review the selection.".into());
     }
     let mut paths = Vec::new();
     for path in &allowed {
@@ -129,11 +127,19 @@ pub fn prepare(
     if changed.is_empty() {
         return Err("The checked working files match HEAD. Use i for staged versions.".into());
     }
-    if changed
+    let changed: BTreeSet<_> = changed
         .split(|&b| b == 0)
         .filter(|s| !s.is_empty())
-        .any(|s| !allowed.contains(Path::new(OsStr::from_bytes(s))))
-    {
+        .map(|s| Path::new(OsStr::from_bytes(s)))
+        .collect();
+    // Reconciliation must never reset a path that did not contribute
+    // to the reviewed patch, even when other checked paths did change.
+    if let Some(path) = allowed.difference(&changed).next() {
+        return Err(format!(
+            "{path:?} matches HEAD. Uncheck it or press i for the staged version."
+        ));
+    }
+    if changed != allowed {
         return Err("The preview includes unexpected paths. Refresh and check files again.".into());
     }
     let entries = git(&["ls-files", "--stage", "-z"], None)?;

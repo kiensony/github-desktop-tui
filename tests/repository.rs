@@ -1507,3 +1507,29 @@ fn clone_worker_reports_progress_without_writing_over_existing_destinations() {
         .is_err()
     );
 }
+#[test]
+fn mixed_checks_cannot_erase_staged_data_when_a_working_file_matches_head() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::review,
+    };
+    fs::write(p.join("tracked"), "original\n").unwrap();
+    git(p, &["add", "tracked"]);
+    git(p, &["commit", "-m", "initial"]);
+    fs::write(p.join("tracked"), "queued\n").unwrap();
+    git(p, &["add", "tracked"]);
+    fs::write(p.join("tracked"), "original\n").unwrap();
+    fs::write(p.join("new"), "unrelated\n").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.draft = "work".into();
+    app.checked = true;
+    app.marked.extend(["tracked".into(), "new".into()]);
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    assert!(review(&app, "commit").is_err());
+    assert!(review(&app, "ai copilot").is_err());
+    assert_eq!(git(p, &["show", ":tracked"]), b"queued\n");
+}
