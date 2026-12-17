@@ -28,6 +28,8 @@ pub struct Request {
 
 #[derive(Default)]
 pub struct App {
+    /// Preferred Changes sidebar width in terminal columns for this session.
+    pub sidebar: Option<u16>,
     pub clone_dialog: Option<CloneDialog>,
     pub chooser: Option<crate::ai::Chooser>,
     pub generating: Option<crate::ai::Generation>,
@@ -89,6 +91,16 @@ pub enum Action {
 }
 
 impl App {
+    /// Keep the commit controls and at least 32 patch columns visible.
+    /// A temporary terminal resize must not overwrite a chosen width.
+    pub fn sidebar_width(&self, columns: u16) -> Option<u16> {
+        if self.accessible || columns < 78 {
+            return None;
+        }
+        let default = ((u32::from(columns) * 35 + 50) / 100) as u16;
+        Some(self.sidebar.unwrap_or(default).clamp(27, columns - 32))
+    }
+
     /// A completed account, clipboard or settings action leaves the current
     /// commit selection alone. Staging switches back to reviewing the index.
     pub fn applied(&mut self, command: &str, draft: Option<String>) {

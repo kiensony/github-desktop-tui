@@ -554,9 +554,10 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
         );
         return;
     }
-    let wide = body.width >= 78 && !app.accessible;
-    let [left, right] = if wide {
-        Layout::horizontal([Constraint::Percentage(35), Constraint::Percentage(65)]).areas(body)
+    let sidebar = app.sidebar_width(body.width);
+    let wide = sidebar.is_some();
+    let [left, right] = if let Some(width) = sidebar {
+        Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(body)
     } else {
         [body, body]
     };
@@ -681,6 +682,31 @@ fn numbers_restart_at_each_hunk() {
     assert_eq!(rows[4].numbers, (None, Some(9)));
     assert_eq!(rows[5].numbers, (Some(5), Some(10)));
     assert_eq!(rows[7].numbers, (None, Some(1)));
+}
+#[cfg(test)]
+#[test]
+fn changes_respects_requested_width_without_hiding_either_pane() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head topic\0# branch.oid abc\0").unwrap());
+    let draw = |app: &App, width| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 20)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        let row = (0..width)
+            .map(|x| t.backend().buffer()[(x, 3)].symbol())
+            .collect::<String>();
+        row.chars().position(|c| c == '┐')
+    };
+    assert_eq!(draw(&app, 100), Some(34));
+    app.sidebar = Some(52);
+    assert_eq!(draw(&app, 100), Some(51));
+    assert_eq!(draw(&app, 78), Some(45));
+    assert_eq!(draw(&app, 120), Some(51));
+    app.sidebar = Some(0);
+    assert_eq!(draw(&app, 100), Some(26));
+    assert_eq!(draw(&app, 77), Some(76));
+    app.accessible = true;
+    assert_eq!(draw(&app, 100), Some(99));
 }
 #[cfg(test)]
 #[test]
