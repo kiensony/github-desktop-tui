@@ -533,6 +533,7 @@ type Discovery = (bool, Result<Vec<String>, String>);
 
 #[derive(Default)]
 pub struct Chooser {
+    pub models: models::Models,
     pub unavailable: bool,
     pub selected: usize,
     pub local: Vec<String>,
@@ -586,4 +587,64 @@ pub fn has_copilot() -> bool {
         let text = String::from_utf8_lossy(&out);
         text.contains("gh copilot") && text.contains("Copilot CLI")
     })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Choice<'a> {
+    Copilot,
+    Saved(usize, &'a models::Model),
+    Local(&'a str),
+}
+
+impl Chooser {
+    /// Keep row indices identical for keyboard navigation, mouse targets
+    /// and the command created when the user opens the patch review.
+    pub fn choices(&self) -> Vec<Choice<'_>> {
+        let mut choices = vec![Choice::Copilot];
+        let mut pinned = std::collections::HashSet::new();
+        for (i, model) in self.models.saved.iter().enumerate() {
+            if model.endpoint.is_empty() {
+                pinned.insert(&model.id);
+            }
+            choices.push(Choice::Saved(i, model));
+        }
+        for id in &self.local {
+            if !pinned.contains(id) {
+                choices.push(Choice::Local(id));
+            }
+        }
+        choices
+    }
+}
+
+#[test]
+fn chooser_keeps_saved_order_without_duplicating_installed_ollama_models() {
+    use models::{Model, Models};
+    let ollama = Model {
+        id: "demo:4b".into(),
+        ..Default::default()
+    };
+    let chat = Model {
+        endpoint: "https://example.invalid/v1/chat/completions".into(),
+        ..ollama.clone()
+    };
+    let mut chooser = Chooser {
+        local: vec!["demo:4b".into(), "tiny".into()],
+        models: Models {
+            saved: vec![chat.clone(), ollama.clone()],
+            preferred: Some(0),
+        },
+        ..Default::default()
+    };
+    assert_eq!(
+        chooser.choices(),
+        vec![
+            Choice::Copilot,
+            Choice::Saved(0, &chat),
+            Choice::Saved(1, &ollama),
+            Choice::Local("tiny")
+        ]
+    );
+    chooser.models.saved.pop();
+    assert_eq!(chooser.choices()[2], Choice::Local("demo:4b"));
 }
