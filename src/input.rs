@@ -10,6 +10,7 @@ w ignore whitespace • e full context • t tab width
 Space mark • a stage • u unstage • d discard unstaged • Esc clear
 :stage / :unstage / :discard + optional all, hunk or line (top row)
 :ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
+h history • Enter details • b branches • :range BASE TIP • :compare REF
 Review with j/k • Ctrl-Y confirm • Esc cancel";
 pub enum Intent {
     Stay,
@@ -146,8 +147,28 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     if let Some(plan) = &app.review {
         match code {
             Esc | Char('q') => {
-                app.review = None;
-                app.page = 0;
+                if plan.title == "history" {
+                    app.history_page = app.page
+                }
+                if let Some((view, page)) = app.back.take() {
+                    app.review = Some(view);
+                    app.page = page
+                } else {
+                    app.review = None;
+                    app.page = 0
+                }
+            }
+            Enter if plan.title.starts_with("history") => {
+                if let Some(id) = plan
+                    .body
+                    .lines()
+                    .nth(app.page)
+                    .and_then(|l| l.split_whitespace().next())
+                    .filter(|id| id.chars().all(|c| c.is_ascii_hexdigit()))
+                {
+                    app.back = Some((plan.clone(), app.page));
+                    return Command(format!("show {id}"));
+                }
             }
             Char('y') if ctrl && !plan.steps.is_empty() => return Confirm,
             Down | Char('j') | PageDown | End => {
@@ -205,6 +226,8 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Pass;
     }
     match code {
+        Char('h') => return Command("history".into()),
+        Char('b') => return Command("branches".into()),
         Char(':') => app.command = Some(String::new()),
         Char(' ') => {
             if let Some(f) = app.visible.get(app.selected)
@@ -227,4 +250,28 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         _ => return Pass,
     }
     Stay
+}
+#[cfg(test)]
+#[test]
+fn history_selects_top_commit_and_restores_position() {
+    use crate::{git::status::parse_status, workflow::Review};
+    let mut app = App::default();
+    let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
+    assert!(matches!(send(&mut app,Char('h')),Workflow::Command(c) if c=="history"));
+    app.review = Some(Review {
+        root: "/tmp".into(),
+        status: parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap(),
+        title: "history".into(),
+        body: "aaa1111 a\nbbb2222 b".into(),
+        steps: vec![],
+        guard: vec![],
+    });
+    send(&mut app, Down);
+    assert!(matches!(send(&mut app,Enter),Workflow::Command(c) if c=="show bbb2222"));
+    app.review.as_mut().unwrap().title = "show bbb2222".into();
+    send(&mut app, Esc);
+    assert_eq!(app.page, 1);
+    assert_eq!(app.review.as_ref().unwrap().title, "history");
+    send(&mut app, Esc);
+    assert!(app.review.is_none());
 }

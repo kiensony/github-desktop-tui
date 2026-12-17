@@ -68,10 +68,10 @@ See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 
 ### Inspect and edit history
 
-- [ ] Switch between Changes and History without losing the current selection.
-- [ ] Browse older commits with author, date, subject, tags, and unpushed status.
-- [ ] Inspect a commit's description, changed files, and per-file patches.
-- [ ] Select a range of commits to review their combined changes.
+- [x] Switch between Changes and History without losing the current selection.
+- [x] Browse older commits with author, date, subject, tags, and unpushed status.
+- [x] Inspect a commit's description, changed files, and per-file patches.
+- [x] Select a range of commits to review their combined changes.
 - [ ] Copy a commit SHA or open the corresponding commit on GitHub.
 - [ ] Check out a historical commit and explain how to return from detached HEAD.
 - [ ] Create a branch from a selected commit.
@@ -91,7 +91,7 @@ See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 - [ ] Delete a branch with separate choices for local and remote deletion.
 - [ ] Stash changes and warn before replacing an existing stash.
 - [ ] Inspect a stash's files and patches, restore it, or confirm its removal.
-- [ ] Compare branches in both directions and inspect the commits unique to each.
+- [x] Compare branches in both directions and inspect the commits unique to each.
 - [ ] Update the active branch from its default or fork contribution branch.
 
 ### Merge, rebase, and conflict recovery
@@ -148,7 +148,7 @@ and [check runs][checks].
 - [ ] Set or clear a local alias and copy the repository name or path.
 - [ ] Locate a moved repository or remove a missing entry without deleting its files.
 - [ ] Open a repository or file in an editor, file manager, shell, or on GitHub as applicable.
-- [ ] List linked worktrees with paths and checked-out branches or commits.
+- [x] List linked worktrees with paths and checked-out branches or commits.
 - [ ] Create a worktree for a new branch, existing branch, or pull request.
 - [ ] Switch worktrees and show when a branch is already checked out elsewhere.
 - [ ] Rename a worktree, copy its path, or remove it after checking for local changes.
@@ -157,8 +157,8 @@ and [check runs][checks].
 ### Diff tools and large files
 
 - [ ] Toggle unified and side-by-side views when terminal width permits.
-- [ ] Hide whitespace-only changes and adjust tab width.
-- [ ] Expand surrounding context or show the entire file.
+- [x] Hide whitespace-only changes and adjust tab width.
+- [x] Expand surrounding context or show the entire file.
 - [ ] Search within a patch and jump between matches.
 - [ ] Highlight syntax while keeping addition and deletion markers readable without color.
 - [ ] **TUI** Compare image revisions in a capable viewer and offer a text fallback.

@@ -20,7 +20,11 @@ pub fn render(frame: &mut Frame, app: &App) {
         "Esc keep draft  Ctrl-S review  Ctrl-A co-author  Ctrl-U clear".into()
     } else if let Some(plan) = &app.review {
         if plan.steps.is_empty() {
-            "Esc back  j/k scroll".into()
+            if plan.title.starts_with("history") {
+                "Esc back  j/k select top  Enter details".into()
+            } else {
+                "Esc back  j/k scroll".into()
+            }
         } else if height < 8 || area.width < 40 {
             "Esc cancel • enlarge terminal".into()
         } else {

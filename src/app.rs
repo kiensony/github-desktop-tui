@@ -16,6 +16,8 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct App {
+    pub back: Option<(crate::workflow::Review, usize)>,
+    pub history_page: usize,
     pub review: Option<crate::workflow::Review>,
     pub page: usize,
     pub command: Option<String>,

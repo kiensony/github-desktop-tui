@@ -87,7 +87,14 @@ fn main() -> Result<(), String> {
                     Workflow::Command(command) => {
                         app.page = 0;
                         match review(&app, &command) {
-                            Ok(plan) => app.review = Some(plan),
+                            Ok(plan) => {
+                                if command == "history" {
+                                    app.page = app
+                                        .history_page
+                                        .min(plan.body.lines().count().saturating_sub(1))
+                                }
+                                app.review = Some(plan)
+                            }
                             Err(e) => app.notice = e,
                         }
                     }
