@@ -1,0 +1,103 @@
+use crossterm::{
+    cursor::Show,
+    event::{self, Event, KeyEventKind},
+    execute,
+};
+use github_desktop_tui::{
+    app::{Action, App, Request},
+    git::{diff::patch, inspect},
+    input::{Intent, key},
+    ui::render,
+};
+use std::{
+    env,
+    io::{self, IsTerminal},
+    path::PathBuf,
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
+
+fn main() -> Result<(), String> {
+    let mut args = env::args_os().skip(1);
+    let path = args.next().unwrap_or_else(|| ".".into());
+    if path == "--help" || path == "-h" {
+        println!(
+            "github-desktop-tui [WORKTREE]\n{}",
+            github_desktop_tui::input::HINTS
+        );
+        return Ok(());
+    }
+    if args.next().is_some() {
+        return Err("Supply one worktree directory.".into());
+    }
+    let (root, status) = inspect(&PathBuf::from(path))?;
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err("Run in an interactive terminal.".into());
+    }
+    let mut app = App::default();
+    app.root = root;
+    let (tx, rx) = mpsc::channel::<Request>();
+    let (done, results) = mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(mut req) = rx.recv() {
+            for newer in rx.try_iter() {
+                req = newer;
+            }
+            let result = patch(&req.root, &req.file, req.kind, req.opts);
+            if done.send(Action::Loaded(req, result)).is_err() {
+                break;
+            }
+        }
+    });
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = execute!(io::stdout(), Show);
+        previous(info)
+    }));
+    let session = (|| -> io::Result<()> {
+        let mut terminal = ratatui::try_init()?;
+        let mut action = Some(Action::Refresh(status));
+        let mut dirty = true;
+        loop {
+            if let Some(update) = action.take() {
+                if let Some(req) = app.update(update) {
+                    tx.send(req)
+                        .map_err(|_| io::Error::other("Patch worker stopped"))?;
+                }
+                dirty = true;
+            }
+            for loaded in results.try_iter() {
+                app.update(loaded);
+                dirty = true
+            }
+            if dirty {
+                terminal.draw(|f| render(f, &app))?;
+                dirty = false
+            }
+            if !event::poll(Duration::from_millis(40))? {
+                continue;
+            }
+            dirty = true;
+            match event::read()? {
+                Event::Key(k) if k.kind != KeyEventKind::Release => match key(&mut app, k) {
+                    Intent::Quit => break,
+                    Intent::Stay => {}
+                    Intent::Refresh => match inspect(&app.root) {
+                        Ok((_, status)) => action = Some(Action::Refresh(status)),
+                        Err(e) => app.notice = e,
+                    },
+                    Intent::Change(a) => action = Some(a),
+                },
+                _ => {}
+            }
+        }
+        Ok(())
+    })();
+    let cursor = execute!(io::stdout(), Show);
+    let restore = ratatui::try_restore();
+    session
+        .and(cursor)
+        .and(restore)
+        .map_err(|e| format!("Terminal error: {e}"))
+}

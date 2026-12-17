@@ -82,3 +82,45 @@ fn patches_are_literal_and_separate() {
     fs::write(p.join("!"), vec![65; 2 << 20]).unwrap();
     assert!(get(Kind::Unstaged).unwrap_err().contains("large"));
 }
+#[test]
+fn rename_and_conflict_are_explicit() {
+    use diff::*;
+    let d = repo();
+    let p = d.path();
+    fs::write(p.join("old"), "one").unwrap();
+    git(p, &["add", "old"]);
+    git(p, &["commit", "-m", "first"]);
+    git(p, &["mv", "old", "new"]);
+    let rename = &inspect(p).unwrap().1.files[0];
+    assert_eq!(rename.old.as_deref(), Some(Path::new("old")));
+    assert!(
+        patch(p, rename, Kind::Staged, Options::default())
+            .unwrap()
+            .contains("rename to new")
+    );
+    git(p, &["commit", "-m", "move"]);
+    git(p, &["switch", "-c", "side"]);
+    for content in ["side", "main"] {
+        fs::write(p.join("new"), content).unwrap();
+        git(p, &["commit", "-am", content]);
+        git(p, &["switch", "main"]);
+    }
+    assert!(
+        !Command::new("git")
+            .args(["merge", "side"])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .current_dir(p)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let conflict = &inspect(p).unwrap().1.files[0];
+    assert!(conflict.conflict);
+    assert!(
+        patch(p, conflict, Kind::Unstaged, Options::default())
+            .unwrap_err()
+            .contains("Conflict")
+    );
+}

@@ -14,23 +14,23 @@ to push this project.
 
 ### First checkpoint — repository status
 
-- [ ] **TUI** Open the current directory or a supplied path, including a subdirectory of a worktree.
-- [ ] Explain how to recover when Git is missing or the path is outside a repository.
-- [ ] Show the repository name, worktree path, current branch, and changed-file count.
-- [ ] Distinguish a clean tree, a branch with no commits, and a detached HEAD.
-- [ ] List added, modified, renamed, deleted, untracked, and conflicted paths.
-- [ ] **TUI** Show index and worktree status independently, including both changes on the same path.
-- [ ] **TUI** Navigate with the keyboard, show key hints, resize the view, and restore the terminal on exit.
-- [ ] Refresh after external edits while retaining the selected file if it still exists.
+- [x] **TUI** Open the current directory or a supplied path, including a subdirectory of a worktree.
+- [x] Explain how to recover when Git is missing or the path is outside a repository.
+- [x] Show the repository name, worktree path, current branch, and changed-file count.
+- [x] Distinguish a clean tree, a branch with no commits, and a detached HEAD.
+- [x] List added, modified, renamed, deleted, untracked, and conflicted paths.
+- [x] **TUI** Show index and worktree status independently, including both changes on the same path.
+- [x] **TUI** Navigate with the keyboard, show key hints, resize the view, and restore the terminal on exit.
+- [x] Refresh after external edits while retaining the selected file if it still exists.
 
 ### Second checkpoint — review a patch
 
-- [ ] Select a file to see a scrollable unified diff with line numbers and hunk headers.
-- [ ] **TUI** Switch between the staged and unstaged patches for a partially staged file.
-- [ ] Preview new files and explain why a binary, conflicted, or oversized file has no ordinary patch.
-- [ ] Show both the old and new paths of a rename.
-- [ ] Filter the file list by path or change type and clear all filters.
-- [ ] **TUI** Keep navigation responsive and ignore stale diff results after the selection changes.
+- [x] Select a file to see a scrollable unified diff with line numbers and hunk headers.
+- [x] **TUI** Switch between the staged and unstaged patches for a partially staged file.
+- [x] Preview new files and explain why a binary, conflicted, or oversized file has no ordinary patch.
+- [x] Show both the old and new paths of a rename.
+- [x] Filter the file list by path or change type and clear all filters.
+- [x] **TUI** Keep navigation responsive and ignore stale diff results after the selection changes.
 
 **Milestone check.** Open a disposable repository offline with a partially staged
 file. Inspect both patches, refresh, resize, and quit. Verify that the index,
