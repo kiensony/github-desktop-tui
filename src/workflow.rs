@@ -157,15 +157,6 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
             }
             Step::Watch(_) => return Err("Configure fetch from the session.".into()),
             Step::Interactive(args) => {
-                use crossterm::{
-                    cursor::Show,
-                    execute,
-                    terminal::{EnterAlternateScreen, enable_raw_mode},
-                };
-                let mut out = std::io::stdout();
-                execute!(out, crossterm::event::DisableBracketedPaste, Show)
-                    .and_then(|_| ratatui::try_restore())
-                    .map_err(|_| "Cannot restore terminal.")?;
                 let mut process = if args[0] == "gh" && args.get(1).is_some_and(|arg| arg == "auth")
                 {
                     crate::github::accounts::auth_command(&args[1..])
@@ -174,19 +165,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                     cmd.args(&args[1..]);
                     cmd
                 };
-                let result = process.current_dir(&plan.root).status();
-                enable_raw_mode()
-                    .and_then(|_| {
-                        execute!(
-                            out,
-                            EnterAlternateScreen,
-                            crossterm::event::EnableBracketedPaste
-                        )
-                    })
-                    .map_err(|_| "Cannot reopen terminal.")?;
-                if !result.is_ok_and(|s| s.success()) {
-                    return Err("External command failed. Check executable and permissions.".into());
-                }
+                interactive(process.current_dir(&plan.root))?;
             }
 
             Step::GhAt(dir, args) => {
@@ -225,4 +204,43 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
         }
     }
     Ok(draft)
+}
+#[cfg(test)]
+#[test]
+fn external_program_requires_an_active_terminal_session() {
+    let mut command = std::process::Command::new("unused");
+    assert!(interactive(&mut command).unwrap_err().contains("terminal"));
+}
+
+pub(crate) fn interactive(process: &mut std::process::Command) -> Result<(), String> {
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal()
+        || !std::io::stdout().is_terminal()
+        || !crossterm::terminal::is_raw_mode_enabled().unwrap_or(false)
+    {
+        return Err("This action requires an active terminal.".into());
+    }
+    use crossterm::{
+        cursor::Show,
+        execute,
+        terminal::{EnterAlternateScreen, enable_raw_mode},
+    };
+    let mut out = std::io::stdout();
+    execute!(out, crossterm::event::DisableBracketedPaste, Show)
+        .and_then(|_| ratatui::try_restore())
+        .map_err(|_| "Cannot restore terminal.")?;
+    let result = process.status();
+    enable_raw_mode()
+        .and_then(|_| {
+            execute!(
+                out,
+                EnterAlternateScreen,
+                crossterm::event::EnableBracketedPaste
+            )
+        })
+        .map_err(|_| "Cannot reopen terminal.")?;
+    if !result.is_ok_and(|s| s.success()) {
+        return Err("External command failed. Check executable and permissions.".into());
+    }
+    Ok(())
 }
