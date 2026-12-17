@@ -191,3 +191,52 @@ fn ignore_escapes_globs_and_prevents_symlink_writes() {
     assert!(review(&app, "ignore *.tmp").is_err());
     assert!(review(&app, "unknown").is_err());
 }
+#[test]
+fn confirmed_changes_preserve_partial_edits_and_reject_stale_content() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    let file = p.join("a");
+    fs::write(&file, "a\nb\nc\n").unwrap();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let apply = |app: &mut App, cmd: &str| {
+        let plan = review(app, cmd).unwrap();
+        execute(app, &plan).unwrap();
+        app.update(Action::Refresh(inspect(p).unwrap().1))
+    };
+    apply(&mut app, "stage");
+    apply(&mut app, "unstage");
+    assert!(git(p, &["ls-files"]).is_empty());
+    apply(&mut app, "stage all");
+    app.draft = "first\n\nBody".into();
+    apply(&mut app, "commit");
+    assert_eq!(git(p, &["log", "-1", "--format=%s"]), b"first\n");
+    fs::write(&file, "a\nextra\nb\nc\nother\n").unwrap();
+    let req = app.update(Action::Refresh(inspect(p).unwrap().1)).unwrap();
+    let view = diff::patch(p, &req.file, req.kind, req.opts).unwrap();
+    app.update(Action::Loaded(req, Ok(view)));
+    app.scroll = 6;
+    apply(&mut app, "stage line");
+    assert_eq!(git(p, &["show", ":a"]), b"a\nextra\nb\nc\n");
+    let plan = review(&app, "discard").unwrap();
+    fs::write(&file, "newer\n").unwrap();
+    assert!(execute(&app, &plan).is_err());
+    assert_eq!(fs::read(&file).unwrap(), b"newer\n");
+    apply(&mut app, "discard");
+    assert_eq!(fs::read(&file).unwrap(), b"a\nextra\nb\nc\n");
+    app.draft = "second".into();
+    apply(&mut app, "commit");
+    app.draft = "corrected".into();
+    apply(&mut app, "amend");
+    assert_eq!(git(p, &["log", "-1", "--format=%s"]), b"corrected\n");
+    apply(&mut app, "undo");
+    assert_eq!(git(p, &["log", "-1", "--format=%s"]), b"first\n");
+    assert_eq!(git(p, &["show", ":a"]), b"a\nextra\nb\nc\n");
+    apply(&mut app, "ignore *.local");
+    assert_eq!(fs::read(p.join(".gitignore")).unwrap(), b"*.local\n");
+}

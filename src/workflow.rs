@@ -1,3 +1,49 @@
+/// Called only after explicit confirmation. Compare the complete plan,
+/// including non-displayed object IDs, before the first mutation.
+pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
+    use std::{fs::OpenOptions, io::Write};
+    let plan = review(app, &shown.title)?;
+    if plan != *shown {
+        return Err("Review expired. Refresh and check the updated selection.".into());
+    }
+    let draft = if plan.title == "undo" {
+        Some(
+            String::from_utf8_lossy(&run_git(
+                &plan.root,
+                &["log", "-1", "--format=%B"],
+                None,
+                1 << 20,
+            )?)
+            .trim_end()
+            .into(),
+        )
+    } else if matches!(plan.title.as_str(), "amend" | "commit") {
+        Some(String::new())
+    } else {
+        None
+    };
+    for step in plan.steps {
+        match step {
+            Step::Git(args, input) => {
+                run_git(
+                    &plan.root,
+                    &args,
+                    (!input.is_empty()).then_some(input.as_slice()),
+                    8 << 20,
+                )?;
+            }
+            Step::Ignore(rule) => {
+                OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(plan.root.join(".gitignore"))
+                    .and_then(|mut file| file.write_all(rule.as_bytes()))
+                    .map_err(|_| "Cannot update .gitignore. Check permissions.")?;
+            }
+        }
+    }
+    Ok(draft)
+}
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
