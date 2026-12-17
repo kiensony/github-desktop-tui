@@ -47,3 +47,38 @@ fn discovers_nested_worktree_without_touching_index() {
     git(p, &["switch", "--detach"]);
     assert!(matches!(inspect(p).unwrap().1.branch, Branch::Detached(_)));
 }
+#[test]
+fn patches_are_literal_and_separate() {
+    use diff::*;
+    let d = repo();
+    let p = d.path();
+    for file in ["-*.txt", "-other.txt"] {
+        fs::write(p.join(file), file).unwrap();
+    }
+    git(p, &["add", "--all"]);
+    fs::write(p.join("-*.txt"), "work").unwrap();
+    let get = |kind| {
+        patch(
+            p,
+            inspect(p)
+                .unwrap()
+                .1
+                .files
+                .iter()
+                .min_by_key(|f| &f.path)
+                .unwrap(),
+            kind,
+            Options::default(),
+        )
+    };
+    let index = get(Kind::Staged).unwrap();
+    let work = get(Kind::Unstaged).unwrap();
+    assert!(index.contains("+-*.txt") && !index.contains("other") && !index.contains("work"));
+    assert!(work.contains("+work") && work.contains("--*.txt"));
+    fs::write(p.join("!"), "preview").unwrap();
+    assert!(get(Kind::Unstaged).unwrap().contains("+preview"));
+    fs::write(p.join("!"), [0, 42]).unwrap();
+    assert!(get(Kind::Unstaged).unwrap().contains("Binary"));
+    fs::write(p.join("!"), vec![65; 2 << 20]).unwrap();
+    assert!(get(Kind::Unstaged).unwrap_err().contains("large"));
+}
