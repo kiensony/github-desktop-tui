@@ -36,7 +36,7 @@ fn main() -> Result<(), String> {
         println!(
             "github-desktop-tui [WORKTREE]\n  --clone OWNER/NAME NEW_DIR\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n\
              \nRun without a worktree to use the welcome screen.\n\
-             m or F10 menu   o open repository   l clone from GitHub   A accounts\n\
+             m or F10 menu   o open repository   l clone from GitHub   A accounts   p preferences\n\
              {}\n\
              Ctrl-S reviews a draft. Ctrl-Y confirms the displayed action. Esc cancels.\n\
              \n{}\n\
@@ -482,6 +482,10 @@ fn main() -> Result<(), String> {
                             Err(e) => app.notice = e,
                         },
                         Workflow::Command(command) => {
+                            if matches!(command.as_str(), "preferences" | "models") {
+                                app.open_model_preferences();
+                                continue;
+                            }
                             if command == "ai" {
                                 if app.status.is_none() {
                                     app.notice = "Open a repository first.".into();

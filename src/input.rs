@@ -28,7 +28,7 @@ pub fn capture(enabled: bool) -> std::io::Result<()> {
 pub const HINTS: &str = "q quit  ? help  Space check  c commit  g AI  Ctrl-A all  i staged  Tab focus  s staged/work  / filter";
 pub const MOUSE_HINTS: &str = "Click controls and checkboxes, scroll panes or drag ◀▶ to resize.
 [ ] resize files • { } resize split diff • \\ reset both";
-pub const HELP: &str = "m or F10 menu • o open repository • l clone • A accounts • g AI draft\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
+pub const HELP: &str = "m or F10 menu • o open repository • l clone • A accounts • g AI draft • p Preferences\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
@@ -279,6 +279,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         let last = chooser.choices().len().saturating_sub(1);
         match code {
             Esc | Char('q') => app.chooser = None,
+            Char('p') => return Command("preferences".into()),
             Up | Char('k') => chooser.selected = chooser.selected.saturating_sub(1),
             Down | Char('j') => chooser.selected = (chooser.selected + 1).min(last),
             Home => chooser.selected = 0,
@@ -311,6 +312,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
             app.review_pan = 0;
         }
         match code {
+            Char('p') if plan.title == "settings" => return Command("preferences".into()),
             Right => app.review_pan = app.review_pan.saturating_add(16),
             Left => app.review_pan = app.review_pan.saturating_sub(16),
             Esc | Char('q') => {
@@ -470,7 +472,8 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     if app.editing.is_some() || app.help {
         return Pass;
     }
-    if app.status.is_none() && !matches!(code, Char('o' | 'l' | 'A' | 'q' | '?' | ':') | Esc) {
+    if app.status.is_none() && !matches!(code, Char('o' | 'l' | 'A' | 'p' | 'q' | '?' | ':') | Esc)
+    {
         if code == Char('c') && ctrl {
             return Pass;
         }
@@ -479,6 +482,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     match code {
         Char('l') => return Clone("github.com".into()),
+        Char('p') => return Command("preferences".into()),
         Char('A') => {
             app.accounts = Some(Default::default());
             return Accounts(None);

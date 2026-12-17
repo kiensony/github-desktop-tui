@@ -68,6 +68,30 @@ fn model_changes_update_the_picker_and_keep_defaults_stable_on_edit_or_removal()
 }
 
 impl App {
+    /// Keep the picker or settings view intact so Esc can return to it.
+    pub fn open_model_preferences(&mut self) {
+        let mut panel = ModelPreferences::default();
+        match Models::load(&self.models_file) {
+            Ok(models) => {
+                panel.selected = self
+                    .chooser
+                    .as_ref()
+                    .filter(|picker| {
+                        picker.models == models
+                            && (1..=models.saved.len()).contains(&picker.selected)
+                    })
+                    .map_or_else(
+                        || models.preferred.map_or(0, |i| i + 1),
+                        |picker| picker.selected,
+                    );
+                panel.models = models;
+            }
+            Err(error) => panel.notice = error,
+        }
+        self.armed = false;
+        self.model_preferences = Some(panel);
+    }
+
     /// Publish a preference to the open picker only after its file is saved.
     pub fn change_model(&mut self, change: ModelChange) -> Result<(), String> {
         const MISSING: &str = "Select an existing saved model.";
@@ -132,4 +156,56 @@ impl App {
         self.armed = false;
         Ok(())
     }
+}
+
+#[test]
+fn opening_preferences_restores_the_default_and_follows_a_selected_saved_row() {
+    use crate::ai::Chooser;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("models.json");
+    let mut app = App {
+        models_file: file.clone(),
+        ..Default::default()
+    };
+    app.open_model_preferences();
+    assert!(
+        app.model_preferences
+            .as_ref()
+            .unwrap()
+            .models
+            .saved
+            .is_empty()
+    );
+    assert!(!file.exists());
+    let models = Models {
+        saved: vec![
+            Model {
+                id: "one".into(),
+                ..Default::default()
+            },
+            Model {
+                id: "two".into(),
+                ..Default::default()
+            },
+        ],
+        preferred: Some(1),
+    }
+    .save(&file, &Models::default())
+    .unwrap();
+    app.open_model_preferences();
+    assert_eq!(app.model_preferences.as_ref().unwrap().selected, 2);
+    app.chooser = Some(Chooser {
+        models,
+        selected: 1,
+        ..Default::default()
+    });
+    app.open_model_preferences();
+    assert_eq!(app.model_preferences.as_ref().unwrap().selected, 1);
+    assert!(app.chooser.is_some());
+    std::fs::write(&file, b"invalid").unwrap();
+    app.open_model_preferences();
+    let panel = app.model_preferences.as_ref().unwrap();
+    assert!(panel.notice.contains("models.json"));
+    assert!(panel.models.saved.is_empty());
+    assert_eq!(std::fs::read(&file).unwrap(), b"invalid");
 }

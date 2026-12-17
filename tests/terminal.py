@@ -1,5 +1,6 @@
 """Run after cargo build on Unix. Only uses temporary repositories."""
 import codecs
+import json
 import os
 import pty
 import re
@@ -300,7 +301,17 @@ esac
     before_ai = snapshot()
     config = Path(env["XDG_CONFIG_HOME"]) / "github-desktop-tui" / "models.json"
     config.parent.mkdir(exist_ok=True)
-    config.write_text('{"saved":[{"id":"demo:1b"}],"preferred":0}')
+    with tempfile.TemporaryDirectory() as outside:
+        session([(b"", b"No repository"), (click(3, 0), b"Preferences"),
+                 (click(9, 8), b"AI models"), (click(7, 2), b"Model ID"),
+                 (b"demo:1b", b"demo:1b"), (click(17, 23), b"Model saved as default"),
+                 (click(2, 23), b"No repository")], cwd=outside)
+    saved = json.loads(config.read_text())
+    assert saved["saved"][0]["id"] == "demo:1b" and saved["preferred"] == 0
+    session([(b"", b"AI draft"), (b"p", b"demo:1b"), (b"\x1b", b"Changes"),
+             (b":preferences\r", b"AI models"), (b"\x1b", b"Changes"),
+             (b":settings\r", b"desktop.appearance"), (b"p", b"AI models"),
+             (b"\x1b", b"desktop.appearance"), (b"\x1b", b"Changes")])
     session([(b"", b"AI draft"), (b"g", b"Default"), (b"\r", b"127.0.0.1:11434"),
              (b"\x19", b"Local test draft"), (b"\x1b", b"Edit draft")])
     assert before_ai == snapshot()

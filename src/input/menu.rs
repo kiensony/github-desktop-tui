@@ -27,6 +27,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
             ("Open in editor", "", Command("editor")),
             ("Show in file manager", "", Command("folder")),
             ("Open shell", "", Command("shell")),
+            ("Preferences…", "p", Global('p')),
             ("Quit", "q", Global('q')),
         ],
     ),

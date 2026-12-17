@@ -26,7 +26,11 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
         return;
     }
     let Some(chooser) = &app.chooser else { return };
-    let hints = "Esc cancel  Enter review patch  ↑↓ choose provider";
+    let hints = if area.width >= 65 {
+        "Esc cancel  p Preferences  Enter review patch  ↑↓ choose provider"
+    } else {
+        "Esc  p Preferences  Enter review"
+    };
     mouse.shortcuts(footer, hints);
     frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
     let scope = if app.checked {

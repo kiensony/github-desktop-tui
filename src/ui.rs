@@ -525,7 +525,9 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         }
     } else if let Some(plan) = &app.review {
         if plan.steps.is_empty() {
-            if plan.title.starts_with("history") {
+            if plan.title == "settings" {
+                buttons("Esc back  p AI models  j/k scroll")
+            } else if plan.title.starts_with("history") {
                 buttons("Esc back  j/k select top  Enter details")
             } else if plan.title.split_whitespace().next() == Some("repos") {
                 buttons("Esc back  j/k select top  Enter open repository")
@@ -543,7 +545,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     } else if app.help {
         buttons("Esc close help")
     } else if app.status.is_none() && app.notice.is_empty() {
-        buttons("q quit  o Open repository  A Accounts  ? help")
+        buttons("q quit  o Open repository  A Accounts  p Preferences  ? help")
     } else if !app.notice.is_empty() {
         format!("{}  {}", buttons("q quit"), safe(&app.notice))
     } else {
