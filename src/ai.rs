@@ -342,7 +342,7 @@ const INSTRUCTIONS: &str = "Write a concise Git commit message for the supplied 
 const GENERATION_TIMEOUT: Duration = Duration::from_secs(180);
 pub const MAX_PATCH: usize = 16 * 1024;
 
-pub fn ollama(model: &str, diff: &str, cancel: &AtomicBool) -> Result<String, String> {
+fn ollama(model: &str, diff: &str, cancel: &AtomicBool) -> Result<String, String> {
     if !installed(cancel)?.iter().any(|s| s == model) {
         return Err("Select a currently installed local text model.".into());
     }
@@ -425,7 +425,7 @@ echo 'Handle empty cart'
 
 /// Give gh copilot a private working directory and only one reviewed
 /// attachment. No diff is placed in argv, shell commands or the prompt.
-pub fn copilot(diff: &str, cancel: &AtomicBool) -> Result<String, String> {
+fn copilot(diff: &str, cancel: &AtomicBool) -> Result<String, String> {
     use std::os::unix::fs::PermissionsExt;
     const PREPARE: &str = "Cannot prepare a private Copilot attachment.";
     let private = tempfile::Builder::new()
@@ -487,4 +487,40 @@ pub fn copilot(diff: &str, cancel: &AtomicBool) -> Result<String, String> {
         }
     })?;
     clean_message(std::str::from_utf8(&data).map_err(|_| "Invalid Copilot response.")?)
+}
+
+pub struct Generation {
+    pub reviewed: crate::workflow::Review,
+    pub cancel: std::sync::Arc<AtomicBool>,
+    pub worker: thread::JoinHandle<Result<String, String>>,
+}
+
+/// Start only from an accepted AI review. Rebuild from Git immediately
+/// before dispatch so an edit during review cannot be sent silently.
+pub fn start(
+    app: &crate::app::App,
+    reviewed: crate::workflow::Review,
+) -> Result<Generation, String> {
+    let [crate::workflow::Step::Generate { provider, patch }] = reviewed.steps.as_slice() else {
+        return Err("Review an AI message request first.".into());
+    };
+    if crate::workflow::review(app, &reviewed.title)? != reviewed {
+        return Err("The patch changed. Review it again before sending.".into());
+    }
+    let provider = provider.clone();
+    let patch = patch.clone();
+    let cancel = std::sync::Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    let worker = thread::Builder::new()
+        .name("commit-message".into())
+        .spawn(move || match provider {
+            Provider::Copilot => copilot(&patch, &flag),
+            Provider::Ollama(model) => ollama(&model, &patch, &flag),
+        })
+        .map_err(|_| "Cannot start the AI worker.")?;
+    Ok(Generation {
+        reviewed,
+        cancel,
+        worker,
+    })
 }

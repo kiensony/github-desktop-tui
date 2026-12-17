@@ -1363,3 +1363,27 @@ fn ai_review_discloses_only_the_selected_patch_and_never_commits() {
     fs::write(p.join("second"), [0, 1, 2]).unwrap();
     assert!(review(&app, "ai copilot").is_err());
 }
+#[test]
+fn ai_worker_refuses_edits_after_the_send_review() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        ai,
+        app::{Action, App},
+        workflow::review,
+    };
+    fs::write(p.join("new"), "draft input\n").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.checked = true;
+    app.marked.insert("new".into());
+    app.draft = "unfinished".into();
+    let plan = review(&app, "ai ollama synthetic").unwrap();
+    fs::write(p.join("new"), "different text\n").unwrap();
+    assert!(ai::start(&app, plan).is_err());
+    assert!(ai::start(&app, review(&app, "commit").unwrap()).is_err());
+    assert_eq!(app.draft, "unfinished");
+    assert!(!p.join(".git/index").exists());
+}
