@@ -202,6 +202,9 @@ with tempfile.TemporaryDirectory() as directory:
     session([(b"", b"editor-test"), (b":edit\r", b"Ctrl-Y"), (b"\x19", b"Completed")], handoffs=1)
     session([(b"", b"editor-test"), (b":copy name\r", b"Ctrl-Y"), (b"\x19", b"\x1b]52;c;")])
     session([(b"", b"editor-test"), (b"h", b"saved"), (b"\r", b"Author"), (b"\x1b", b"saved"), (b"\x1b", b"Changes")])
+    session([(b"", b"editor-test"), (click(8, 0), b"Commit history"),
+             (click(11, 2), b"saved"), (click(8, 5), b"Author"),
+             (click(3, 23), b"initial"), (click(3, 23), b"Changes")])
     git("add", "partial")
     hook = repo / ".git/hooks/pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n")

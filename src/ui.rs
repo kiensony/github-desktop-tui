@@ -2,6 +2,7 @@ mod accounts;
 mod ai;
 mod clone;
 mod picker;
+mod review;
 mod welcome;
 use crate::{
     app::App,
@@ -497,57 +498,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             };
             confirmation(frame, bottom, mouse, label, app.armed);
         }
-        let body = if review.title == "Image" && body.width >= 76 && body.height >= 12 && !app.plain
-        {
-            let [text, images] =
-                Layout::vertical([Constraint::Length(6), Constraint::Min(0)]).areas(body);
-            let panes = Layout::horizontal([Constraint::Percentage(50); 2]).areas::<2>(images);
-            for (i, pane) in panes.into_iter().enumerate() {
-                frame.render_widget(
-                    Paragraph::new(app.images[i].clone())
-                        .block(Block::bordered().title(if i == 0 { "Before" } else { "After" })),
-                    pane,
-                );
-            }
-            text
-        } else {
-            body
-        };
-        let rows: Vec<_> = review
-            .body
-            .lines()
-            .skip(app.page)
-            .take(body.height.into())
-            .map(|s| {
-                let line = Line::from(safe(s));
-                if s.starts_with('+') {
-                    line.green()
-                } else if s.starts_with('-') || s.starts_with("WARNING") {
-                    line.red()
-                } else {
-                    line
-                }
-            })
-            .collect();
-        let title = if review.steps.is_empty() {
-            "View"
-        } else {
-            "Review"
-        };
-        let preview = Paragraph::new(rows);
-        let preview = if app.review_pan == 0 {
-            preview.wrap(Wrap { trim: false })
-        } else {
-            preview.scroll((0, app.review_pan))
-        };
-        frame.render_widget(
-            preview.block(
-                Block::bordered()
-                    .title(format!(" {title} • {} ", safe(&review.title)))
-                    .border_style(Style::new().yellow()),
-            ),
-            body,
-        );
+        review::render_review(frame, body, app, review, mouse);
         return;
     }
     if app.composing {

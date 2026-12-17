@@ -20,6 +20,7 @@ pub(crate) enum Target {
     Files(usize),
     Picker(usize),
     Recent(usize),
+    ReviewRow(usize),
     Repository(usize),
     Account(usize),
     Provider(usize),
@@ -150,6 +151,10 @@ impl Mouse {
                         }
                     }
                     Target::Patch => app.focus_patch = true,
+                    Target::ReviewRow(index) => {
+                        app.page = index;
+                        return Response::Key(KeyCode::Enter.into());
+                    }
                     Target::Recent(index) => {
                         app.command = Some(format!("open {}", index + 1));
                         return Response::Key(KeyCode::Enter.into());
@@ -302,6 +307,46 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn wrapped_history_and_panned_recent_rows_follow_their_source_index() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        let status = parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap();
+        app.review = Some(crate::workflow::Review {
+            title: "history".into(),
+            status,
+            root: "/work".into(),
+            steps: vec![],
+            guard: vec![],
+            body: format!("010101 first\n222222 {}\n333333 third", "w".repeat(130)),
+        });
+        app.page = 1;
+        let choose = |app: &mut App, mouse: &mut Mouse, y| match send(
+            app,
+            mouse,
+            Down(MouseButton::Left),
+            5,
+            y,
+        ) {
+            Response::Key(k) if k.code == KeyCode::Enter => app.page,
+            _ => usize::MAX,
+        };
+        let mut t = Terminal::new(TestBackend::new(100, 18)).unwrap();
+        t.draw(|frame| crate::ui::render(frame, &app)).unwrap();
+        let third = (4..16)
+            .find(|&y| t.backend().buffer()[(1, y)].symbol() == "3")
+            .unwrap();
+        assert!(third > 5);
+        assert_eq!(choose(&mut app, &mut mouse, third - 1), 1);
+        assert_eq!(choose(&mut app, &mut mouse, third), 2);
+        app.page = 1;
+        app.review_pan = 16;
+        app.review.as_mut().unwrap().title = "repos".into();
+        assert_eq!(choose(&mut app, &mut mouse, 5), 2);
+        app.review.as_mut().unwrap().title = "discard".into();
+        assert_eq!(choose(&mut app, &mut mouse, 4), usize::MAX);
     }
 
     #[test]
