@@ -147,6 +147,7 @@ with tempfile.TemporaryDirectory() as directory:
     cli = commands / "gh"
     cli.write_text("""#!/bin/sh
 case "$*" in
+  "help copilot") echo 'Runs the GitHub Copilot CLI via gh copilot' ;;
   "copilot -- "*)
       test -f changes.txt && grep -q '+editor-test' changes.txt || exit 3
       echo 'Generate sample change' ;;

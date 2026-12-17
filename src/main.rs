@@ -178,11 +178,17 @@ fn main() -> Result<(), String> {
                     .is_some_and(|job| job.is_finished())
                 && let Some(job) = chooser.loading.take()
             {
-                match job
+                let (copilot, local) = job
                     .join()
-                    .unwrap_or_else(|_| Err("Model discovery stopped.".into()))
-                {
-                    Ok(list) => chooser.local = list,
+                    .unwrap_or_else(|_| (false, Err("Model discovery stopped.".into())));
+                chooser.unavailable = !copilot;
+                match local {
+                    Ok(list) => {
+                        if !copilot && !list.is_empty() {
+                            chooser.selected = 1;
+                        }
+                        chooser.local = list;
+                    }
                     Err(e) => chooser.notice = e,
                 }
                 dirty = true;
@@ -411,8 +417,10 @@ fn main() -> Result<(), String> {
                                 }
                                 app.chooser = Some(github_desktop_tui::ai::Chooser {
                                     loading: Some(thread::spawn(|| {
-                                        github_desktop_tui::ai::installed(
-                                            &std::sync::atomic::AtomicBool::new(false),
+                                        use github_desktop_tui::ai::{has_copilot, installed};
+                                        (
+                                            has_copilot(),
+                                            installed(&std::sync::atomic::AtomicBool::new(false)),
                                         )
                                     })),
                                     ..Default::default()

@@ -38,7 +38,7 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App) {
         footer,
     );
     let scope = if app.checked {
-        format!("{} checked files • full working edits", app.marked.len())
+        format!("{} checked • full working edits", app.marked.len())
     } else {
         "Staged changes".into()
     };
@@ -49,7 +49,14 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App) {
     ])
     .areas(inner);
     frame.render_widget(Paragraph::new(scope).bold(), title);
-    let names = std::iter::once("GitHub Copilot  •  online".to_owned()).chain(
+    let hosted = if chooser.loading.is_some() {
+        "Checking providers…"
+    } else if chooser.unavailable {
+        "GitHub Copilot  •  unavailable"
+    } else {
+        "GitHub Copilot  •  online"
+    };
+    let names = std::iter::once(hosted.to_owned()).chain(
         chooser
             .local
             .iter()
@@ -72,7 +79,9 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App) {
         .collect();
     frame.render_widget(Paragraph::new(rows), list);
     let mut lines = vec![
-        Line::from(if chooser.selected == 0 {
+        Line::from(if chooser.unavailable && chooser.selected == 0 {
+            "Install a current GitHub CLI with gh copilot, or choose an Ollama model."
+        } else if chooser.selected == 0 {
             "Requires gh copilot, GitHub sign-in and Copilot access."
         } else {
             "Local Ollama server  •  127.0.0.1:11434"

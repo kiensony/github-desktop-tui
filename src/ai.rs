@@ -525,10 +525,61 @@ pub fn start(
     })
 }
 
+type Discovery = (bool, Result<Vec<String>, String>);
+
 #[derive(Default)]
 pub struct Chooser {
+    pub unavailable: bool,
     pub selected: usize,
     pub local: Vec<String>,
-    pub loading: Option<thread::JoinHandle<Result<Vec<String>, String>>>,
+    pub loading: Option<thread::JoinHandle<Discovery>>,
     pub notice: String,
+}
+#[cfg(test)]
+#[test]
+fn provider_discovery_handles_gh_versions_that_exit_success_for_unknown_help() {
+    use std::os::unix::fs::PermissionsExt;
+    if std::env::var_os("GDT_TEST_COPILOT_HELP").is_some() {
+        assert_eq!(
+            has_copilot(),
+            std::env::var_os("GDT_TEST_SUPPORTED").is_some()
+        );
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("gh");
+    std::fs::write(&path,r#"#!/bin/sh
+test "$*" = "help copilot" || exit 3
+if [ -n "$GDT_TEST_SUPPORTED" ]; then echo "Runs the GitHub Copilot CLI"; echo "gh copilot [flags]"; else echo "Unknown help topic [copilot]" >&2; fi
+"#).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.arg("provider_discovery_handles_gh")
+        .env("GDT_TEST_COPILOT_HELP", "1")
+        .env("PATH", d.path());
+    assert!(cmd.output().unwrap().status.success());
+    assert!(
+        cmd.env("GDT_TEST_SUPPORTED", "1")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+/// gh help is local and never launches or downloads the Copilot CLI.
+/// Older gh can exit zero for an unknown help topic.
+pub fn has_copilot() -> bool {
+    let mut cmd = crate::github::accounts::auth_command(&["help", "copilot"]);
+    run_limited(
+        &mut cmd,
+        &[],
+        &AtomicBool::new(false),
+        32 << 10,
+        Duration::from_secs(3),
+    )
+    .is_ok_and(|out| {
+        let text = String::from_utf8_lossy(&out);
+        text.contains("gh copilot") && text.contains("Copilot CLI")
+    })
 }

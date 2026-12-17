@@ -165,6 +165,9 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
             Down | Char('j') => chooser.selected = (chooser.selected + 1).min(chooser.local.len()),
             Home => chooser.selected = 0,
             End => chooser.selected = chooser.local.len(),
+            Enter if chooser.loading.is_some() || chooser.unavailable && chooser.selected == 0 => {
+                return Stay;
+            }
             Enter => {
                 let command = if chooser.selected == 0 {
                     "ai copilot".into()
