@@ -38,24 +38,44 @@ pub struct Saved {
     pub alias: String,
     pub group: String,
     pub draft: String,
+    pub before_ai: Option<String>,
+    pub checks: Option<Checks>,
+}
+pub struct Checks {
+    branch: crate::git::status::Branch,
+    oid: Option<String>,
+    paths: std::collections::BTreeSet<PathBuf>,
 }
 impl App {
     pub fn open_repository(&mut self, dir: &std::path::Path) -> Result<Option<Request>, String> {
         let (root, status) = crate::git::inspect(dir)?;
         let mut recent = std::mem::take(&mut self.recent);
         if !self.root.as_os_str().is_empty() {
-            if let Some(current) = recent.iter_mut().find(|r| r.path == self.root) {
-                current.draft = std::mem::take(&mut self.draft);
+            let row = recent
+                .iter()
+                .position(|r| r.path == self.root)
+                .unwrap_or_else(|| {
+                    recent.insert(
+                        0,
+                        Saved {
+                            path: self.root.clone(),
+                            ..Saved::default()
+                        },
+                    );
+                    0
+                });
+            let current = &mut recent[row];
+            current.draft = std::mem::take(&mut self.draft);
+            current.before_ai = self.before_ai.take();
+            current.checks = if self.checked {
+                self.status.as_ref().map(|s| Checks {
+                    branch: s.branch.clone(),
+                    oid: s.oid.clone(),
+                    paths: std::mem::take(&mut self.marked),
+                })
             } else {
-                recent.insert(
-                    0,
-                    Saved {
-                        path: self.root.clone(),
-                        draft: std::mem::take(&mut self.draft),
-                        ..Saved::default()
-                    },
-                );
-            }
+                None
+            };
         }
         let mut entry = if let Some(i) = recent.iter().position(|r| r.path == root) {
             recent.remove(i)
@@ -66,10 +86,28 @@ impl App {
             }
         };
         let draft = std::mem::take(&mut entry.draft);
+        let before_ai = entry.before_ai.take();
+        let checked = entry.checks.is_some();
+        let mut notice = String::new();
+        let marked = match entry.checks.take() {
+            Some(checks) if checks.branch == status.branch && checks.oid == status.oid => {
+                checks.paths
+            }
+            Some(_) => {
+                notice =
+                    "HEAD changed. Recheck files with Space or press i for staged changes.".into();
+                Default::default()
+            }
+            None => Default::default(),
+        };
         recent.insert(0, entry);
         *self = Self {
             root,
             draft,
+            before_ai,
+            checked,
+            marked,
+            notice,
             recent,
             watches: std::mem::take(&mut self.watches),
             generation: self.generation,
@@ -230,6 +268,7 @@ fn persist_only_paths_in_a_private_recent_list() {
         draft: "unfinished".into(),
         group: "Work".into(),
         alias: "demo".into(),
+        ..Saved::default()
     });
     app.save_recent(&file).unwrap();
     assert_eq!(std::fs::read(&file).unwrap(), b"/example path\0");

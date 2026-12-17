@@ -1429,3 +1429,27 @@ fn finished_ai_results_preserve_cancelled_or_stale_drafts_and_never_write_git() 
     assert_eq!(app.draft, "new draft");
     assert!(app.notice.contains("changed"));
 }
+#[test]
+fn repository_switch_restores_checks_only_for_the_same_head() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::app::App;
+    let other = repo();
+    let mut app = App::default();
+    fs::write(p.join("work"), "new").unwrap();
+    app.open_repository(p).unwrap();
+    app.checked = true;
+    app.marked.insert("work".into());
+    app.draft = "AI draft".into();
+    app.before_ai = Some("prior".into());
+    app.open_repository(other.path()).unwrap();
+    assert!(app.marked.is_empty() && !app.checked && app.before_ai.is_none());
+    app.open_repository(p).unwrap();
+    assert!(app.checked && app.marked.contains(Path::new("work")));
+    assert_eq!(app.before_ai.as_deref(), Some("prior"));
+    app.open_repository(other.path()).unwrap();
+    git(p, &["commit", "--allow-empty", "-m", "moved"]);
+    app.open_repository(p).unwrap();
+    assert!(app.checked && app.marked.is_empty() && app.draft == "AI draft");
+}
