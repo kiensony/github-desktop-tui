@@ -2,6 +2,7 @@ mod accounts;
 mod ai;
 mod clone;
 mod picker;
+mod welcome;
 use crate::{
     app::App,
     git::status::Branch,
@@ -441,49 +442,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     } else if let Some(status) = &app.status {
         (&app.root, status)
     } else {
-        let mut lines = vec![
-            "GitHub Desktop TUI".bold().cyan().into(),
-            "No repository open".bold().into(),
-            Line::default(),
-            Line::from(vec![
-                " o  ".black().on_green().bold(),
-                "  Open repository  Ctrl-O".bold(),
-            ]),
-        ];
-        lines.push(Line::from(vec![
-            " A  ".black().on_cyan().bold(),
-            "  GitHub accounts".bold(),
-        ]));
-        lines.push(Line::from(vec![
-            " l  ".black().on_cyan().bold(),
-            "  Clone repository".bold(),
-        ]));
-        if app.help {
-            lines.push(
-                "Type or paste a path, or use arrows to browse. Enter opens a worktree.".into(),
-            );
-            lines.push("Esc closes a dialog. Press q to quit.".into());
-        } else if !app.recent.is_empty() {
-            lines.push(Line::default());
-            lines.push("Recent repositories".cyan().into());
-            for repo in app.recent.iter().take(5) {
-                lines.push(Line::from(safe(&repo.path.to_string_lossy())));
-            }
-        }
-        if !app.notice.is_empty() {
-            lines.push(Line::from(safe(&app.notice)).yellow());
-        }
-        let panel = top.union(body);
-        let pad = panel.height.saturating_sub(lines.len() as u16) / 3;
-        frame.render_widget(
-            Paragraph::new(lines).centered().wrap(Wrap { trim: false }),
-            Rect {
-                y: panel.y + pad,
-                height: panel.height.saturating_sub(pad),
-                ..panel
-            },
-        );
-        return;
+        return welcome::render_welcome(frame, top.union(body), app, mouse);
     };
     let scope = if app.checked {
         format!("{} checked", app.marked.len())

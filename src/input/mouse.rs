@@ -19,6 +19,7 @@ pub(crate) enum Target {
     Control(char),
     Files(usize),
     Picker(usize),
+    Recent(usize),
     Repository(usize),
     Account(usize),
     Provider(usize),
@@ -149,6 +150,10 @@ impl Mouse {
                         }
                     }
                     Target::Patch => app.focus_patch = true,
+                    Target::Recent(index) => {
+                        app.command = Some(format!("open {}", index + 1));
+                        return Response::Key(KeyCode::Enter.into());
+                    }
                     Target::Account(index) => {
                         if let Some(panel) = &mut app.accounts {
                             let choose = index < 2 || panel.selected == index;
@@ -297,6 +302,34 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn welcome_buttons_and_wrapped_paths_open_the_visible_choice() {
+        use crate::app::Saved;
+        let mut app = App::default();
+        app.recent.push(Saved {
+            path: format!("/{}", "a".repeat(140)).into(),
+            ..Saved::default()
+        });
+        app.recent.push(Saved {
+            path: "/work/test".into(),
+            ..Saved::default()
+        });
+        let mut mouse = Mouse::default();
+        let click =
+            |app: &mut App, m: &mut Mouse, y| match send(app, m, Down(MouseButton::Left), 49, y) {
+                Response::Key(k) => Some(k.code),
+                _ => None,
+            };
+        // 100×18, one menu row, two padding rows, then the welcome panel.
+        assert_eq!(click(&mut app, &mut mouse, 6), Some(KeyCode::Char('o')));
+        assert_eq!(click(&mut app, &mut mouse, 7), Some(KeyCode::Char('A')));
+        assert_eq!(click(&mut app, &mut mouse, 8), Some(KeyCode::Char('l')));
+        assert_eq!(click(&mut app, &mut mouse, 12), Some(KeyCode::Enter));
+        assert_eq!(app.command.take().as_deref(), Some("open 1"));
+        assert_eq!(click(&mut app, &mut mouse, 13), Some(KeyCode::Enter));
+        assert_eq!(app.command.take().as_deref(), Some("open 2"));
     }
 
     #[test]
