@@ -20,6 +20,7 @@ pub(crate) enum Target {
     Files(usize),
     Picker(usize),
     Repository(usize),
+    Account(usize),
     Provider(usize),
     Patch,
     Menu(usize),
@@ -148,6 +149,15 @@ impl Mouse {
                         }
                     }
                     Target::Patch => app.focus_patch = true,
+                    Target::Account(index) => {
+                        if let Some(panel) = &mut app.accounts {
+                            let choose = index < 2 || panel.selected == index;
+                            panel.selected = index;
+                            if choose {
+                                return Response::Key(KeyCode::Enter.into());
+                            }
+                        }
+                    }
                     Target::Repository(index) => {
                         if let Some(panel) = &mut app.clone_dialog {
                             panel.selected = index;

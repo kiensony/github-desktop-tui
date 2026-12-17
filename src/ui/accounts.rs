@@ -1,7 +1,13 @@
 use super::*;
 use crate::github::accounts::{Accounts, AuthChange};
 
-pub(super) fn render_accounts(frame: &mut Frame, area: Rect, app: &App, panel: &Accounts) {
+pub(super) fn render_accounts(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    panel: &Accounts,
+    mouse: &mut Mouse,
+) {
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
     let block = Block::bordered()
         .title(" GitHub Accounts ")
@@ -11,10 +17,8 @@ pub(super) fn render_accounts(frame: &mut Frame, area: Rect, app: &App, panel: &
     let hints = if panel.pending.is_some() {
         if area.width < 40 || area.height < 8 {
             "Esc cancel • enlarge terminal"
-        } else if app.armed {
-            "Esc cancel  Ctrl-Y again to confirm"
         } else {
-            "Esc cancel  Ctrl-Y confirm"
+            "Esc cancel"
         }
     } else if panel.enterprise.is_some() {
         "Esc cancel  Enter review sign-in"
@@ -23,8 +27,12 @@ pub(super) fn render_accounts(frame: &mut Frame, area: Rect, app: &App, panel: &
     } else {
         "Esc back  Enter choose  l login  e enterprise  L clone  d sign out  r refresh"
     };
+    mouse.shortcuts(footer, hints);
     frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
     if let Some(change) = &panel.pending {
+        if area.height >= 8 {
+            confirmation(frame, footer, mouse, "confirm", app.armed);
+        }
         let (title, info) = match change {
             AuthChange::Login(host) => (
                 format!("Sign in to {}", safe(host)),
@@ -117,6 +125,8 @@ pub(super) fn render_accounts(frame: &mut Frame, area: Rect, app: &App, panel: &
         .skip(offset)
         .take(list.height as usize)
         .map(|(i, s)| {
+            let row = Rect::new(list.x, list.y + (i - offset) as u16, list.width, 1);
+            mouse.regions.push((row, Target::Account(i)));
             if i == panel.selected {
                 Line::from(format!("› {s}")).black().on_cyan().bold()
             } else {

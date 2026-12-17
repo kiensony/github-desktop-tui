@@ -311,6 +311,12 @@ esac
              (b"\x1b", b"Changes")])
     session([(b"", b"Changes"), (b"A", b"demo-user"), (b"jjd", b"Ctrl-Y"),
              (b"\x19", b"Account updated"), (b"\x1b", b"Changes")])
+    session([(b"", b"Changes"), (click(43, 0), b"GitHub accounts"),
+             (click(48, 2), b"demo-user"), (click(10, 4), b"@demo-user"),
+             (click(13, 23), b"Switch to github.com/demo-user"),
+             (click(2, 23), b"Sign in"), (click(8, 3), b"Enterprise hostname"),
+             (click(3, 23), b"Sign in"), (click(9, 2), b"browser"),
+             (click(103, 23), b"Account updated"), (click(3, 23), b"Changes")], handoffs=1)
     for query, marker in [
         (b"prs 17", b"Build"), (b"prs search", b"Build"),
         (b"prs fix", b"Repair"), (b"prs absent", b"No"),

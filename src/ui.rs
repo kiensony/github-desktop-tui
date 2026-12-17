@@ -357,7 +357,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         return ai::render_ai(frame, area, app, mouse);
     }
     if let Some(panel) = &app.accounts {
-        return accounts::render_accounts(frame, area, app, panel);
+        return accounts::render_accounts(frame, area, app, panel, mouse);
     }
     if let Some(picker) = &app.picker {
         return picker::render_picker(frame, area, app, picker, mouse);
