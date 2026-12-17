@@ -601,3 +601,27 @@ fn offline_suggestions_group_and_mark_files_without_staging() {
     assert!(app.draft.contains("change") && app.composing);
     assert!(app.suggest("suggest").is_err());
 }
+#[test]
+fn settings_limit_keys_and_diagnostics_omit_personal_data() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    assert!(review(&app, "set local core.hooksPath x").is_err());
+    assert!(review(&app, "set local desktop.appearance bad").is_err());
+    let settings = review(&app, "set local user.name Local User").unwrap();
+    execute(&app, &settings).unwrap();
+    assert_eq!(git(p, &["config", "user.name"]), b"Local User\n");
+    assert!(
+        review(&app, "settings")
+            .unwrap()
+            .body
+            .contains("Local User")
+    );
+    let diag = review(&app, "diagnostics").unwrap();
+    assert!(diag.body.contains("git version") && !diag.body.contains("Local User"));
+    fs::write(p.join(".gitattributes"), "*.asset filter=lfs\n").unwrap();
+    fs::write(p.join("test.asset"), "data").unwrap();
+    assert!(review(&app, "lfs").unwrap().body.contains("test.asset"));
+}

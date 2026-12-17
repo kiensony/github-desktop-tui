@@ -1,3 +1,4 @@
+mod settings;
 fn resolve(app: &App, command: &str) -> Result<Review, String> {
     let (root, status) = inspect(&app.root)?;
     let file = app
@@ -692,6 +693,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "diagnostics" | "lfs" | "settings" | "set" => settings::plan(app, command),
         "resolve" => resolve(app, command),
         "prs" | "pr" | "checks" | "runs" | "run" | "my-repos" | "whoami" | "account"
         | "pr-checkout" | "pr-open" | "issue-new" | "pr-new" | "rerun" | "github" | "publish" => {
