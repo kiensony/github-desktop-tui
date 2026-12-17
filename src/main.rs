@@ -147,6 +147,7 @@ fn main() -> Result<(), String> {
         }
         let mut action = None;
         let mut mouse = Mouse::default();
+        let mouse_enabled = env::var_os("GDT_NO_MOUSE").is_none();
         let mut dirty = true;
         let mut size_checked = Instant::now();
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
@@ -269,10 +270,26 @@ fn main() -> Result<(), String> {
                 }
                 continue;
             }
+            let event = event::read()?;
             dirty = true;
-            match event::read()? {
+            match event {
+                Event::Mouse(e) => {
+                    if !mouse_enabled || e.kind == event::MouseEventKind::Moved {
+                        dirty = false;
+                        continue;
+                    }
+                    if terminal.size()? != terminal.get_frame().area().as_size() {
+                        mouse = Mouse::default();
+                        continue;
+                    }
+                    dirty = matches!(
+                        mouse.event(&mut app, e),
+                        github_desktop_tui::input::mouse::Response::Redraw
+                    );
+                }
                 Event::Paste(value) => github_desktop_tui::input::paste(&mut app, &value),
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
+                    mouse = Mouse::default();
                     let Some(k) = github_desktop_tui::input::menu_event(&mut app, k) else {
                         continue;
                     };

@@ -23,6 +23,11 @@ with tempfile.TemporaryDirectory() as directory:
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=repo, env=env)
 
+    def mouse(x, y, code=0, release=False):
+        """SGR mouse report for a zero-based cell, like Ratatui coordinates."""
+        suffix = "m" if release else "M"
+        return f"\x1b[<{code};{x+1};{y+1}{suffix}".encode()
+
     git("init", "-q", "-b", "main")
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.invalid")
@@ -134,6 +139,16 @@ with tempfile.TemporaryDirectory() as directory:
         return (git("rev-parse", "HEAD"), (repo / ".git/index").read_bytes(), file.read_bytes())
 
     original = snapshot()
+    # Both borders at x=38 and x=39 are handles. Clamp without losing the
+    # grabbed column, then ignore unpressed movement and drags after release.
+    session([(b"", b"work-only"), (mouse(38, 8), b"Files 39"),
+             (mouse(51, 7, 32), b"Files 52"), (mouse(109, 7, 32), b"Files 78"),
+             (mouse(0, 7, 32), b"Files 27"), (mouse(42, 7, 32), b"Files 43"),
+             (mouse(42, 7, release=True), b"Tab focus"),
+             (mouse(70, 8, 32) + mouse(43, 12), b"Files 43"),
+             (mouse(55, 8, 32), b"Files 55"), (mouse(55, 8, release=True), b"Tab focus"),
+             (b"]", b"Files 59")])
+    assert snapshot() == original
     session([(b"", b"work-only"), (b"c", b"summary"),
              (b"\x1b[200~title\r\n\r\npastebody\x19\x1b[201~", b"pastebody"),
              (b"\x1b", b"Unstaged")])

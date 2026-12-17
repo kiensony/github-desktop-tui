@@ -192,6 +192,10 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         || app.command.is_some()
         || app.editing.is_some()
         || app.help;
+    if mouse.viewport != area || modal || app.menu.is_some() {
+        mouse.drag = None;
+    }
+    mouse.viewport = area;
     let bar_height = u16::from(area.height >= 7 && (!modal || area.height >= 10));
     let [bar, content] =
         Layout::vertical([Constraint::Length(bar_height), Constraint::Min(0)]).areas(area);
@@ -317,7 +321,14 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         Constraint::Length(1),
     ])
     .areas(area);
-    let hints = if app.composing && app.review.is_none() {
+    let hints = if mouse.drag.is_some()
+        && let Some(width) = app.sidebar_width(area.width)
+    {
+        format!(
+            "Files {width} • Patch {}    Release to finish    \\ reset",
+            area.width - width
+        )
+    } else if app.composing && app.review.is_none() {
         if app.notice.is_empty() {
             "Esc keep  Ctrl-S review  Ctrl-G AI  Ctrl-A co-author  Tab complete".into()
         } else {
@@ -684,8 +695,13 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     {
         let seam = Rect::new(right.x - 1, body.y, 2, body.height);
         mouse.regions.push((seam, Target::Divider));
+        if mouse.drag.is_some() {
+            frame
+                .buffer_mut()
+                .set_style(seam, Style::new().black().on_cyan().bold());
+        }
         frame.render_widget(
-            Paragraph::new("◀▶").cyan().bold(),
+            Paragraph::new("◀▶").black().on_cyan().bold(),
             Rect::new(seam.x, seam.y + seam.height / 2, 2, 1),
         );
     }
