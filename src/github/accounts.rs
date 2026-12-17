@@ -261,3 +261,80 @@ impl AuthChange {
         }
     }
 }
+#[cfg(test)]
+#[test]
+fn sign_out_is_explicitly_local_and_does_not_revoke_the_token() {
+    use std::os::unix::fs::PermissionsExt;
+    if std::env::var_os("GDT_TEST_LOGOUT").is_some() {
+        let account = Account {
+            host: "example.invalid".into(),
+            login: "reader".into(),
+            active: false,
+        };
+        AuthChange::Switch(account.clone()).perform().unwrap();
+        AuthChange::Logout(account).perform().unwrap();
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let cli = d.path().join("gh");
+    std::fs::write(
+        &cli,
+        r#"#!/bin/sh
+case "$*" in
+  'auth logout --help') echo '--no-revoke' ;;
+  'auth logout --hostname example.invalid --user reader --no-revoke') exit 0 ;;
+  'auth switch --hostname example.invalid --user reader') exit 0 ;;
+  *) exit 2 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .env("PATH", d.path())
+            .env("GDT_TEST_LOGOUT", "1")
+            .arg("sign_out_is_explicitly_local")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+impl AuthChange {
+    /// Only the account confirmation dialog calls this method.
+    pub fn perform(&self) -> Result<(), String> {
+        use std::process::Stdio;
+        let mut cmd = auth_command(&self.args()?);
+        if matches!(self, Self::Login(_)) {
+            return crate::workflow::interactive(&mut cmd)
+                .map_err(|_| "Sign-in cancelled or failed. Check gh and browser access.".into());
+        }
+        if matches!(self, Self::Logout(_)) {
+            // Newer gh can revoke the OAuth token by default. Only allow
+            // local sign-out, including versions predating revocation.
+            let help = auth_command(&["auth", "logout", "--help"])
+                .output()
+                .map_err(|_| "Install gh first.")?;
+            let flags = String::from_utf8_lossy(&help.stdout);
+            if flags.contains("--no-revoke") {
+                cmd.arg("--no-revoke");
+            } else if !flags.contains("does not invalidate authentication tokens") {
+                return Err(
+                    "Cannot verify local-only sign-out. Check gh auth logout --help.".into(),
+                );
+            }
+        }
+        let outcome = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|_| "Install gh first.")?;
+        if !outcome.success() {
+            return Err("Account change failed. Refresh accounts and check gh auth status.".into());
+        }
+        Ok(())
+    }
+}
