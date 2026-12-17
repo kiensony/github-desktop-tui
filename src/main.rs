@@ -333,6 +333,7 @@ fn main() -> Result<(), String> {
                     };
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
+                        Workflow::AddModel => app.add_model_from_picker(),
                         Workflow::SaveModel(change) => {
                             if matches!(change, github_desktop_tui::app::ModelChange::Remove(_)) {
                                 let size = terminal.size()?;

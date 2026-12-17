@@ -215,6 +215,7 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
 }
 
 pub enum Workflow {
+    AddModel,
     SaveModel(crate::app::ModelChange),
     Clone(String),
     StartClone,
@@ -279,6 +280,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         let last = chooser.choices().len().saturating_sub(1);
         match code {
             Esc | Char('q') => app.chooser = None,
+            Char('a') => return AddModel,
             Char('p') => return Command("preferences".into()),
             Up | Char('k') => chooser.selected = chooser.selected.saturating_sub(1),
             Down | Char('j') => chooser.selected = (chooser.selected + 1).min(last),

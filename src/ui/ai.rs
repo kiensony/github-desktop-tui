@@ -26,10 +26,10 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
         return;
     }
     let Some(chooser) = &app.chooser else { return };
-    let hints = if area.width >= 65 {
-        "Esc cancel  p Preferences  Enter review patch  ↑↓ choose provider"
-    } else {
-        "Esc  p Preferences  Enter review"
+    let hints = match area.width {
+        78.. => "Esc cancel  p Preferences  a Add model  Enter review patch  ↑↓ choose provider",
+        45.. => "Esc  p Preferences  a Add model  Enter review",
+        _ => "Esc  p Prefs  a Add  Enter review",
     };
     mouse.shortcuts(footer, hints);
     frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);

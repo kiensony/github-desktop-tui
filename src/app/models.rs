@@ -92,6 +92,23 @@ impl App {
         self.model_preferences = Some(panel);
     }
 
+    /// A detected local ID is safe to reuse. A different server and key
+    /// must always be chosen explicitly for a new entry.
+    pub fn add_model_from_picker(&mut self) {
+        self.open_model_preferences();
+        let Some(panel) = &mut self.model_preferences else {
+            return;
+        };
+        let mut form = ModelForm::default();
+        if let Some(picker) = &self.chooser
+            && let Some(crate::ai::Choice::Local(id)) = picker.choices().get(picker.selected)
+        {
+            form.values[0] = (*id).to_owned();
+            form.caret = id.len();
+        }
+        panel.form = Some(form);
+    }
+
     /// Publish a preference to the open picker only after its file is saved.
     pub fn change_model(&mut self, change: ModelChange) -> Result<(), String> {
         const MISSING: &str = "Select an existing saved model.";
@@ -208,4 +225,60 @@ fn opening_preferences_restores_the_default_and_follows_a_selected_saved_row() {
     assert!(panel.notice.contains("models.json"));
     assert!(panel.models.saved.is_empty());
     assert_eq!(std::fs::read(&file).unwrap(), b"invalid");
+}
+
+#[test]
+fn picker_prefills_only_an_unsaved_installed_model_and_waits_for_save() {
+    use crate::ai::Chooser;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App {
+        models_file: dir.path().join("models.json"),
+        chooser: Some(Chooser {
+            local: vec!["demo:4b".into()],
+            selected: 1,
+            ..Default::default()
+        }),
+        composing: true,
+        draft: "keep this".into(),
+        ..Default::default()
+    };
+    app.add_model_from_picker();
+    let form = app
+        .model_preferences
+        .as_ref()
+        .unwrap()
+        .form
+        .as_ref()
+        .unwrap();
+    assert_eq!(form.values, ["demo:4b", "", ""]);
+    assert_eq!(form.caret, "demo:4b".len());
+    assert!(form.editing.is_none() && !app.models_file.exists());
+    app.chooser.as_mut().unwrap().selected = 0;
+    app.add_model_from_picker();
+    assert_eq!(
+        app.model_preferences
+            .as_ref()
+            .unwrap()
+            .form
+            .as_ref()
+            .unwrap()
+            .values,
+        ["", "", ""]
+    );
+    app.change_model(ModelChange::Add(Model {
+        id: "chat".into(),
+        endpoint: "https://models.invalid".into(),
+        key_env: "EXAMPLE_KEY".into(),
+    }))
+    .unwrap();
+    app.add_model_from_picker();
+    let form = app
+        .model_preferences
+        .as_ref()
+        .unwrap()
+        .form
+        .as_ref()
+        .unwrap();
+    assert_eq!(form.values, ["", "", ""]);
+    assert!(app.composing && app.draft == "keep this" && app.chooser.is_some());
 }

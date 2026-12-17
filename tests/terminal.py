@@ -348,6 +348,10 @@ esac
              (mouse(9, 4, 65), b"Set default"), (b"d", b"Remove different?"),
              (b"\x19", b"Model removed"), (b"\x1b", b"Changes")])
     assert json.loads(config.read_text()) == {"saved": [], "preferred": None}
+    session([(b"", b"Changes"), (b"g", b"demo:1b"), (b"j", b"Local Ollama server"),
+             (click(32, 23), b"Model ID"), (b"\x13", b"Model saved as default"),
+             (b"\x1b", b"Generate commit message"), (b"\x1b", b"Changes")])
+    assert json.loads(config.read_text())["saved"] == [{"id": "demo:1b", "endpoint": "", "key_env": ""}]
     assert before_ai == snapshot()
     config.unlink()
     session([(b"", b"AI draft"), (click(23, 21), b"demo:1b"),
