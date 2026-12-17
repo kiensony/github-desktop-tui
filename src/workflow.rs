@@ -1,3 +1,4 @@
+mod ai;
 mod external;
 mod settings;
 
@@ -26,13 +27,20 @@ use std::{ffi::OsString, path::PathBuf};
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum Step {
+    Generate {
+        provider: crate::ai::Provider,
+        patch: String,
+    },
     GhAt(PathBuf, Vec<String>),
     Watch(String),
     Copy(Vec<u8>),
     Interactive(Vec<OsString>),
     Gh(Vec<String>),
     Git(Vec<OsString>, Vec<u8>),
-    Checked { entries: Vec<u8>, message: Vec<u8> },
+    Checked {
+        entries: Vec<u8>,
+        message: Vec<u8>,
+    },
     Ignore(String),
 }
 #[derive(Clone, PartialEq, Eq)]
@@ -48,6 +56,7 @@ pub struct Review {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "ai" => ai::plan(app, command),
         "copy" | "edit" | "editor" | "shell" | "folder" | "login" => external::plan(app, command),
         "diagnostics" | "lfs" | "settings" | "set" => settings::plan(app, command),
         "resolve" => resolve(app, command),
@@ -154,6 +163,9 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                 write!(std::io::stdout(), "\x1b]52;c;{encoded}\x07")
                     .and_then(|_| std::io::stdout().flush())
                     .map_err(|_| "Clipboard request failed.")?;
+            }
+            Step::Generate { .. } => {
+                return Err("Use the AI draft worker after confirming the patch.".into());
             }
             Step::Watch(_) => return Err("Configure fetch from the session.".into()),
             Step::Interactive(args) => {

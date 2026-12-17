@@ -1323,3 +1323,43 @@ fn checked_previews_keep_temporary_blobs_private() {
         0
     );
 }
+#[test]
+fn ai_review_discloses_only_the_selected_patch_and_never_commits() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    app.draft = "saved draft".into();
+    fs::write(p.join("first"), "queued data\n").unwrap();
+    git(p, &["add", "first"]);
+    fs::write(p.join("first"), "working copy\n").unwrap();
+    fs::write(p.join("second"), "selected data\n").unwrap();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let snapshot = fs::read(p.join(".git/index")).unwrap();
+    let staged = review(&app, "ai copilot").unwrap();
+    assert!(staged.body.contains("GitHub Copilot") && staged.body.contains("queued data"));
+    assert!(!staged.body.contains("working copy") && !staged.body.contains("selected data"));
+    assert!(execute(&app, &staged).is_err());
+    app.checked = true;
+    assert!(review(&app, "ai copilot").is_err());
+    app.marked.insert("second".into());
+    let local = review(&app, "ai ollama tiny:4b").unwrap();
+    assert!(
+        local.body.contains("127.0.0.1")
+            && local.body.contains("tiny:4b")
+            && local.body.contains("+selected data")
+    );
+    assert!(!local.body.contains("queued data") && !local.body.contains("working copy"));
+    assert_eq!(app.draft, "saved draft");
+    assert_eq!(snapshot, fs::read(p.join(".git/index")).unwrap());
+    assert!(review(&app, "ai ollama --unsafe").is_err());
+    fs::write(p.join("second"), "a".repeat(20 << 10)).unwrap();
+    assert!(review(&app, "ai copilot").is_err());
+    fs::write(p.join("second"), [0, 1, 2]).unwrap();
+    assert!(review(&app, "ai copilot").is_err());
+}
