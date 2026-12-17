@@ -209,6 +209,16 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     if app.menu.is_some() || app.command.is_some() || app.editing.is_some() {
         mouse.regions.clear();
     }
+    if let Some(value) = app.command.as_deref().or(app.editing.as_deref()) {
+        let prefix = if app.command.is_some() {
+            ": "
+        } else if app.searching {
+            "Find › "
+        } else {
+            "Filter › "
+        };
+        prompt(frame, content, mouse, prefix, value);
+    }
     let width = usize::from(bar.width);
     let total: usize = MENUS.iter().map(|(s, _)| s.len() + 2).sum();
     let active = app.menu.as_ref().map(|menu| menu.column);
@@ -418,6 +428,36 @@ fn render_header(
     branch
 }
 
+fn prompt(frame: &mut Frame, content: Rect, mouse: &mut Mouse, prefix: &str, value: &str) {
+    if content.is_empty() {
+        return;
+    }
+    let footer = Rect::new(content.x, content.bottom() - 1, content.width, 1);
+    let hints = match footer.width {
+        48.. => "Esc cancel  Enter apply",
+        22.. => "Esc  Enter",
+        _ => "",
+    };
+    let [field, actions] =
+        Layout::horizontal([Constraint::Min(0), Constraint::Length(hints.len() as u16)])
+            .areas(footer);
+    let label = Line::from(format!("{prefix}{}▏", safe(value)));
+    let offset = label
+        .width()
+        .saturating_sub(field.width.saturating_sub(1) as usize)
+        .min(u16::MAX.into());
+    frame.render_widget(
+        Paragraph::new(label)
+            .scroll((0, offset as u16))
+            .black()
+            .on_cyan()
+            .bold(),
+        field,
+    );
+    mouse.shortcuts(actions, hints);
+    frame.render_widget(Paragraph::new(hints).white().on_dark_gray().bold(), actions);
+}
+
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode;
     if let Some(panel) = &app.clone_dialog {
@@ -479,14 +519,9 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         } else {
             buttons("Esc cancel  j/k scroll  ←→ pan  Home reset")
         }
-    } else if let Some(cmd) = &app.command {
-        format!(": {}▏", safe(cmd))
-    } else if let Some(q) = &app.editing {
-        format!(
-            "{} › {}▏",
-            if app.searching { "Find" } else { "Filter" },
-            safe(q)
-        )
+    } else if app.command.is_some() || app.editing.is_some() {
+        // The prompt owns the footer and blocks the controls drawn below it.
+        String::new()
     } else if app.help {
         buttons("Esc close help")
     } else if app.status.is_none() && app.notice.is_empty() {
@@ -496,22 +531,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     } else {
         buttons(HINTS)
     };
-    let pan = if app.command.is_some() || app.editing.is_some() {
-        Line::from(hints.as_str())
-            .width()
-            .saturating_sub(bottom.width as usize)
-            .min(u16::MAX as usize) as u16
-    } else {
-        0
-    };
-    frame.render_widget(
-        Paragraph::new(hints)
-            .scroll((0, pan))
-            .black()
-            .on_cyan()
-            .bold(),
-        bottom,
-    );
+    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), bottom);
     let (root, status) = if let Some(plan) = &app.review {
         (&plan.root, &plan.status)
     } else if let Some(status) = &app.status {
@@ -676,6 +696,11 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             list.push(Line::from(if status.files.is_empty() {
                 "Working tree clean"
             } else {
+                if !rows.is_empty() {
+                    mouse
+                        .regions
+                        .push((Rect { height: 1, ..rows }, Target::Key(KeyCode::Esc)));
+                }
                 "No matches • Esc clear"
             }))
         }
