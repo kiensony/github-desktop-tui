@@ -16,9 +16,9 @@ disposable repositories, including a bare remote. GitHub-specific screens and
 actions were exercised offline with synthetic CLI responses and command plans.
 Local Ollama generation was exercised with a synthetic diff. Live GitHub account
 sign-in, Copilot, hosted checks, forks, browser forms and publishing still
-need a separate end-to-end check with an authorized account. No project branch
-was pushed. See [COMMANDS.md](COMMANDS.md) for usage and [HANDOFF.md](HANDOFF.md)
-for limitations.
+need a separate end-to-end check with an authorized account.
+See [COMMANDS.md](COMMANDS.md) for usage and [HANDOFF.md](HANDOFF.md) for
+limitations.
 
 ## 1. Read-only Changes view
 

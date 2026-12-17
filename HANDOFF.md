@@ -38,9 +38,12 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
-All commits are local on main. The original remote-tracking branch was
-already marked gone. The untracked `.agents/` directory remains separate.
-Nothing was pushed.
+The application history ends with the mouse and resize handoff `35b102e`.
+Commit `60332ab` adds the project skills and their licenses under
+`.agents/skills/` separately from the app. Before initial publication,
+GitHub CLI confirmed an empty destination with `main` as the default
+branch. Formatting, Clippy, all 141 Rust tests and the terminal suite
+passed again. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
@@ -84,8 +87,7 @@ Nothing was pushed.
 
 ## Mouse and resize commits
 
-These 39 local commits follow `e95a766`. The handoff commit itself is
-reported separately.
+These 40 commits follow `e95a766` and include the mouse and resize handoff.
 
 ```text
 64b2121 feat(ui): size the Changes panes from a bounded sidebar preference
@@ -127,6 +129,7 @@ e8c6221 feat(help): show mouse and pane controls in compact quick help
 67302ea feat(diff): toggle split views from the patch footer and explain the width limit
 0eb1849 fix(diff): keep the split control visible on narrow terminals
 e5db44b docs: explain mouse controls, pane resizing and terminal checks
+35b102e docs: record mouse and resize checks and local commit report
 ```
 
 ## Desktop workflow commits
