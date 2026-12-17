@@ -671,14 +671,14 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                     footer.x += width;
                     footer.width -= width;
                 }
-                let toggle = if split.is_some() {
-                    " v Unified "
+                let labels: &[&str] = if split.is_some() {
+                    &[" v Unified "]
                 } else if app.split {
-                    " v Split needs 74 cols "
+                    &[" v Split needs 74 cols ", " v Split 74+ ", " v 74+ "]
                 } else {
-                    " v Split "
+                    &[" v Split "]
                 };
-                if toggle.len() <= usize::from(footer.width) {
+                if let Some(toggle) = labels.iter().find(|s| s.len() <= usize::from(footer.width)) {
                     footer.width = toggle.len() as u16;
                     mouse
                         .regions
@@ -772,6 +772,9 @@ fn patch_footer_explains_when_a_selected_split_will_appear() {
         (107, true, "v Split needs 74 cols"),
         (108, true, "v Unified"),
         (34, true, "v Split needs 74 cols"),
+        (33, true, "v Split 74+"),
+        (20, false, "v Split"),
+        (20, true, "v 74+"),
         (77, true, "v Unified"),
     ] {
         app.split = split;
