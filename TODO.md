@@ -156,11 +156,11 @@ and [check runs][checks].
 
 ### Diff tools and large files
 
-- [ ] Toggle unified and side-by-side views when terminal width permits.
+- [x] Toggle unified and side-by-side views when terminal width permits.
 - [x] Hide whitespace-only changes and adjust tab width.
 - [x] Expand surrounding context or show the entire file.
-- [ ] Search within a patch and jump between matches.
-- [ ] Highlight syntax while keeping addition and deletion markers readable without color.
+- [x] Search within a patch and jump between matches.
+- [x] Highlight syntax while keeping addition and deletion markers readable without color.
 - [ ] **TUI** Compare image revisions in a capable viewer and offer a text fallback.
 - [ ] Show submodule pointer changes and the old and new commit IDs.
 - [ ] Detect Git LFS repositories and explain how to handle missing LFS support.

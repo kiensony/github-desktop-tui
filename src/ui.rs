@@ -1,3 +1,113 @@
+fn patch_lines(
+    app: &App,
+    split: bool,
+    width: usize,
+    height: usize,
+) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
+    let mut left = vec![];
+    let mut right = vec![];
+    if app.loading {
+        left.push(Line::from("Loading…"))
+    }
+    let line = |row: &Row, old: bool| {
+        let mut spans = vec![];
+        let (a, b) = row.numbers;
+        let text = if (a, b) != (None, None) {
+            let n = |x: Option<usize>| x.map(|i| i.to_string()).unwrap_or_default();
+            let prefix = if split {
+                format!("{:>4} │ ", n(if old { a } else { b }))
+            } else {
+                format!("{:>4} {:>4} │ ", n(a), n(b))
+            };
+            spans.push(prefix.dark_gray());
+            let sign = row.text.chars().next().unwrap_or(' ');
+            spans.push(sign.to_string().bold());
+            row.text
+                .chars()
+                .skip(1 + app.horizontal.min(row.text.len()))
+                .take(width)
+                .collect::<String>()
+        } else {
+            row.text.chars().skip(app.horizontal).take(width).collect()
+        };
+        let text = safe(&text.replace('\t', &" ".repeat(app.tab_width.max(2))));
+        for word in text.split_inclusive(char::is_whitespace) {
+            let token = word.trim_end();
+            if matches!(
+                token,
+                "fn" | "let"
+                    | "mut"
+                    | "pub"
+                    | "struct"
+                    | "impl"
+                    | "use"
+                    | "if"
+                    | "else"
+                    | "enum"
+                    | "return"
+                    | "class"
+                    | "def"
+                    | "function"
+                    | "const"
+                    | "import"
+                    | "for"
+                    | "match"
+                    | "async"
+            ) {
+                spans.push(token.to_owned().bold().yellow());
+                spans.push(word[token.len()..].to_owned().into());
+            } else {
+                spans.push(word.to_owned().into())
+            }
+        }
+        let line = Line::from(spans);
+        let line = match row.text.as_bytes().first() {
+            Some(b'+') => line.green(),
+            Some(b'-') => line.red(),
+            Some(b'@') => line.cyan().bold(),
+            _ => line,
+        };
+        if !app.query.is_empty() && row.text.to_lowercase().contains(&app.query.to_lowercase()) {
+            line.reversed()
+        } else {
+            line
+        }
+    };
+    let mut at = app.scroll;
+    while at < app.rows.len() && left.len() < height {
+        let row = &app.rows[at];
+        if !split {
+            left.push(line(row, true));
+            at += 1;
+            continue;
+        }
+        if row.numbers.0.is_some() == row.numbers.1.is_some() {
+            left.push(line(row, true));
+            right.push(line(row, false));
+            at += 1;
+            continue;
+        }
+        let start = at;
+        while at < app.rows.len() && matches!(app.rows[at].numbers, (Some(_), None)) {
+            at += 1
+        }
+        let middle = at;
+        while at < app.rows.len() && matches!(app.rows[at].numbers, (None, Some(_))) {
+            at += 1
+        }
+        let deletions = &app.rows[start..middle];
+        let additions = &app.rows[middle..at];
+        for i in 0..deletions
+            .len()
+            .max(additions.len())
+            .min(height - left.len())
+        {
+            left.push(deletions.get(i).map(|r| line(r, true)).unwrap_or_default());
+            right.push(additions.get(i).map(|r| line(r, false)).unwrap_or_default());
+        }
+    }
+    (left, right)
+}
 use crate::{
     app::App,
     git::status::Branch,
@@ -205,32 +315,18 @@ pub fn render(frame: &mut Frame, app: &App) {
         );
     }
     if wide || app.focus_patch {
-        let mut lines = Vec::new();
-        if app.loading {
-            lines.push(Line::from("Loading…"))
-        }
-        for row in app.rows.iter().skip(app.scroll).take(right.height.into()) {
-            let num = |n: Option<usize>| n.map(|n| n.to_string()).unwrap_or_default();
-            let prefix = format!("{:>4} {:>4} │ ", num(row.numbers.0), num(row.numbers.1));
-            let text: String = row
-                .text
-                .chars()
-                .skip(app.horizontal)
-                .take(right.width.into())
-                .collect();
-            let text = safe(&text.replace('\t', &" ".repeat(app.tab_width.max(2))));
-            let content = match row.text.as_bytes().first() {
-                Some(b'+') => text.green(),
-                Some(b'-') => text.red(),
-                Some(b'@') => text.cyan().bold(),
-                _ => text.into(),
-            };
-            lines.push(if row.numbers == (None, None) {
-                Line::from(content)
-            } else {
-                Line::from(vec![prefix.dark_gray(), content])
-            });
-        }
+        let split = app.split && right.width >= 74;
+        let (lines, new) = patch_lines(app, split, right.width.into(), right.height.into());
+        let right = if split {
+            let [old, after] = Layout::horizontal([Constraint::Percentage(50); 2]).areas(right);
+            frame.render_widget(
+                Paragraph::new(new).block(block(app.focus_patch, " New ".into())),
+                after,
+            );
+            old
+        } else {
+            right
+        };
         let label = app
             .visible
             .get(app.selected)
@@ -367,4 +463,22 @@ fn review_shows_target_and_confirmation() {
     for target in ["topic", "/tmp/work", "file.txt", "Esc", "Ctrl-Y"] {
         assert!(screen.contains(target), "{target}");
     }
+}
+#[cfg(test)]
+#[test]
+fn split_pairs_replacements_and_keeps_color_independent_signs() {
+    let mut app = App::default();
+    app.rows = numbered("@@ -1 +1 @@\n-fn old()\n+fn new()\n+extra");
+    app.scroll = 1;
+    let (old, new) = patch_lines(&app, true, 50, 10);
+    assert!(old[0].to_string().contains("-fn old"));
+    assert!(new[0].to_string().contains("+fn new"));
+    assert!(new[1].to_string().contains("+extra"));
+    assert!(old[1].to_string().trim().is_empty());
+    assert!(
+        new[0]
+            .spans
+            .iter()
+            .any(|s| s.content == "fn" && s.style.add_modifier.contains(Modifier::BOLD))
+    );
 }
