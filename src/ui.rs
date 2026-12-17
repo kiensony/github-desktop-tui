@@ -5,6 +5,7 @@ mod picker;
 use crate::{
     app::App,
     git::status::Branch,
+    input::mouse::{Mouse, Target},
     input::{HELP, HINTS},
 };
 use ratatui::{
@@ -173,7 +174,13 @@ fn patch_lines(
 }
 
 pub fn render(frame: &mut Frame, app: &App) {
+    render_with_mouse(frame, app, &mut Mouse::default());
+}
+
+/// Record interactive regions in the same coordinate space as the widgets.
+pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     use crate::input::menu::{MENUS, MenuAction};
+    mouse.regions.clear();
     let area = frame.area();
     let modal = app.clone_dialog.is_some()
         || app.chooser.is_some()
@@ -188,7 +195,10 @@ pub fn render(frame: &mut Frame, app: &App) {
     let bar_height = u16::from(area.height >= 7 && (!modal || area.height >= 10));
     let [bar, content] =
         Layout::vertical([Constraint::Length(bar_height), Constraint::Min(0)]).areas(area);
-    render_content(frame, content, app);
+    render_content(frame, content, app, mouse);
+    if app.menu.is_some() || app.command.is_some() || app.editing.is_some() {
+        mouse.regions.clear();
+    }
     let width = usize::from(bar.width);
     let total: usize = MENUS.iter().map(|(s, _)| s.len() + 2).sum();
     let active = app.menu.as_ref().map(|menu| menu.column);
@@ -287,7 +297,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     frame.render_widget(Paragraph::new(lines).style(base), inside);
 }
 
-fn render_content(frame: &mut Frame, area: Rect, app: &App) {
+fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     if let Some(panel) = &app.clone_dialog {
         return clone::render_clone(frame, area, app, panel);
     }
@@ -666,6 +676,19 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
             right,
         );
     }
+    if wide
+        && body.height >= 3
+        && app.menu.is_none()
+        && app.command.is_none()
+        && app.editing.is_none()
+    {
+        let seam = Rect::new(right.x - 1, body.y, 2, body.height);
+        mouse.regions.push((seam, Target::Divider));
+        frame.render_widget(
+            Paragraph::new("◀▶").cyan().bold(),
+            Rect::new(seam.x, seam.y + seam.height / 2, 2, 1),
+        );
+    }
 }
 
 #[cfg(test)]
@@ -682,6 +705,28 @@ fn numbers_restart_at_each_hunk() {
     assert_eq!(rows[4].numbers, (None, Some(9)));
     assert_eq!(rows[5].numbers, (Some(5), Some(10)));
     assert_eq!(rows[7].numbers, (None, Some(1)));
+}
+#[cfg(test)]
+#[test]
+fn divider_grip_marks_the_actual_seam_only_on_an_active_two_pane_view() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    let grip = |app: &App, width| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 22)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        let b = t.backend().buffer();
+        (0..width).find(|&x| b[(x, 12)].symbol() == "◀" && b[(x + 1, 12)].symbol() == "▶")
+    };
+    assert_eq!(grip(&app, 100), Some(34));
+    app.sidebar = Some(59);
+    assert_eq!(grip(&app, 100), Some(58));
+    assert_eq!(grip(&app, 76), None);
+    app.command = Some("stage".into());
+    assert_eq!(grip(&app, 100), None);
+    app.command = None;
+    app.menu = Some(Default::default());
+    assert_eq!(grip(&app, 100), None);
 }
 #[cfg(test)]
 #[test]

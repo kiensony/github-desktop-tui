@@ -2,8 +2,8 @@ use crossterm::event::{self, Event, KeyEventKind};
 use github_desktop_tui::{
     app::{Action, App, Request},
     git::{diff::patch, inspect},
-    input::{Intent, Workflow, capture, key, workflow_key},
-    ui::render,
+    input::{Intent, Workflow, capture, key, mouse::Mouse, workflow_key},
+    ui::{render, render_with_mouse},
     workflow::{execute, review},
 };
 use std::{
@@ -146,6 +146,7 @@ fn main() -> Result<(), String> {
                 .map_err(|_| io::Error::other("Patch worker stopped"))?;
         }
         let mut action = None;
+        let mut mouse = Mouse::default();
         let mut dirty = true;
         let mut size_checked = Instant::now();
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
@@ -249,7 +250,7 @@ fn main() -> Result<(), String> {
             }
             if dirty {
                 terminal.draw(|f| {
-                    render(f, &app);
+                    render_with_mouse(f, &app, &mut mouse);
                     if app.plain {
                         for cell in &mut f.buffer_mut().content {
                             cell.set_fg(ratatui::style::Color::Reset);

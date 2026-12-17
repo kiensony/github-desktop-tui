@@ -1,5 +1,6 @@
 mod clone;
 pub mod menu;
+pub mod mouse;
 use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 pub use menu::menu_event;
