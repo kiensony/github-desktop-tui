@@ -104,3 +104,55 @@ fn ai_process_limits_output_sanitizes_errors_and_stops_on_cancel() {
     });
     assert!(start.elapsed() < Duration::from_secs(1));
 }
+#[cfg(test)]
+#[test]
+fn ollama_candidates_require_local_weights_and_text_completion() {
+    let payload = br#"{"models":[
+{"name":"qwen3.5:4b","size":3340000000,"capabilities":["completion","thinking"]},
+{"name":"sample:cloud","size":300},
+{"name":"remote-alias","size":5300400,"remote_host":"untrusted.invalid"},
+{"name":"embeddings","size":300000000,"capabilities":["embedding"]},
+{"name":"--bad","size":580000000},
+{"name":"model:12b","size":7000000000},
+{"name":"weird\nname","size":50000000},
+{"name":"tiny-model","size":210000000}
+]}"#;
+    assert_eq!(
+        local_models(payload).unwrap(),
+        ["tiny-model", "qwen3.5:4b", "model:12b"]
+    );
+    assert!(local_models(b"not json").is_err());
+}
+
+/// Only offer installed text models. Cloud aliases can also be returned by
+/// the loopback server, but should never be selected as a local model.
+pub fn local_models(data: &[u8]) -> Result<Vec<String>, String> {
+    const BAD: &str = "Cannot read the local Ollama model list.";
+    let json: serde_json::Value = serde_json::from_slice(data).map_err(|_| BAD)?;
+    let rows = json["models"].as_array().ok_or(BAD)?;
+    let mut candidates = Vec::new();
+    for item in rows {
+        let (Some(name), Some(size)) = (item["name"].as_str(), item["size"].as_u64()) else {
+            continue;
+        };
+        if size < 1 << 20
+            || name.is_empty()
+            || name.len() > 250
+            || name.starts_with('-')
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-/:".contains(&b))
+            || name.to_ascii_lowercase().contains("cloud")
+            || !item["remote_model"].is_null()
+            || !item["remote_host"].is_null()
+            || item["capabilities"]
+                .as_array()
+                .is_some_and(|caps| !caps.iter().any(|c| c == "completion"))
+        {
+            continue;
+        }
+        candidates.push((size, name.to_owned()));
+    }
+    candidates.sort();
+    Ok(candidates.into_iter().map(|(_, model)| model).collect())
+}
