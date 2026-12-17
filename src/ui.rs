@@ -33,7 +33,11 @@ pub fn render(frame: &mut Frame, app: &App) {
     } else if let Some(cmd) = &app.command {
         format!(": {}▏", safe(cmd))
     } else if let Some(q) = &app.editing {
-        format!("Filter › {}▏", safe(q))
+        format!(
+            "{} › {}▏",
+            if app.searching { "Find" } else { "Filter" },
+            safe(q)
+        )
     } else if app.help {
         "Esc close help".into()
     } else if !app.notice.is_empty() {

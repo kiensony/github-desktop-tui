@@ -143,6 +143,9 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct App {
+    pub split: bool,
+    pub searching: bool,
+    pub query: String,
     pub recent: Vec<Saved>,
     pub back: Option<(crate::workflow::Review, usize)>,
     pub history_page: usize,

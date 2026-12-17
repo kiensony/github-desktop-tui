@@ -6,7 +6,7 @@ pub const HELP: &str = "Esc clear filter • / path or :M :A :D :R :? :conflict 
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
-w ignore whitespace • e full context • t tab width
+f find • n/N next/previous • v split patch on wide screens\nw ignore whitespace • e full context • t tab width
 Space mark • a stage • u unstage • d discard unstaged • Esc clear
 :stage / :unstage / :discard + optional all, hunk or line (top row)
 :ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
@@ -21,13 +21,48 @@ pub enum Intent {
 pub fn key(app: &mut App, event: KeyEvent) -> Intent {
     use Intent::*;
     let code = event.code;
+    let jump = |app: &mut App, first: bool, back: bool| {
+        let count = app.rows.len();
+        let query = app.query.to_lowercase();
+        let start = if first {
+            app.scroll
+        } else {
+            app.scroll + if back { count.saturating_sub(1) } else { 1 }
+        };
+        let result = (0..count)
+            .map(|n| {
+                if back {
+                    (start + count - n) % count
+                } else {
+                    (start + n) % count
+                }
+            })
+            .find(|&n| app.rows[n].text.to_lowercase().contains(&query));
+        if !query.is_empty() {
+            if let Some(n) = result {
+                app.scroll = n;
+                app.focus_patch = true;
+                app.horizontal = 0;
+            } else {
+                app.notice = "No patch matches".into()
+            }
+        }
+    };
     if let Some(q) = &mut app.editing {
         match code {
             Char(c) => q.push(c),
             Backspace => {
                 q.pop();
             }
-            Esc => app.editing = None,
+            Esc => {
+                app.editing = None;
+                app.searching = false;
+            }
+            Enter if app.searching => {
+                app.searching = false;
+                app.query = app.editing.take().unwrap_or_default();
+                jump(app, true, false);
+            }
             Enter => return Change(Action::Filter(app.editing.take().unwrap_or_default())),
             _ => {}
         }
@@ -43,6 +78,12 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
         Char('c') if event.modifiers.contains(KeyModifiers::CONTROL) => return Quit,
         Char('?') => app.help = true,
         Char('r') => return Refresh,
+        Char('v') => app.split ^= true,
+        Char('f') => {
+            app.searching = true;
+            app.editing = Some(String::new())
+        }
+        Char('n' | 'N') => jump(app, false, code == Char('N')),
         Char('/') => app.editing = Some(String::new()),
         Esc => return Change(Action::Filter(String::new())),
         Tab => app.focus_patch = !app.focus_patch,
@@ -274,4 +315,25 @@ fn history_selects_top_commit_and_restores_position() {
     assert_eq!(app.review.as_ref().unwrap().title, "history");
     send(&mut app, Esc);
     assert!(app.review.is_none());
+}
+#[cfg(test)]
+#[test]
+fn search_wraps_between_patch_matches() {
+    let mut app = App::default();
+    app.rows = crate::ui::numbered("+match\n context\n-match\n");
+    let send = |a: &mut App, k| key(a, KeyEvent::from(k));
+    send(&mut app, Char('f'));
+    for c in "match".chars() {
+        send(&mut app, Char(c));
+    }
+    send(&mut app, Enter);
+    assert_eq!(app.scroll, 0);
+    send(&mut app, Char('n'));
+    assert_eq!(app.scroll, 2);
+    send(&mut app, Char('n'));
+    assert_eq!(app.scroll, 0);
+    send(&mut app, Char('N'));
+    assert_eq!(app.scroll, 2);
+    send(&mut app, Char('v'));
+    assert!(app.split);
 }
