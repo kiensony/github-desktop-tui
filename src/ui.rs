@@ -551,6 +551,14 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
         })
     };
     if wide || !app.focus_patch {
+        let left = if left.height >= 12 && left.width >= 27 {
+            let [files, commit] =
+                Layout::vertical([Constraint::Min(0), Constraint::Length(5)]).areas(left);
+            commit_panel(frame, commit, app, &branch);
+            files
+        } else {
+            left
+        };
         let mut list = Vec::new();
         let offset = app
             .selected
@@ -573,6 +581,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App) {
                 if selected { "›" } else { " " },
                 if app.marked.contains(&file.path) {
                     "[x]"
+                } else if !app.checked && file.xy[0] != b'.' && !file.conflict {
+                    "[S]"
                 } else {
                     "[ ]"
                 },
@@ -990,4 +1000,85 @@ fn dropdown_hides_inactive_footer_shortcuts() {
     let screen = format!("{}", t.backend());
     assert!(screen.contains("Esc close"));
     assert!(!screen.contains("Tab focus"));
+}
+#[cfg(test)]
+#[test]
+fn changes_sidebar_keeps_commit_actions_and_existing_draft_visible() {
+    let mut app = App::default();
+    app.update(crate::app::Action::Refresh(
+        crate::git::status::parse_status(
+            b"# branch.head topic\0# branch.oid abc\x001 MM N... a b c d e tracked\0? new\0",
+        )
+        .unwrap(),
+    ));
+    let draw = |a: &App| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(108, 22)).unwrap();
+        t.draw(|f| render(f, a)).unwrap();
+        format!("{}", t.backend())
+    };
+    for s in [
+        "Commit to topic",
+        "[S]",
+        "Staged only",
+        "AI draft",
+        "Write message",
+    ] {
+        assert!(draw(&app).contains(s), "{s}");
+    }
+    app.checked = true;
+    app.marked.insert("new".into());
+    app.draft = "Summarize receipts\n\nMore detail".into();
+    let text = draw(&app);
+    assert!(
+        text.contains("Full files") && text.contains("Summarize receipts") && text.contains("[x]")
+    );
+    assert!(!text.contains("More detail"));
+}
+
+fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str) {
+    let title = if app
+        .status
+        .as_ref()
+        .is_some_and(|s| matches!(s.branch, Branch::Detached(_)))
+    {
+        " Switch to a branch first ".into()
+    } else {
+        format!(" Commit to {} ", safe(branch))
+    };
+    let mode = if app.checked {
+        Line::from(vec![
+            " [x] Full files".green().bold(),
+            "   i Staged".dark_gray(),
+        ])
+    } else {
+        Line::from(vec![
+            " [S] Staged only".cyan().bold(),
+            "   Space".dark_gray(),
+        ])
+    };
+    let summary = if let Some(first) = app.draft.lines().next() {
+        Line::from(format!(" {}", safe(first)))
+    } else {
+        Line::from(" Summary").dark_gray()
+    };
+    let write = if !app.draft.is_empty() {
+        " Edit draft  "
+    } else if area.width >= 31 {
+        " Write message  "
+    } else {
+        " Write  "
+    };
+    let actions = Line::from(vec![
+        " c ".black().on_green().bold(),
+        write.into(),
+        " g ".black().on_cyan().bold(),
+        " AI draft".into(),
+    ]);
+    let block = Block::bordered()
+        .title(title)
+        .border_style(Style::new().dark_gray());
+    frame.render_widget(
+        Paragraph::new(vec![mode, summary, actions]).block(block),
+        area,
+    );
 }
