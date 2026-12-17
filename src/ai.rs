@@ -229,3 +229,62 @@ pub fn installed(cancel: &AtomicBool) -> Result<Vec<String>, String> {
     }
     Ok(models)
 }
+#[cfg(test)]
+#[test]
+fn model_reply_becomes_plain_editable_text_or_a_safe_failure() {
+    assert_eq!(
+        clean_message("  ```text\r\nFix the parser\r\n\r\nHandle blanks.\r\n```\r\n").unwrap(),
+        "Fix the parser\n\nHandle blanks."
+    );
+    for bad in [
+        "",
+        "```",
+        "A\x1b]52;c;broken",
+        "subject\u{202e}",
+        "<think>unfinished",
+        "diff --git a/a b/a",
+        "first\n\nCo-authored-by: Fake <fake@example.invalid>",
+    ] {
+        let error = clean_message(bad).unwrap_err();
+        assert!(!error.contains("Fake"));
+    }
+    assert!(clean_message(&"x".repeat(5000)).is_err());
+}
+
+pub fn clean_message(output: &str) -> Result<String, String> {
+    const BAD: &str = "The model did not return a usable commit message. Edit manually or retry with another model.";
+    let normalized = output.replace("\r\n", "\n");
+    let text = normalized.trim();
+    let text = if text.starts_with("```") {
+        text.split_once('\n')
+            .and_then(|(_, rest)| rest.strip_suffix("```"))
+            .ok_or(BAD)?
+            .trim()
+    } else {
+        text
+    };
+    if text.is_empty()
+        || text.len() > 4096
+        || text.starts_with("diff --git ")
+        || text.contains("<think>")
+        || text.lines().next().is_some_and(|s| s.chars().count() > 180)
+        || text.chars().any(|c| {
+            c.is_control() && c != '\n'
+                || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
+        })
+        || text.lines().any(|line| {
+            let line = line.trim_start().to_ascii_lowercase();
+            [
+                "co-authored-by:",
+                "signed-off-by:",
+                "reviewed-by:",
+                "tested-by:",
+            ]
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
+        })
+    {
+        return Err(BAD.into());
+    }
+    Ok(text.to_owned())
+}
