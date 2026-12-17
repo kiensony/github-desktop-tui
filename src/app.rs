@@ -85,6 +85,22 @@ pub enum Action {
 }
 
 impl App {
+    /// A completed account, clipboard or settings action leaves the current
+    /// commit selection alone. Staging switches back to reviewing the index.
+    pub fn applied(&mut self, command: &str, draft: Option<String>) {
+        if matches!(
+            command.split_whitespace().next(),
+            Some("stage" | "unstage" | "discard" | "commit" | "amend" | "undo")
+        ) {
+            self.marked.clear();
+            self.checked = false;
+        }
+        if let Some(draft) = draft {
+            self.before_ai = None;
+            self.draft = draft;
+            self.caret = self.draft.len();
+        }
+    }
     pub fn update(&mut self, action: Action) -> Option<Request> {
         let previous = self.visible.get(self.selected).cloned();
         match action {
@@ -233,4 +249,30 @@ fn refresh_prunes_missing_checks_without_auto_committing_staged_files() {
     app.update(Action::Refresh(fresh));
     assert!(app.checked && app.marked.is_empty());
     assert!(app.notice.contains("check"));
+}
+#[cfg(test)]
+#[test]
+fn successful_actions_only_reset_selection_when_applied_to_files() {
+    let mut app = App {
+        draft: "message".into(),
+        before_ai: Some("earlier".into()),
+        checked: true,
+        ..Default::default()
+    };
+    app.marked.insert("queued".into());
+    for cmd in [
+        "copy path",
+        "login github.com",
+        "account github.com/user",
+        "fetch origin",
+        "set local user.name New",
+    ] {
+        app.applied(cmd, None);
+        assert!(app.checked && app.marked.len() == 1 && app.draft == "message");
+    }
+    app.applied("stage hunk", None);
+    assert!(!app.checked && app.marked.is_empty());
+    assert_eq!(app.draft, "message");
+    app.applied("commit", Some(String::new()));
+    assert!(app.draft.is_empty() && app.before_ai.is_none());
 }

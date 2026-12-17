@@ -460,12 +460,7 @@ fn main() -> Result<(), String> {
                                     if let Some(id) = plan.title.strip_prefix("rerun ") {
                                         match review(&app,&format!("run {id}")){Ok(view)=>app.review=Some(view),Err(_)=>app.notice="Rerun requested. Status refresh failed. Check :runs.".into()}
                                     }
-                                    app.marked.clear();
-                                    app.checked = false;
-                                    if let Some(d) = draft {
-                                        app.before_ai = None;
-                                        app.draft = d
-                                    }
+                                    app.applied(&plan.title, draft);
                                 }
                                 Err(e) => app.notice = e,
                             }
