@@ -157,3 +157,62 @@ fn model_preferences_normalize_api_destinations_and_reject_credentials() {
         assert!(!err.contains(var));
     }
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Models {
+    pub saved: Vec<Model>,
+    /// Index in saved. None keeps the built-in automatic selection.
+    pub preferred: Option<usize>,
+}
+
+#[test]
+fn saved_model_lists_validate_defaults_and_deduplicate_by_destination_and_id() {
+    let local = Model {
+        id: "tiny:4b".into(),
+        ..Default::default()
+    };
+    let chat = Model {
+        endpoint: "https://example.invalid".into(),
+        ..local.clone()
+    };
+    let mut list = Models {
+        saved: vec![local.clone(), chat],
+        preferred: Some(1),
+    }
+    .normalized()
+    .unwrap();
+    assert_eq!(
+        list.saved[1].endpoint,
+        "https://example.invalid/v1/chat/completions"
+    );
+    let mut duplicate = list.saved[1].clone();
+    duplicate.key_env = "ANOTHER_KEY".into();
+    duplicate.endpoint = "https://example.invalid/v1/".into();
+    list.saved.push(duplicate);
+    assert!(list.clone().normalized().is_err());
+    list.saved.pop();
+    list.preferred = Some(2);
+    assert!(list.normalized().is_err());
+    assert!(Models::default().normalized().is_ok());
+}
+
+impl Models {
+    pub fn normalized(mut self) -> Result<Self, String> {
+        if self.preferred.is_some_and(|i| i >= self.saved.len()) {
+            return Err("The default model is missing from models.json.".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        self.saved = self
+            .saved
+            .into_iter()
+            .map(Model::normalized)
+            .collect::<Result<_, _>>()?;
+        for model in &self.saved {
+            if !seen.insert((&model.id, &model.endpoint)) {
+                return Err("That model is already saved for this server. Choose Edit.".into());
+            }
+        }
+        Ok(self)
+    }
+}
