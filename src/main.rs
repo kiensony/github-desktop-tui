@@ -24,12 +24,42 @@ fn main() -> Result<(), String> {
     let path = args.next().unwrap_or_else(|| ".".into());
     if path == "--help" || path == "-h" {
         println!(
-            "github-desktop-tui [WORKTREE]\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n{}",
+            "github-desktop-tui [WORKTREE]\n  --clone OWNER/NAME NEW_DIR\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n{}",
             github_desktop_tui::input::HINTS
         );
         return Ok(());
     }
-    let path = if path == "--init" {
+    let path = if path == "--clone" {
+        let source = args
+            .next()
+            .and_then(|s| s.into_string().ok())
+            .ok_or("Supply a repository.")?;
+        let dir = args.next().ok_or("Choose a new destination.")?;
+        if args.next().is_some() {
+            return Err("Use --clone OWNER/NAME NEW_DIR.".into());
+        }
+        eprintln!("Cloning… press q to cancel.");
+
+        let interactive = io::stdin().is_terminal();
+        if interactive {
+            crossterm::terminal::enable_raw_mode()
+                .map_err(|_| "Cannot start interactive clone.")?;
+        }
+        let result = github_desktop_tui::setup::clone_repo(
+            &source,
+            std::path::Path::new(&dir),
+            || {
+                interactive
+                    && event::poll(Duration::ZERO).unwrap_or(false)
+                    && matches!(event::read(),Ok(Event::Key(k)) if matches!(k.code,event::KeyCode::Char('q')|event::KeyCode::Esc)||k.modifiers.contains(event::KeyModifiers::CONTROL))
+            },
+        );
+        if interactive {
+            crossterm::terminal::disable_raw_mode().map_err(|_| "Cannot restore terminal.")?;
+        }
+        result?;
+        dir
+    } else if path == "--init" {
         let dir = args.next().ok_or("Supply a new directory.")?;
         github_desktop_tui::setup::create(std::path::Path::new(&dir), &args.collect::<Vec<_>>())?;
         dir

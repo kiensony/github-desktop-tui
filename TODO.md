@@ -111,7 +111,7 @@ See [history actions][history], [multi-commit operations][operations], and
 
 ### Repository setup and synchronization
 
-- [ ] Create a repository with optional README, ignore template, and license.
+- [x] Create a repository with optional README, ignore template, and license.
 - [x] Add an existing local repository, including one without a GitHub remote.
 - [ ] Clone by URL or choose a repository from an authenticated account.
 - [ ] Show clone progress, cancellation, and recovery from a failed clone.

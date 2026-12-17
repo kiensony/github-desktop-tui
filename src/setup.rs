@@ -1,3 +1,87 @@
+pub fn clone_repo(
+    source: &str,
+    dest: &Path,
+    mut cancelled: impl FnMut() -> bool,
+) -> Result<(), String> {
+    use std::{
+        io::{BufRead, BufReader},
+        os::unix::process::CommandExt,
+        process::{Command, Stdio},
+        thread,
+        time::Duration,
+    };
+    if dest.symlink_metadata().is_ok() {
+        return Err("Choose a new destination. Existing folders are never overwritten.".into());
+    }
+    let target = std::path::absolute(dest).map_err(|_| "Cannot resolve destination.")?;
+    let parent = target
+        .parent()
+        .ok_or("Choose a folder inside a writable directory.")?;
+    let mut cmd = if Path::new(source).is_absolute() {
+        let mut cmd = Command::new("git");
+        cmd.args(["clone", "--progress", "--", source]).arg(&target);
+        cmd
+    } else {
+        if source.starts_with('-')
+            || source.contains(['?', '#', '\n'])
+            || source.contains('@') && !source.starts_with("git@")
+            || source.contains("::")
+            || !source.contains('/')
+        {
+            return Err("Use OWNER/NAME or a credential-free GitHub URL.".into());
+        }
+        let mut cmd = Command::new("gh");
+        cmd.args(["repo", "clone", source])
+            .arg(&target)
+            .args(["--", "--progress"]);
+        cmd
+    };
+    if cancelled() {
+        return Err("Clone cancelled.".into());
+    }
+    let mut child = cmd
+        .current_dir(parent)
+        .process_group(0)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GH_PROMPT_DISABLED", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| "Install Git and gh, then check the destination parent.")?;
+    let stream = child.stderr.take().ok_or("Clone progress unavailable.")?;
+    let reader = thread::spawn(move || {
+        for line in BufReader::new(stream).split(b'\r').map_while(Result::ok) {
+            if let Some(pos) = line.iter().position(|&b| b == b'%') {
+                let digits = &line[pos.saturating_sub(3)..pos];
+                if let Ok(n) = String::from_utf8_lossy(digits).trim().parse::<u8>() {
+                    eprint!("\rClone phase {n}%   ")
+                }
+            }
+        }
+    });
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|_| "Cannot monitor clone.")? {
+            break status;
+        }
+        if cancelled() {
+            let _ = Command::new("kill")
+                .args(["-TERM", "--", &format!("-{}", child.id())])
+                .status();
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(
+                "Clone cancelled. Check the destination for partial files before retrying.".into(),
+            );
+        }
+        thread::sleep(Duration::from_millis(80));
+    };
+    let _ = reader.join();
+    if !status.success() {
+        return Err("Clone failed. Check gh auth status, access and any partial destination. Retry with a new path.".into());
+    }
+    Ok(())
+}
 use std::{ffi::OsString, fs, path::Path};
 pub fn create(path: &Path, flags: &[OsString]) -> Result<(), String> {
     for flag in flags {
@@ -45,4 +129,19 @@ fn creation_only_populates_a_new_directory() {
     );
     assert!(p.join("README.md").is_file() && p.join("LICENSE").is_file());
     assert!(create(&p, &[]).is_err());
+}
+#[cfg(test)]
+#[test]
+fn clone_into_unused_path_or_cancel_with_recovery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("source");
+    create(&src, &[]).unwrap();
+    let dest = tmp.path().join("checkout");
+    assert!(clone_repo("https://fake:fake@example.invalid/r", &dest, || false).is_err());
+    assert!(!dest.exists());
+    assert!(clone_repo(src.to_str().unwrap(), &dest, || true).is_err());
+    let target = tmp.path().join("second");
+    clone_repo(src.to_str().unwrap(), &target, || false).unwrap();
+    assert!(crate::git::inspect(&target).is_ok());
+    assert!(clone_repo(src.to_str().unwrap(), &target, || false).is_err());
 }
