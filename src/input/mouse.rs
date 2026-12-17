@@ -19,6 +19,7 @@ pub(crate) enum Target {
     Control(char),
     Files(usize),
     Picker(usize),
+    Provider(usize),
     Patch,
     Menu(usize),
     MenuItem(usize),
@@ -146,6 +147,12 @@ impl Mouse {
                         }
                     }
                     Target::Patch => app.focus_patch = true,
+                    Target::Provider(index) => {
+                        if let Some(chooser) = &mut app.chooser {
+                            chooser.selected = index;
+                            return Response::Key(KeyCode::Enter.into());
+                        }
+                    }
                     Target::Picker(index) => {
                         if let Some(picker) = &mut app.picker {
                             picker.selected = index;

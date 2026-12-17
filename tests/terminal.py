@@ -267,6 +267,12 @@ esac
     local_ai.chmod(0o755)
     env["PATH"] = str(commands) + os.pathsep + os.environ["PATH"]
     before_ai = snapshot()
+    session([(b"", b"AI draft"), (click(23, 21), b"demo:1b"),
+             (click(11, 4), b"Ctrl-Y send"), (click(101, 23), b"Local test draft"),
+             (click(3, 23), b"Edit draft"), (click(19, 21), b"demo:1b"),
+             (click(11, 5), b"Ctrl-Y send"), (click(101, 23), b"Generating AI"),
+             (click(2, 23), b"cancelled")])
+    assert before_ai == snapshot()
     session([(b"", b"Write message"), (click(22, 19), b"Full files"),
              (click(21, 19), b"Staged only"), (click(5, 20), b"Ctrl-S"),
              (b"example title\x1b", b"Edit draft"), (click(10, 21), b"Ctrl-S"),

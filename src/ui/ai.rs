@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App) {
+pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     let [panel, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
     let block = Block::bordered()
         .title(" Generate commit message ")
@@ -20,23 +20,15 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App) {
             "You can edit the result before reviewing a commit.".into(),
         ];
         frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), inner);
-        frame.render_widget(
-            Paragraph::new("Esc cancel request • keep draft")
-                .black()
-                .on_cyan()
-                .bold(),
-            footer,
-        );
+        let hints = "Esc cancel request • keep draft";
+        mouse.shortcuts(footer, hints);
+        frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
         return;
     }
     let Some(chooser) = &app.chooser else { return };
-    frame.render_widget(
-        Paragraph::new("Esc cancel  Enter review patch  ↑↓ choose provider")
-            .black()
-            .on_cyan()
-            .bold(),
-        footer,
-    );
+    let hints = "Esc cancel  Enter review patch  ↑↓ choose provider";
+    mouse.shortcuts(footer, hints);
+    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
     let scope = if app.checked {
         format!("{} checked • full working edits", app.marked.len())
     } else {
@@ -70,6 +62,10 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App) {
         .skip(offset)
         .take(list.height as usize)
         .map(|(i, name)| {
+            if chooser.loading.is_none() {
+                let row = Rect::new(list.x, list.y + (i - offset) as u16, list.width, 1);
+                mouse.regions.push((row, Target::Provider(i)));
+            }
             if chooser.selected == i {
                 Line::from(format!("› {name}")).black().on_cyan().bold()
             } else {
