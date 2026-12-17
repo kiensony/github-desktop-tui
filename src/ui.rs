@@ -211,7 +211,22 @@ pub fn render(frame: &mut Frame, app: &App) {
     } else {
         HINTS.to_owned()
     };
-    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), bottom);
+    let pan = if app.command.is_some() || app.editing.is_some() {
+        Line::from(hints.as_str())
+            .width()
+            .saturating_sub(bottom.width as usize)
+            .min(u16::MAX as usize) as u16
+    } else {
+        0
+    };
+    frame.render_widget(
+        Paragraph::new(hints)
+            .scroll((0, pan))
+            .black()
+            .on_cyan()
+            .bold(),
+        bottom,
+    );
     let (root, status) = if let Some(plan) = &app.review {
         (&plan.root, &plan.status)
     } else if let Some(status) = &app.status {
@@ -226,28 +241,23 @@ pub fn render(frame: &mut Frame, app: &App) {
         Branch::Unborn(name) => format!("{name} (no commits)"),
         Branch::Named(name) => name.clone(),
     };
-    let name = root.file_name().unwrap_or_default().to_string_lossy();
+    let full_name = safe(&root.file_name().unwrap_or_default().to_string_lossy());
+    let cap = usize::from((area.width / 4).clamp(4, 32));
+    let name = if Line::from(full_name.as_str()).width() > cap {
+        let mut short: String = full_name.chars().take(cap - 1).collect();
+        while Line::from(short.as_str()).width() >= cap {
+            short.pop();
+        }
+        format!("{short}…")
+    } else {
+        full_name
+    };
     frame.render_widget(
         Paragraph::new(vec![
             Line::from(vec![
-                format!(
-                    " {} ",
-                    if app.review.is_some() {
-                        safe(&name).chars().take(15).collect::<String>()
-                    } else {
-                        safe(&name)
-                    }
-                )
-                .black()
-                .on_green()
-                .bold(),
-                format!(
-                    "  {}  {}  •  {} changed",
-                    safe(&branch),
-                    safe(&status.tracking),
-                    status.files.len()
-                )
-                .bold(),
+                format!(" {name} ").black().on_green().bold(),
+                format!("  {}  •  {} changed", safe(&branch), status.files.len()).bold(),
+                format!("  {}", safe(&status.tracking)).cyan(),
             ]),
             Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray(),
         ]),
@@ -553,4 +563,24 @@ fn review_header_uses_actual_target_even_after_external_switch() {
     t.draw(|f| render(f, &app)).unwrap();
     let screen = format!("{}", t.backend());
     assert!(screen.contains("destination") && !screen.contains("stale"));
+}
+#[cfg(test)]
+#[test]
+fn long_repository_names_leave_room_for_branch_and_change_count() {
+    use crate::git::status::parse_status;
+    let mut app = App::default();
+    app.root = "/tmp/this-is-a-very-long-repository-name-longer-than-the-terminal".into();
+    app.status = Some(
+        parse_status(
+            b"# branch.head main\0# branch.oid abc\0# branch.upstream origin/long-long-long-name\0",
+        )
+        .unwrap(),
+    );
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(40, 10)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let screen = format!("{}", t.backend());
+    assert!(screen.contains("main") && screen.contains("0 changed"));
+    app.command = Some("show ".to_owned() + &"a".repeat(45) + "last");
+    t.draw(|f| render(f, &app)).unwrap();
+    assert!(format!("{}", t.backend()).contains("last▏"));
 }
