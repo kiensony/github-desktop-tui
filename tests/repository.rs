@@ -1593,3 +1593,22 @@ fn ai_review_warns_before_sending_hidden_or_partially_staged_paths() {
             && !selected.body.contains("1 checked files")
     );
 }
+#[test]
+fn offline_suggestion_respects_checked_paths_instead_of_other_staged_names() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::app::{Action, App};
+    fs::write(p.join("staged"), "first").unwrap();
+    git(p, &["add", "staged"]);
+    fs::write(p.join("receipt.txt"), "next").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.checked = true;
+    assert!(app.suggest("suggest").is_err());
+    app.marked.insert("receipt.txt".into());
+    app.suggest("suggest").unwrap();
+    assert_eq!(app.draft, "Add receipt.txt");
+    assert!(app.composing);
+}

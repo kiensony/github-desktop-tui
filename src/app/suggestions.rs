@@ -7,23 +7,37 @@ impl App {
             if !self.draft.is_empty() {
                 return Err("Draft already exists. Edit it with c.".into());
             }
-            let staged: Vec<_> = status
+            let included: Vec<_> = status
                 .files
                 .iter()
-                .filter(|f| f.xy[0] != b'.' && !f.conflict)
+                .filter(|f| {
+                    !f.conflict
+                        && if self.checked {
+                            self.marked.contains(&f.path)
+                        } else {
+                            f.xy[0] != b'.'
+                        }
+                })
                 .collect();
-            let file = staged.first().ok_or("Stage and review changes first.")?;
-            let verb = match file.xy[0] {
-                b'A' => "Add",
+            let file = included
+                .first()
+                .ok_or("Check files or stage changes first.")?;
+            let kind = if self.checked && (file.xy[0] == b'.' || file.xy[1] == b'D') {
+                file.xy[1]
+            } else {
+                file.xy[0]
+            };
+            let verb = match kind {
+                b'A' | b'?' => "Add",
                 b'D' => "Remove",
                 b'R' => "Rename",
                 _ => "Update",
             };
             let name = safe(&file.path.to_string_lossy());
-            self.draft = if staged.len() == 1 {
+            self.draft = if included.len() == 1 {
                 format!("{verb} {name}")
             } else {
-                format!("Update {} files including {name}", staged.len())
+                format!("Update {} files including {name}", included.len())
             };
             self.caret = self.draft.len();
             self.composing = true;
