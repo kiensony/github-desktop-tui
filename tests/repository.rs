@@ -411,8 +411,24 @@ fn pick_revert_reset_rebase_and_squash_merge_keep_expected_files() {
     apply("rebase topic");
     assert!(p.join("a").exists() && p.join("c").exists());
     git(p, &["switch", "-c", "empty", "topic~2"]);
-    apply("squash-merge topic");
-    assert_eq!(git(p, &["diff", "--cached", "--name-only"]), b"a\nb\n");
+    git(p, &["update-ref", "refs/remotes/upstream/main", "topic"]);
+    git(
+        p,
+        &[
+            "symbolic-ref",
+            "refs/remotes/upstream/HEAD",
+            "refs/remotes/upstream/main",
+        ],
+    );
+    assert!(
+        review(&app, "update")
+            .unwrap()
+            .body
+            .contains("upstream/main")
+    );
+    apply("squash-merge topic combined");
+    assert_eq!(git(p, &["log", "-1", "--format=%s"]), b"combined\n");
+    assert_eq!(git(p, &["diff", "--name-only", "HEAD~", "HEAD"]), b"a\nb\n");
 }
 #[test]
 fn linked_worktrees_block_dirty_removal_and_prune_missing_paths() {

@@ -168,6 +168,24 @@ fn integrate(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     let git = |args: &[&str]| run_git(&root, args, None, 4 << 20);
     let text = |args: &[&str]| git(args).map(|s| String::from_utf8_lossy(&s).trim_end().to_owned());
+    let default;
+    let (verb, arg) = if verb == "update" {
+        default = if arg.is_empty() {
+            text(&["symbolic-ref", "--short", "refs/remotes/upstream/HEAD"])
+                .or_else(|_| text(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]))
+                .map_err(|_| "Use update REMOTE/BRANCH to choose the contribution branch.")?
+        } else {
+            arg.into()
+        };
+        ("merge", default.as_str())
+    } else {
+        (verb, arg)
+    };
+    let (arg, message) = if verb == "squash-merge" {
+        arg.split_once(' ').unwrap_or((arg, ""))
+    } else {
+        (arg, "")
+    };
     let mut body = String::new();
     let mut guard = git(&["ls-files", "--stage", "-z"])?;
     let mut args = vec![];
@@ -317,9 +335,6 @@ fn integrate(app: &App, command: &str) -> Result<Review, String> {
                 } else {
                     args.extend(["merge".into(), "--no-edit".into()]);
                     if verb == "squash-merge" {
-                        body.push_str(
-                            "\nStage one combined result. Press c to review and commit it.",
-                        );
                         args.push("--squash".into())
                     }
                 }
@@ -328,16 +343,29 @@ fn integrate(app: &App, command: &str) -> Result<Review, String> {
         }
         args.extend(ids);
     }
+    let mut steps = vec![Step::Git(
+        args.into_iter().map(Into::into).collect(),
+        vec![],
+    )];
+    if verb == "squash-merge" {
+        let msg = if message.is_empty() {
+            format!("Squash merge {arg}")
+        } else {
+            message.into()
+        };
+        body.push_str(&format!("\nCreate one commit with message\n{msg}\nIf conflicts or hooks interrupt this operation, review and commit manually."));
+        steps.push(Step::Git(
+            ["commit", "-F", "-"].map(Into::into).into(),
+            msg.into_bytes(),
+        ));
+    }
     Ok(Review {
         root,
         status,
         title: command.into(),
         body,
         guard,
-        steps: vec![Step::Git(
-            args.into_iter().map(Into::into).collect(),
-            vec![],
-        )],
+        steps,
     })
 }
 fn refs(app: &App, command: &str) -> Result<Review, String> {
@@ -741,7 +769,7 @@ pub fn review(app: &App, command: &str) -> Result<Review, String> {
         | "worktree-prune" => worktree::plan(app, command),
         "help" => browse(app, command),
         "reorder" | "squash" => rewrite(app, command),
-        "merge" | "squash-merge" | "rebase" | "pick" | "reset" | "revert" | "abort"
+        "update" | "merge" | "squash-merge" | "rebase" | "pick" | "reset" | "revert" | "abort"
         | "continue" => integrate(app, command),
         "new" | "switch" | "switch-stash" | "detach" | "rename" | "delete" | "tag" | "untag"
         | "stash" | "restore-stash" | "drop" => refs(app, command),

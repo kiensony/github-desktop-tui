@@ -47,7 +47,8 @@ Start with a clean branch. Fetch before relying on local publication checks.
 The conflict estimate checks overlapping paths. Git decides the actual result.
 
 - merge REF integrates into the current branch. rebase REF replays onto it.
-- squash-merge REF stages a combined change. Review and commit with c.
+- squash-merge REF [MESSAGE] creates one combined commit.
+- update [REF] merges the selected ref or the upstream or origin default.
 - revert REF makes an inverse commit. pick SHA [SHA ...] applies in order.
 - reset ANCESTOR moves the branch back and keeps changes unstaged.
 - reorder SHA SHA ... lists the latest commits in desired oldest-first order.

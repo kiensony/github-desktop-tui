@@ -92,13 +92,13 @@ See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 - [x] Stash changes and warn before replacing an existing stash.
 - [x] Inspect a stash's files and patches, restore it, or confirm its removal.
 - [x] Compare branches in both directions and inspect the commits unique to each.
-- [ ] Update the active branch from its default or fork contribution branch.
+- [x] Update the active branch from its default or fork contribution branch.
 
 ### Merge, rebase, and conflict recovery
 
 - [x] Preview whether integrating the selected branch is likely to conflict.
 - [x] Merge another branch into the active branch.
-- [ ] Squash and merge another branch as one commit.
+- [x] Squash and merge another branch as one commit.
 - [x] Rebase the active branch onto a selected base.
 - [x] List unresolved files, open an editor, and recognize completed resolutions.
 - [x] Offer the appropriate continue or abort action after an interrupted operation.
