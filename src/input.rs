@@ -25,11 +25,12 @@ pub fn capture(enabled: bool) -> std::io::Result<()> {
 }
 
 pub const HINTS: &str = "q quit  ? help  Space check  c commit  g AI  Ctrl-A all  i staged  Tab focus  s staged/work  / filter";
+pub const MOUSE_HINTS: &str = "Click controls and checkboxes, scroll panes or drag ◀▶ to resize.
+[ ] resize files • { } resize split diff • \\ reset both";
 pub const HELP: &str = "m or F10 menu • o open repository • l clone • A accounts • g AI draft\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
-[ ] resize files • { } resize split diff • \\ reset both
 f find • n/N next/previous • v split patch on wide screens\nw ignore whitespace • e full context • t tab width
 Space check file • Ctrl-A toggle visible • i return to staged changes
 a stage • u unstage • d discard unstaged • Esc clear

@@ -10,7 +10,7 @@ use crate::{
     app::App,
     git::status::Branch,
     input::mouse::{Mouse, Target},
-    input::{Divider, HELP, HINTS},
+    input::{Divider, HELP, HINTS, MOUSE_HINTS},
 };
 use ratatui::{
     prelude::*,
@@ -592,11 +592,11 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     if app.help {
         frame.render_widget(
             Paragraph::new(format!(
-                "{HINTS}\n{HELP}\nGitHub Desktop TUI v{}",
+                "{HINTS}\n{MOUSE_HINTS}\n{HELP}\nGitHub Desktop TUI v{}",
                 env!("CARGO_PKG_VERSION")
             ))
             .wrap(Wrap { trim: true })
-            .block(Block::bordered().title(" Keyboard ")),
+            .block(Block::bordered().title(" Keyboard and mouse ")),
             body,
         );
         return;
@@ -710,6 +710,33 @@ fn numbers_restart_at_each_hunk() {
     assert_eq!(rows[4].numbers, (None, Some(9)));
     assert_eq!(rows[5].numbers, (Some(5), Some(10)));
     assert_eq!(rows[7].numbers, (None, Some(1)));
+}
+#[cfg(test)]
+#[test]
+fn quick_help_explains_both_drag_handles_and_the_keyboard_fallback() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.help = true;
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(80, 14)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let screen: String = t
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    for hint in [
+        "Keyboard and mouse",
+        "drag ◀▶",
+        "[ ] resize files",
+        "{ } resize split diff",
+        "\\ reset both",
+        "Esc close help",
+    ] {
+        assert!(screen.contains(hint), "{hint}");
+    }
 }
 #[cfg(test)]
 #[test]
