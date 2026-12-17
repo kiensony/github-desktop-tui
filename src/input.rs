@@ -1,5 +1,7 @@
+pub mod menu;
 use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
+pub use menu::menu_event;
 pub const HINTS: &str = "q quit  ? help  Space check  c commit  Ctrl-A all  i staged  Tab focus  s staged/work  r refresh  / filter";
 pub const HELP: &str = "Esc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
@@ -356,7 +358,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
 
 /// Bracketed pastes are data. Never translate pasted keys into actions.
 pub fn paste(app: &mut App, value: &str) {
-    if app.review.is_some() {
+    if app.menu.is_some() || app.review.is_some() {
         return;
     }
     if app.composing {
@@ -763,4 +765,31 @@ fn account_key(app: &mut App, event: KeyEvent) -> Workflow {
         _ => {}
     }
     Stay
+}
+#[cfg(test)]
+#[test]
+fn menu_routes_shortcuts_and_prompts_but_never_steals_modal_keys() {
+    let mut app = App::default();
+    let step = |app: &mut App, c| menu_event(app, KeyEvent::from(c)).map(|k| k.code);
+    assert_eq!(step(&mut app, F(10)), None);
+    assert_eq!(step(&mut app, Enter), Some(Char('o')));
+    assert!(app.menu.is_none());
+    step(&mut app, Char('m'));
+    step(&mut app, Right);
+    assert!(step(&mut app, Enter).is_none());
+    assert!(app.menu.is_some());
+    step(&mut app, Esc);
+    assert!(app.menu.is_none());
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    menu_event(&mut app, KeyEvent::new(Char('b'), KeyModifiers::ALT));
+    assert!(app.menu.is_some());
+    step(&mut app, Down);
+    assert!(step(&mut app, Enter).is_none());
+    assert_eq!(app.command.as_deref(), Some("new "));
+    assert_eq!(step(&mut app, Char('m')), Some(Char('m')));
+    assert!(app.menu.is_none());
+    app.command = None;
+    app.composing = true;
+    assert_eq!(step(&mut app, Char('m')), Some(Char('m')));
 }

@@ -26,6 +26,7 @@ pub struct Request {
 
 #[derive(Default)]
 pub struct App {
+    pub menu: Option<crate::input::menu::Menu>,
     pub accounts: Option<crate::github::accounts::Accounts>,
     pub picker: Option<Picker>,
     pub caret: usize,

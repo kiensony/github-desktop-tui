@@ -218,6 +218,9 @@ fn main() -> Result<(), String> {
             match event::read()? {
                 Event::Paste(value) => github_desktop_tui::input::paste(&mut app, &value),
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
+                    let Some(k) = github_desktop_tui::input::menu_event(&mut app, k) else {
+                        continue;
+                    };
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
                         Workflow::Accounts(change) => {
