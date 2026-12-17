@@ -1,3 +1,31 @@
+#[derive(Clone)]
+pub struct Watch {
+    pub root: PathBuf,
+    pub remote: String,
+    pub url: Vec<u8>,
+    pub due: std::time::Instant,
+}
+impl App {
+    pub fn watch(&mut self, plan: &crate::workflow::Review) -> Result<Option<String>, String> {
+        let [crate::workflow::Step::Watch(remote)] = plan.steps.as_slice() else {
+            return Err("Expected a background fetch plan.".into());
+        };
+        if plan != &crate::workflow::review(self, &plan.title)? {
+            return Err("Remote or repository changed. Review again.".into());
+        }
+        self.watches.retain(|w| w.root != self.root);
+        if remote != "off" {
+            let url = crate::git::run_git(&self.root, &["remote", "get-url", remote], None, 65536)?;
+            self.watches.push(Watch {
+                root: self.root.clone(),
+                remote: remote.clone(),
+                url,
+                due: std::time::Instant::now(),
+            })
+        }
+        Ok(None)
+    }
+}
 impl App {
     pub fn preferences(&mut self) {
         let settings = crate::git::run_git(
@@ -205,6 +233,7 @@ impl App {
                     root,
                     draft,
                     recent,
+                    watches: std::mem::take(&mut self.watches),
                     generation: self.generation,
                     ..Self::default()
                 };
@@ -297,6 +326,7 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct App {
+    pub watches: Vec<Watch>,
     pub plain: bool,
     pub accessible: bool,
     pub notify: bool,

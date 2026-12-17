@@ -21,7 +21,7 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
         && (name.is_empty()
             || name.starts_with('-')
             || name.chars().any(char::is_whitespace)
-            || !exists && verb != "remote")
+            || !exists && verb != "remote" && command != "auto-fetch off")
     {
         return Err("Select a configured remote by name. See remotes.".into());
     }
@@ -53,6 +53,10 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
         }
     }
     match verb {
+        "auto-fetch" => {
+            body.push_str(if name=="off"{"Disable background fetch for this repository."}else{"Fetch this remote now and every five minutes in this session, including while viewing other repositories. Use auto-fetch off to stop."});
+            steps.push(Step::Watch(name.into()))
+        }
         "remotes" => {
             let last = read(&[
                 "rev-parse",

@@ -679,6 +679,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                     .and_then(|_| std::io::stdout().flush())
                     .map_err(|_| "Clipboard request failed.")?;
             }
+            Step::Watch(_) => return Err("Configure fetch from the session.".into()),
             Step::Interactive(args) => {
                 use crossterm::{
                     cursor::Show,
@@ -734,7 +735,7 @@ pub fn review(app: &App, command: &str) -> Result<Review, String> {
         | "pr-checkout" | "pr-open" | "issue-new" | "pr-new" | "rerun" | "github" | "publish" => {
             github::plan(app, command)
         }
-        "remotes" | "remote" | "target" | "track" | "fetch" | "pull" | "push"
+        "auto-fetch" | "remotes" | "remote" | "target" | "track" | "fetch" | "pull" | "push"
         | "publish-branch" | "push-tag" | "lease" | "delete-remote" => remote::plan(app, command),
         "worktree-add" | "worktree-new" | "worktree-move" | "worktree-remove"
         | "worktree-prune" => worktree::plan(app, command),
@@ -932,6 +933,7 @@ use crate::{
 use std::{ffi::OsString, path::PathBuf};
 #[derive(Clone, PartialEq, Eq)]
 pub enum Step {
+    Watch(String),
     Copy(Vec<u8>),
     Interactive(Vec<OsString>),
     Gh(Vec<String>),

@@ -678,3 +678,26 @@ fn external_actions_show_executable_and_copy_exact_ref() {
     assert!(review(&app, "login --foo").is_err());
     assert!(review(&app, "copy secret").is_err());
 }
+#[test]
+fn background_fetch_is_opt_in_and_pauses_on_remote_change() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::app::App;
+    let mut app = App::default();
+    app.root = p.into();
+    let other = repo();
+    git(
+        p,
+        &["remote", "add", "origin", other.path().to_str().unwrap()],
+    );
+    assert!(app.watches.is_empty());
+    let plan = github_desktop_tui::workflow::review(&app, "auto-fetch origin").unwrap();
+    assert!(app.watches.is_empty());
+    app.watch(&plan).unwrap();
+    assert_eq!(app.watches.len(), 1);
+    git(p, &["remote", "set-url", "origin", "/nonexistent"]);
+    assert!(app.watch(&plan).is_err());
+    let off = github_desktop_tui::workflow::review(&app, "auto-fetch off").unwrap();
+    app.watch(&off).unwrap();
+    assert!(app.watches.is_empty());
+}
