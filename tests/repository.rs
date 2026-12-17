@@ -147,3 +147,26 @@ fn review_names_exact_marked_paths_and_detects_edits() {
     assert!(plan != changes(&app, "stage").unwrap());
     assert!(changes(&app, "unstage").is_err());
 }
+#[test]
+fn commit_review_shows_hidden_index_and_author() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    fs::write(p.join("a"), "first").unwrap();
+    git(p, &["add", "a"]);
+    fs::write(p.join("a"), "second").unwrap();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.update(Action::Filter("missing".into()));
+    app.draft = "Title\n\nBody\n\nCo-authored-by: T <t@example.invalid>".into();
+    let plan = commit_review(&app, "commit").unwrap();
+    assert!(plan.body.contains("hidden") && plan.body.contains("test@example.invalid"));
+    assert!(plan.body.contains("+first") && !plan.body.contains("second"));
+    assert!(commit_review(&app, "amend").is_err());
+    app.draft.clear();
+    assert!(commit_review(&app, "commit").is_err());
+}

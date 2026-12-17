@@ -16,6 +16,7 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct App {
+    pub draft: String,
     pub marked: std::collections::BTreeSet<PathBuf>,
     pub root: PathBuf,
     pub status: Option<Status>,

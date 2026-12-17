@@ -1,3 +1,122 @@
+pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
+    use crate::git::status::Branch;
+    let (root, status) = inspect(&app.root)?;
+    if root != app.root || Some(&status) != app.status.as_ref() {
+        return Err("Refresh the repository before committing.".into());
+    }
+    let branch = match &status.branch {
+        Branch::Detached(_) => return Err("Switch to a branch first.".into()),
+        Branch::Named(b) | Branch::Unborn(b) => b,
+    };
+    if status.files.iter().any(|f| f.conflict) {
+        return Err("Resolve and stage conflicts first.".into());
+    }
+    let git = |args: &[&str]| run_git(&root, args, None, 4 << 20);
+    let amend = command == "amend";
+    let undo = command == "undo";
+    let mut body = String::new();
+    let mut guard = git(&["ls-files", "--stage", "-z"])?;
+    let mut args: Vec<OsString> = vec!["commit".into(), "-F".into(), "-".into()];
+    let mut input = app.draft.as_bytes().to_owned();
+    if amend || undo {
+        if status.oid.is_none() {
+            return Err("No commit yet.".into());
+        }
+        let published = git(&[
+            "for-each-ref",
+            "--contains=HEAD",
+            "--format=%(refname:short)",
+            "refs/remotes",
+        ])?;
+        if !published.is_empty() {
+            if undo {
+                return Err("Published commit. Use revert instead.".into());
+            }
+            body.push_str("WARNING • Published history rewrite. Collaborators may need to reconcile their branches.\n");
+        }
+        body.push_str(
+            "Publication checks use local remote-tracking refs. Fetch first if uncertain.\n",
+        );
+        let previous = git(&["show", "-s", "--format=%H %s%nAuthor: %an <%ae>", "HEAD"])?;
+        body.push_str(&String::from_utf8_lossy(&previous));
+        if undo {
+            let parents = git(&["show", "-s", "--format=%P", "HEAD"])?;
+            if String::from_utf8_lossy(&parents).split_whitespace().count() != 1 {
+                return Err("Undo requires a single parent.".into());
+            }
+            body.push_str("Move HEAD back one commit and keep the entire index staged.\n");
+            body.push_str(&String::from_utf8_lossy(&git(&[
+                "show",
+                "--format=",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "HEAD",
+            ])?));
+            args = vec!["reset".into(), "--soft".into(), "HEAD^".into()];
+            input.clear();
+        } else {
+            args.push("--amend".into());
+        }
+    }
+    if !undo {
+        if app.draft.lines().next().is_none_or(|s| s.trim().is_empty()) {
+            return Err("Enter a summary first.".into());
+        }
+        let author = git(&["var", "GIT_AUTHOR_IDENT"])?;
+        body.push_str(&format!(
+            "{} {}\n{}\n\n",
+            if amend {
+                "Committer (original author retained)"
+            } else {
+                "Author"
+            },
+            String::from_utf8_lossy(&author).trim(),
+            app.draft
+        ));
+        let staged: Vec<_> = status.files.iter().filter(|f| f.xy[0] != b'.').collect();
+        if staged.is_empty() && !amend {
+            return Err("Stage changes first.".into());
+        }
+        let hidden = staged.iter().filter(|f| !app.visible.contains(f)).count();
+        if hidden > 0 {
+            body.push_str(&format!(
+                "WARNING • {hidden} staged paths hidden by your filter.\n"
+            ))
+        }
+        if matches!(branch.as_str(), "main" | "master") {
+            body.push_str("Default branch may restrict direct pushes. Verify branch rules before publishing.\n")
+        }
+        let sizes = git(&["ls-files", "--format=%(objectsize)", "-z"])?;
+        if sizes.split(|b| *b == 0).any(|n| {
+            String::from_utf8_lossy(n)
+                .trim()
+                .parse::<u64>()
+                .is_ok_and(|s| s >= 50 << 20)
+        }) {
+            body.push_str("WARNING • Index contains files of at least 50 MiB. Consider Git LFS.\n")
+        }
+        let diff = git(&[
+            "diff",
+            "--cached",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--submodule=short",
+        ])?;
+        guard.extend(&diff);
+        body.push_str("Index changes relative to HEAD\n");
+        body.push_str(&String::from_utf8_lossy(&diff));
+    }
+    Ok(Review {
+        root,
+        status,
+        title: command.into(),
+        body,
+        steps: vec![Step::Git(args, input)],
+        guard,
+    })
+}
 use crate::{
     app::App,
     git::{
