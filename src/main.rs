@@ -29,6 +29,7 @@ fn main() -> Result<(), String> {
         );
         return Ok(());
     }
+    let setup = path == "--clone" || path == "--init";
     let path = if path == "--clone" {
         let source = args
             .next()
@@ -41,6 +42,11 @@ fn main() -> Result<(), String> {
         eprintln!("Cloning… press q to cancel.");
 
         let interactive = io::stdin().is_terminal();
+        let hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let _ = crossterm::terminal::disable_raw_mode();
+            hook(info)
+        }));
         if interactive {
             crossterm::terminal::enable_raw_mode()
                 .map_err(|_| "Cannot start interactive clone.")?;
@@ -71,6 +77,9 @@ fn main() -> Result<(), String> {
     };
     let (root, status) = inspect(&PathBuf::from(path))?;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        if setup {
+            return Ok(());
+        }
         return Err("Run in an interactive terminal.".into());
     }
     let mut app = App::default();

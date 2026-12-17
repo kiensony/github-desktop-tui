@@ -1009,6 +1009,7 @@ fn clone_progress_reports_counts_and_failure_recovery_without_raw_output() {
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&result.stderr).contains("100%"));
+    assert!(result.status.success());
     assert_eq!(
         git(&out.path().join("complete"), &["log", "-1", "--format=%s"]),
         b"base\n"
