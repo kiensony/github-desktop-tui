@@ -131,7 +131,7 @@ See [history actions][history], [multi-commit operations][operations], and
 - [ ] List and filter open pull requests by number, title, or branch.
 - [ ] Show the pull request associated with the current branch.
 - [ ] Check out a pull request locally, including one from a fork.
-- [ ] Preview the base, head, changed files, diffs, and mergeability before opening a pull request.
+- [x] Preview the base, head, changed files, diffs, and mergeability before opening a pull request.
 - [ ] Open the GitHub form to finish creating a pull request or issue.
 - [ ] Open an existing pull request on GitHub for discussion, review, or merging.
 - [ ] Display pending, passing, and failed checks with job and step details.

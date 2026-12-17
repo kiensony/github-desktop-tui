@@ -873,3 +873,30 @@ fn submodule_pointer_patch_names_both_git_objects() {
             && raw.contains(&format!("+Subproject commit {}", new.trim()))
     );
 }
+#[test]
+fn pr_worktree_targets_new_directory_and_local_pr_form_uses_patch() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    git(p, &["commit", "--allow-empty", "-m", "base"]);
+    git(p, &["switch", "-c", "work"]);
+    fs::write(p.join("demo"), "local").unwrap();
+    git(p, &["add", "demo"]);
+    git(p, &["commit", "-m", "change"]);
+    let create = review(&app, "pr-new main").unwrap();
+    assert!(
+        create.body.contains("+local")
+            && create.body.contains("work")
+            && create.body.contains("main")
+    );
+    let plan = review(&app, "worktree-pr 123 candidate").unwrap();
+    assert!(plan.body.contains("pr-123"));
+    assert_eq!(plan.steps.len(), 2);
+    assert!(
+        matches!(&plan.steps[1],Step::GhAt(dir,args) if dir.ends_with("candidate")&&args.contains(&"123".into()))
+    );
+    assert!(review(&app, "worktree-pr --bad .").is_err());
+    assert!(review(&app, "worktree-pr 1 .").is_err());
+}

@@ -730,6 +730,11 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                 }
             }
 
+            Step::GhAt(dir, args) => {
+                crate::github::gh(&dir, &args).map_err(
+                    |_| "PR checkout failed. Inspect the new worktree before removing it.",
+                )?;
+            }
             Step::Gh(args) => {
                 crate::github::gh(&plan.root, &args)?;
             }
@@ -760,9 +765,8 @@ pub fn review(app: &App, command: &str) -> Result<Review, String> {
         "diagnostics" | "lfs" | "settings" | "set" => settings::plan(app, command),
         "resolve" => resolve(app, command),
         "prs" | "pr" | "checks" | "runs" | "run" | "my-repos" | "whoami" | "account"
-        | "pr-checkout" | "pr-open" | "issue-new" | "pr-new" | "rerun" | "github" | "publish" => {
-            github::plan(app, command)
-        }
+        | "worktree-pr" | "pr-checkout" | "pr-open" | "issue-new" | "pr-new" | "rerun"
+        | "github" | "publish" => github::plan(app, command),
         "auto-fetch" | "remotes" | "remote" | "target" | "track" | "fetch" | "pull" | "push"
         | "publish-branch" | "push-tag" | "lease" | "delete-remote" => remote::plan(app, command),
         "worktree-add" | "worktree-new" | "worktree-move" | "worktree-remove"
@@ -980,6 +984,7 @@ use crate::{
 use std::{ffi::OsString, path::PathBuf};
 #[derive(Clone, PartialEq, Eq)]
 pub enum Step {
+    GhAt(PathBuf, Vec<String>),
     Watch(String),
     Copy(Vec<u8>),
     Interactive(Vec<OsString>),

@@ -97,6 +97,45 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
             }
             format!("Use {arg} for gh in this repository. Git author settings stay unchanged.")
         }
+        "worktree-pr" => {
+            let (n, path) = arg.split_once(' ').ok_or("Use worktree-pr NUMBER PATH.")?;
+            let id = n
+                .parse::<u64>()
+                .map_err(|_| "Supply a pull request number.")?
+                .to_string();
+            let dir = root.join(path);
+            if dir.symlink_metadata().is_ok() || status.oid.is_none() {
+                return Err("Choose a new folder and a repository with commits.".into());
+            }
+            let branch = format!("pr-{id}");
+            if git(&["show-ref", "--verify", &format!("refs/heads/{branch}")]).is_ok() {
+                return Err("Branch already exists. Use worktree-add instead.".into());
+            }
+            steps.push(Step::Git(
+                vec![
+                    "worktree".into(),
+                    "add".into(),
+                    "--detach".into(),
+                    "--".into(),
+                    dir.clone().into_os_string(),
+                    "HEAD".into(),
+                ],
+                vec![],
+            ));
+            steps.push(Step::GhAt(
+                dir.clone(),
+                vec![
+                    "pr".into(),
+                    "checkout".into(),
+                    id.clone(),
+                    "--branch".into(),
+                    branch.clone(),
+                ],
+            ));
+            format!(
+                "Create worktree {dir:?} and check out pull request #{id} as {branch}. If checkout fails the detached worktree remains. Inspect code from forks before running it."
+            )
+        }
         "pr-checkout" => {
             if !status.files.is_empty() {
                 return Err("Stash or commit changes first.".into());

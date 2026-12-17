@@ -151,111 +151,115 @@ fn main() -> Result<(), String> {
             }
             dirty = true;
             match event::read()? {
-                Event::Key(k) if k.kind != KeyEventKind::Release => match workflow_key(&mut app, k)
-                {
-                    Workflow::Stay => {}
-                    Workflow::Complete => app.notice = app.complete().err().unwrap_or_default(),
-                    Workflow::Command(command) => {
-                        if command == "image" {
-                            if let Err(e) = app.compare_image() {
-                                app.notice = e
+                Event::Key(k) if k.kind != KeyEventKind::Release => {
+                    match workflow_key(&mut app, k) {
+                        Workflow::Stay => {}
+                        Workflow::Complete => app.notice = app.complete().err().unwrap_or_default(),
+                        Workflow::Command(command) => {
+                            if command == "image" {
+                                if let Err(e) = app.compare_image() {
+                                    app.notice = e
+                                }
+                                continue;
                             }
-                            continue;
-                        }
-                        if matches!(
-                            command.split_whitespace().next(),
-                            Some("suggest" | "groups" | "mark-group")
-                        ) {
-                            if let Err(e) = app.suggest(&command) {
-                                app.notice = e
+                            if matches!(
+                                command.split_whitespace().next(),
+                                Some("suggest" | "groups" | "mark-group")
+                            ) {
+                                if let Err(e) = app.suggest(&command) {
+                                    app.notice = e
+                                }
+                                continue;
                             }
-                            continue;
-                        }
-                        if matches!(
-                            command.split_whitespace().next(),
-                            Some("open" | "repos" | "alias" | "group" | "forget" | "locate")
-                        ) {
-                            match app.workspace(&command) {
-                                Ok(Some(req)) => tx
-                                    .send(req)
-                                    .map_err(|_| io::Error::other("Patch worker stopped"))?,
-                                Ok(None) => {}
+                            if matches!(
+                                command.split_whitespace().next(),
+                                Some("open" | "repos" | "alias" | "group" | "forget" | "locate")
+                            ) {
+                                match app.workspace(&command) {
+                                    Ok(Some(req)) => tx
+                                        .send(req)
+                                        .map_err(|_| io::Error::other("Patch worker stopped"))?,
+                                    Ok(None) => {}
+                                    Err(e) => app.notice = e,
+                                }
+                                continue;
+                            }
+                            app.page = 0;
+                            match review(&app, &command) {
+                                Ok(plan) => {
+                                    if command == "history" {
+                                        app.page = app
+                                            .history_page
+                                            .min(plan.body.lines().count().saturating_sub(1))
+                                    }
+                                    app.review = Some(plan)
+                                }
                                 Err(e) => app.notice = e,
                             }
-                            continue;
                         }
-                        app.page = 0;
-                        match review(&app, &command) {
-                            Ok(plan) => {
-                                if command == "history" {
-                                    app.page = app
-                                        .history_page
-                                        .min(plan.body.lines().count().saturating_sub(1))
-                                }
-                                app.review = Some(plan)
-                            }
-                            Err(e) => app.notice = e,
-                        }
-                    }
-                    Workflow::Confirm => {
-                        let size = terminal.size()?;
-                        if size.width < 40 || size.height < 8 {
-                            continue;
-                        }
-                        let Some(plan) = app.review.take() else {
-                            continue;
-                        };
-                        app.page = 0;
-                        app.notice = "Running Git and applicable hooks…".into();
-                        terminal.draw(|f| render(f, &app))?;
-                        let outcome = if matches!(
-                            plan.steps.as_slice(),
-                            [github_desktop_tui::workflow::Step::Watch(_)]
-                        ) {
-                            app.watch(&plan)
-                        } else {
-                            execute(&app, &plan)
-                        };
-                        match outcome {
-                            Ok(draft) => {
-                                app.preferences();
-                                if app.notify {
-                                    eprint!("\x07");
-                                }
-                                app.notice = "Completed".into();
-                                app.marked.clear();
-                                if let Some(d) = draft {
-                                    app.draft = d
-                                }
-                            }
-                            Err(e) => app.notice = e,
-                        }
-                        if plan.steps.iter().any(|s| {
-                            matches!(s, github_desktop_tui::workflow::Step::Interactive(_))
-                        }) {
+                        Workflow::Confirm => {
                             let size = terminal.size()?;
-                            terminal.resize(ratatui::layout::Rect::new(
-                                0,
-                                0,
-                                size.width,
-                                size.height,
-                            ))?;
+                            if size.width < 40 || size.height < 8 {
+                                continue;
+                            }
+                            let Some(plan) = app.review.take() else {
+                                continue;
+                            };
+                            app.page = 0;
+                            app.notice = "Running Git and applicable hooks…".into();
+                            terminal.draw(|f| render(f, &app))?;
+                            let outcome = if matches!(
+                                plan.steps.as_slice(),
+                                [github_desktop_tui::workflow::Step::Watch(_)]
+                            ) {
+                                app.watch(&plan)
+                            } else {
+                                execute(&app, &plan)
+                            };
+                            match outcome {
+                                Ok(draft) => {
+                                    app.preferences();
+                                    if app.notify {
+                                        eprint!("\x07");
+                                    }
+                                    app.notice = "Completed".into();
+                                    if let Some(id) = plan.title.strip_prefix("rerun ") {
+                                        match review(&app,&format!("run {id}")){Ok(view)=>app.review=Some(view),Err(_)=>app.notice="Rerun requested. Status refresh failed. Check :runs.".into()}
+                                    }
+                                    app.marked.clear();
+                                    if let Some(d) = draft {
+                                        app.draft = d
+                                    }
+                                }
+                                Err(e) => app.notice = e,
+                            }
+                            if plan.steps.iter().any(|s| {
+                                matches!(s, github_desktop_tui::workflow::Step::Interactive(_))
+                            }) {
+                                let size = terminal.size()?;
+                                terminal.resize(ratatui::layout::Rect::new(
+                                    0,
+                                    0,
+                                    size.width,
+                                    size.height,
+                                ))?;
+                            }
+                            match inspect(&app.root) {
+                                Ok((_, s)) => action = Some(Action::Refresh(s)),
+                                Err(e) => app.notice = e,
+                            }
                         }
-                        match inspect(&app.root) {
-                            Ok((_, s)) => action = Some(Action::Refresh(s)),
-                            Err(e) => app.notice = e,
-                        }
-                    }
-                    Workflow::Pass => match key(&mut app, k) {
-                        Intent::Quit => break,
-                        Intent::Stay => {}
-                        Intent::Refresh => match inspect(&app.root) {
-                            Ok((_, status)) => action = Some(Action::Refresh(status)),
-                            Err(e) => app.notice = e,
+                        Workflow::Pass => match key(&mut app, k) {
+                            Intent::Quit => break,
+                            Intent::Stay => {}
+                            Intent::Refresh => match inspect(&app.root) {
+                                Ok((_, status)) => action = Some(Action::Refresh(status)),
+                                Err(e) => app.notice = e,
+                            },
+                            Intent::Change(a) => action = Some(a),
                         },
-                        Intent::Change(a) => action = Some(a),
-                    },
-                },
+                    }
+                }
                 _ => {}
             }
         }
