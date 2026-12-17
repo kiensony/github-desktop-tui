@@ -19,7 +19,8 @@ Use a, u or d for stage, unstage or discard. The index survives discard.
 
 Without arguments these act on marks or the current file. All ignores filters.
 For a line or hunk, scroll it to the first row of a normal text patch.
-Use whole paths for mode changes, renames, additions and deletions.
+New text files support line staging. Use whole paths for mode changes,
+renames, deletions and unstaging newly added files.
 
 - ignore [PATTERN] appends to .gitignore. Defaults to this untracked path.
 - c opens a commit draft. C amends. Enter adds a line. Ctrl-S reviews.

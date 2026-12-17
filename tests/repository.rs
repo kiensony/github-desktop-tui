@@ -1066,3 +1066,100 @@ fn undo_initial_commit_keeps_index_and_never_overwrites_existing_draft() {
     assert_eq!(git(p, &["show", ":a"]), b"first");
     assert_eq!(fs::read(p.join("a")).unwrap(), b"second");
 }
+#[test]
+fn partial_unstage_discard_and_hunks_touch_only_highlighted_region() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    let file = p.join("changes");
+    let old = (0..30).map(|i| format!("line{i}\n")).collect::<String>();
+    fs::write(&file, &old).unwrap();
+    git(p, &["add", "changes"]);
+    git(p, &["commit", "-m", "many"]);
+    let first = old.replace("line1\n", "line1\nextra\n");
+    let both = first.replace("line25\n", "changed\n");
+    fs::write(&file, &both).unwrap();
+    git(p, &["add", "changes"]);
+    fs::write(&file, format!("{both}work\n")).unwrap();
+    let apply = |cmd: &str, needle: &str| {
+        let mut app = App::default();
+        app.root = p.into();
+        let mut req = app.update(Action::Refresh(inspect(p).unwrap().1)).unwrap();
+        if cmd.starts_with("unstage") && req.kind == diff::Kind::Unstaged {
+            req = app.update(Action::Toggle).unwrap();
+        }
+        let raw = diff::patch(p, &req.file, req.kind, req.opts).unwrap();
+        app.update(Action::Loaded(req, Ok(raw)));
+        app.scroll = app.rows.iter().position(|r| r.text == needle).unwrap();
+        let plan = review(&app, cmd).unwrap();
+        execute(&app, &plan).unwrap();
+    };
+    apply("unstage line", "+extra");
+    assert_eq!(
+        git(p, &["show", ":changes"]),
+        both.replace("extra\n", "").as_bytes()
+    );
+    apply("discard line", "+work");
+    assert_eq!(fs::read(&file).unwrap(), both.as_bytes());
+    apply("unstage hunk", "+changed");
+    assert_eq!(git(p, &["show", ":changes"]), old.as_bytes());
+    apply("stage hunk", "+changed");
+    assert_eq!(
+        git(p, &["show", ":changes"]),
+        both.replace("extra\n", "").as_bytes()
+    );
+    apply("discard hunk", "+extra");
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        both.replace("extra\n", "").as_bytes()
+    );
+}
+#[test]
+fn discard_untracked_does_not_expand_pathspecs_or_remove_staged_data() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    for name in ["-a*", "-another", ":(glob)*", "stage"] {
+        fs::write(p.join(name), name).unwrap();
+    }
+    git(p, &["add", "stage"]);
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.marked.extend(["-a*".into(), ":(glob)*".into()]);
+    let plan = review(&app, "discard").unwrap();
+    execute(&app, &plan).unwrap();
+    assert!(p.join("-another").exists());
+    assert!(!p.join("-a*").exists() && !p.join(":(glob)*").exists());
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let plan = review(&app, "discard all").unwrap();
+    execute(&app, &plan).unwrap();
+    assert!(!p.join("-another").exists());
+    assert_eq!(fs::read(p.join("stage")).unwrap(), b"stage");
+    assert_eq!(git(p, &["show", ":stage"]), b"stage");
+}
+#[test]
+fn stage_one_line_of_an_untracked_text_file() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    fs::write(p.join("new file"), "one\ntwo\nthree\n").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    let req = app.update(Action::Refresh(inspect(p).unwrap().1)).unwrap();
+    let raw = diff::patch(p, &req.file, req.kind, req.opts).unwrap();
+    app.update(Action::Loaded(req, Ok(raw)));
+    app.scroll = app.rows.iter().position(|r| r.text == "+two").unwrap();
+    execute(&app, &review(&app, "stage line").unwrap()).unwrap();
+    assert_eq!(git(p, &["show", ":new file"]), b"two\n");
+    assert_eq!(fs::read(p.join("new file")).unwrap(), b"one\ntwo\nthree\n");
+}

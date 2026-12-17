@@ -7,7 +7,7 @@ pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<S
     if raw.contains('\u{fffd}')
         || rows[..first].iter().any(|s| {
             s.starts_with("rename ")
-                || s.starts_with("new file")
+                || (s.starts_with("new file") && (reverse || !s.starts_with("new file mode 100")))
                 || s.starts_with("deleted file")
                 || s.starts_with("old mode")
         })
