@@ -6,8 +6,9 @@ use crossterm::{
 use github_desktop_tui::{
     app::{Action, App, Request},
     git::{diff::patch, inspect},
-    input::{Intent, key},
+    input::{Intent, Workflow, key, workflow_key},
     ui::render,
+    workflow::{execute, review},
 };
 use std::{
     env,
@@ -80,14 +81,51 @@ fn main() -> Result<(), String> {
             }
             dirty = true;
             match event::read()? {
-                Event::Key(k) if k.kind != KeyEventKind::Release => match key(&mut app, k) {
-                    Intent::Quit => break,
-                    Intent::Stay => {}
-                    Intent::Refresh => match inspect(&app.root) {
-                        Ok((_, status)) => action = Some(Action::Refresh(status)),
-                        Err(e) => app.notice = e,
+                Event::Key(k) if k.kind != KeyEventKind::Release => match workflow_key(&mut app, k)
+                {
+                    Workflow::Stay => {}
+                    Workflow::Command(command) => {
+                        app.page = 0;
+                        match review(&app, &command) {
+                            Ok(plan) => app.review = Some(plan),
+                            Err(e) => app.notice = e,
+                        }
+                    }
+                    Workflow::Confirm => {
+                        let size = terminal.size()?;
+                        if size.width < 40 || size.height < 8 {
+                            continue;
+                        }
+                        let Some(plan) = app.review.take() else {
+                            continue;
+                        };
+                        app.page = 0;
+                        app.notice = "Running Git and applicable hooks…".into();
+                        terminal.draw(|f| render(f, &app))?;
+                        match execute(&app, &plan) {
+                            Ok(draft) => {
+                                app.notice = "Completed".into();
+                                app.marked.clear();
+                                if let Some(d) = draft {
+                                    app.draft = d
+                                }
+                            }
+                            Err(e) => app.notice = e,
+                        }
+                        match inspect(&app.root) {
+                            Ok((_, s)) => action = Some(Action::Refresh(s)),
+                            Err(e) => app.notice = e,
+                        }
+                    }
+                    Workflow::Pass => match key(&mut app, k) {
+                        Intent::Quit => break,
+                        Intent::Stay => {}
+                        Intent::Refresh => match inspect(&app.root) {
+                            Ok((_, status)) => action = Some(Action::Refresh(status)),
+                            Err(e) => app.notice = e,
+                        },
+                        Intent::Change(a) => action = Some(a),
                     },
-                    Intent::Change(a) => action = Some(a),
                 },
                 _ => {}
             }

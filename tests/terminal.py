@@ -63,3 +63,9 @@ with tempfile.TemporaryDirectory() as directory:
     original = snapshot()
     session([(b"", b"work-only"), (b"s", b"base"), (b"r", b"Loading"), (b"resize", b"Changes")])
     assert snapshot() == original
+    session([(b"", b"work-only"), (b"d", b"Ctrl-Y"), (b"\x1b", b"Changes")])
+    assert snapshot() == original
+    session([(b"", b"work-only"), (b"a", b"Ctrl-Y"), (b"\x19", b"Completed")])
+    assert git("show", ":partial") == b"work-only\n"
+    session([(b"", b"work-only"), (b"c", b"summary"), (b"saved\x13", b"confirm"), (b"\x19", b"Completed")])
+    assert git("log", "-1", "--format=%s") == b"saved\n"

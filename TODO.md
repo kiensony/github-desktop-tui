@@ -43,24 +43,24 @@ References include the [Changes sidebar][changes], [diff viewers][diff], and
 
 ### What goes into the commit
 
-- [ ] Include or exclude one file, multiple selected files, or the entire change list.
-- [ ] Include or exclude individual hunks and lines in a text diff.
-- [ ] **TUI** Stage and unstage selections without losing existing partial changes.
-- [ ] Filter by inclusion status and warn when a filter hides changes about to be committed.
-- [ ] Preview the exact patch that will be committed and show its destination branch.
-- [ ] Add a file or pattern to `.gitignore` and refresh the list.
-- [ ] Discard selected lines, selected files, or all changes after preview and confirmation.
+- [x] Include or exclude one file, multiple selected files, or the entire change list.
+- [x] Include or exclude individual hunks and lines in a text diff.
+- [x] **TUI** Stage and unstage selections without losing existing partial changes.
+- [x] Filter by inclusion status and warn when a filter hides changes about to be committed.
+- [x] Preview the exact patch that will be committed and show its destination branch.
+- [x] Add a file or pattern to `.gitignore` and refresh the list.
+- [x] Discard selected lines, selected files, or all changes after preview and confirmation.
 
 ### Commit editor
 
-- [ ] Enter a summary and optional multiline description, preserving the draft on failure.
-- [ ] Display the active author and let the user add or remove co-authors.
+- [x] Enter a summary and optional multiline description, preserving the draft on failure.
+- [x] Display the active author and let the user add or remove co-authors.
 - [ ] Suggest issue references, usernames, and emoji while composing a message.
 - [ ] Warn about oversized files and branch restrictions before committing.
-- [ ] Create the first commit in an empty repository or a normal commit on the active branch.
+- [x] Create the first commit in an empty repository or a normal commit on the active branch.
 - [ ] Show hook progress and actionable errors, then refresh Changes and History on success.
-- [ ] Undo the latest unpushed commit and return its changes to the editor.
-- [ ] Amend the latest commit's message or contents, warning if it was published.
+- [x] Undo the latest unpushed commit and return its changes to the editor.
+- [x] Amend the latest commit's message or contents, warning if it was published.
 
 See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 

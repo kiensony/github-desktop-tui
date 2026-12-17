@@ -1,11 +1,16 @@
 use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
-pub const HINTS: &str = "q quit  ? help  Tab focus  j/k move  s staged/work  r refresh  / filter";
+pub const HINTS: &str =
+    "q quit  ? help  : commands  Tab focus  j/k move  s staged/work  r refresh  / filter";
 pub const HELP: &str = "Esc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
-w ignore whitespace • e full context • t tab width";
+w ignore whitespace • e full context • t tab width
+Space mark • a stage • u unstage • d discard unstaged • Esc clear
+:stage / :unstage / :discard + optional all, hunk or line (top row)
+:ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
+Review with j/k • Ctrl-Y confirm • Esc cancel";
 pub enum Intent {
     Stay,
     Quit,
