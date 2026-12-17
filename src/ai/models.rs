@@ -292,3 +292,83 @@ impl Models {
             .normalized()
     }
 }
+
+#[test]
+fn saving_models_is_private_atomic_and_refuses_invalid_or_stale_replacements() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("app/models.json");
+    let initial = Models::default();
+    let next = Models {
+        saved: vec![Model {
+            id: "my/chat".into(),
+            endpoint: "https://example.invalid".into(),
+            key_env: "GDT_TEST_KEY".into(),
+        }],
+        preferred: Some(0),
+    };
+    let saved = next.save(&path, &initial).unwrap();
+    assert_eq!(saved, Models::load(&path).unwrap());
+    assert_eq!(
+        saved.saved[0].endpoint,
+        "https://example.invalid/v1/chat/completions"
+    );
+    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let bytes = fs::read(&path).unwrap();
+    let error = initial.clone().save(&path, &initial).unwrap_err();
+    assert!(error.contains("changed"), "{error}");
+    let mut broken = saved.clone();
+    broken.saved[0].endpoint = "http://example.invalid".into();
+    assert!(broken.save(&path, &saved).is_err());
+    let lock = fs::File::open(path.parent().unwrap()).unwrap();
+    lock.try_lock().unwrap();
+    assert!(initial.clone().save(&path, &saved).is_err());
+    lock.unlock().unwrap();
+    assert_eq!(bytes, fs::read(&path).unwrap());
+    assert_eq!(initial.clone().save(&path, &saved).unwrap(), initial);
+    fs::write(&path, b"bad json").unwrap();
+    assert!(saved.save(&path, &initial).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"bad json");
+    assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+}
+
+impl Models {
+    /// Lock the directory, since an atomic replacement changes the file inode.
+    /// Two open instances cannot silently overwrite one another's changes.
+    pub fn save(self, file: &std::path::Path, previous: &Self) -> Result<Self, String> {
+        use std::{fs, io::Write, os::unix::fs::DirBuilderExt};
+        const WRITE: &str = "Cannot save models.json. Check configuration directory permissions.";
+        let parent = file.parent().filter(|dir| dir.is_absolute()).ok_or(WRITE)?;
+        let next = self.normalized()?;
+        let mut data = serde_json::to_vec_pretty(&next).map_err(|_| WRITE)?;
+        data.push(b'\n');
+        if data.len() as u64 > MAX_CONFIG {
+            return Err("Model preferences exceed 128 KiB. Remove an unused model.".into());
+        }
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)
+            .map_err(|_| WRITE)?;
+        let lock = fs::File::open(parent).map_err(|_| WRITE)?;
+        lock.try_lock()
+            .map_err(|_| "Cannot lock preferences. Retry in a moment.")?;
+        let outcome = (|| {
+            if &Self::load(file)? != previous {
+                return Err(
+                    "Models changed in another window. Reopen Preferences and retry.".into(),
+                );
+            }
+            let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|_| WRITE)?;
+            temp.write_all(&data)
+                .and_then(|_| temp.as_file().sync_all())
+                .map_err(|_| WRITE)?;
+            temp.persist(file).map_err(|_| WRITE)?;
+            Ok(next)
+        })();
+        // A concurrently spawning child may briefly hold a copy of the fd.
+        // Release the lock now instead of waiting for the last copy to close.
+        let _ = lock.unlock();
+        outcome
+    }
+}
