@@ -248,6 +248,7 @@ fn history_details_range_and_refs_are_read_only() {
     let mut app = App::default();
     app.root = p.into();
     let view = |cmd| review(&app, cmd).unwrap().body;
+    assert!(view("help").contains("reorder"));
     assert!(view("history").contains("No commits"));
     for text in ["first", "second"] {
         fs::write(p.join("a b"), text).unwrap();
@@ -368,4 +369,40 @@ fn reorder_requires_exact_linear_suffix_and_squash_uses_message() {
     execute(&app, &plan).unwrap();
     assert_eq!(git(p, &["log", "--format=%s"]), b"combined changes\nbase\n");
     assert_eq!(git(p, &["rev-parse", "HEAD^{tree}"]), tree);
+}
+#[test]
+fn pick_revert_reset_rebase_and_squash_merge_keep_expected_files() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    git(p, &["commit", "--allow-empty", "-m", "base"]);
+    git(p, &["switch", "-c", "topic"]);
+    for name in ["a", "b"] {
+        fs::write(p.join(name), name).unwrap();
+        git(p, &["add", name]);
+        git(p, &["commit", "-m", name]);
+    }
+    git(p, &["switch", "main"]);
+    let apply = |cmd: &str| {
+        let plan = review(&app, cmd).unwrap();
+        execute(&app, &plan).unwrap();
+    };
+    apply("pick topic~1 topic");
+    assert!(p.join("a").exists() && p.join("b").exists());
+    apply("revert HEAD");
+    assert!(!p.join("b").exists());
+    apply("reset HEAD~1");
+    assert_eq!(git(p, &["status", "--porcelain"]), b" D b\n");
+    git(p, &["restore", "b"]);
+    git(p, &["switch", "-c", "other", "topic~2"]);
+    fs::write(p.join("c"), "c").unwrap();
+    git(p, &["add", "c"]);
+    git(p, &["commit", "-m", "extra"]);
+    apply("rebase topic");
+    assert!(p.join("a").exists() && p.join("c").exists());
+    git(p, &["switch", "-c", "empty", "topic~2"]);
+    apply("squash-merge topic");
+    assert_eq!(git(p, &["diff", "--cached", "--name-only"]), b"a\nb\n");
 }

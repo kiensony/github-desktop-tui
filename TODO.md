@@ -73,36 +73,36 @@ See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 - [x] Inspect a commit's description, changed files, and per-file patches.
 - [x] Select a range of commits to review their combined changes.
 - [ ] Copy a commit SHA or open the corresponding commit on GitHub.
-- [ ] Check out a historical commit and explain how to return from detached HEAD.
-- [ ] Create a branch from a selected commit.
-- [ ] Revert a commit by creating a new inverse commit.
-- [ ] Reset to an eligible earlier commit and retain the removed commits' changes locally.
-- [ ] Cherry-pick one or more commits onto a chosen branch.
-- [ ] Reorder commits with a preview of the resulting sequence.
-- [ ] Squash selected commits and edit the combined message.
-- [ ] Create an annotated tag at a commit, copy its name, or delete it after confirmation.
+- [x] Check out a historical commit and explain how to return from detached HEAD.
+- [x] Create a branch from a selected commit.
+- [x] Revert a commit by creating a new inverse commit.
+- [x] Reset to an eligible earlier commit and retain the removed commits' changes locally.
+- [x] Cherry-pick one or more commits onto a chosen branch.
+- [x] Reorder commits with a preview of the resulting sequence.
+- [x] Squash selected commits and edit the combined message.
+- [x] Create an annotated tag at a commit, copy its name, or delete it after confirmation.
 
 ### Branches and stashes
 
-- [ ] Search local, remote, recent, and default branches and identify the active branch.
-- [ ] Create a branch from a chosen base and validate the new name.
-- [ ] Switch branches, offering to carry local edits or stash them on the starting branch.
-- [ ] Rename a local branch or copy its name.
+- [x] Search local, remote, recent, and default branches and identify the active branch.
+- [x] Create a branch from a chosen base and validate the new name.
+- [x] Switch branches, offering to carry local edits or stash them on the starting branch.
+- [x] Rename a local branch or copy its name.
 - [ ] Delete a branch with separate choices for local and remote deletion.
-- [ ] Stash changes and warn before replacing an existing stash.
-- [ ] Inspect a stash's files and patches, restore it, or confirm its removal.
+- [x] Stash changes and warn before replacing an existing stash.
+- [x] Inspect a stash's files and patches, restore it, or confirm its removal.
 - [x] Compare branches in both directions and inspect the commits unique to each.
 - [ ] Update the active branch from its default or fork contribution branch.
 
 ### Merge, rebase, and conflict recovery
 
-- [ ] Preview whether integrating the selected branch is likely to conflict.
-- [ ] Merge another branch into the active branch.
+- [x] Preview whether integrating the selected branch is likely to conflict.
+- [x] Merge another branch into the active branch.
 - [ ] Squash and merge another branch as one commit.
-- [ ] Rebase the active branch onto a selected base.
+- [x] Rebase the active branch onto a selected base.
 - [ ] List unresolved files, open an editor, and recognize completed resolutions.
-- [ ] Offer the appropriate continue or abort action after an interrupted operation.
-- [ ] Warn before rewriting published history and explain the effect on collaborators.
+- [x] Offer the appropriate continue or abort action after an interrupted operation.
+- [x] Warn before rewriting published history and explain the effect on collaborators.
 
 See [history actions][history], [multi-commit operations][operations], and
 [tag management][tags].

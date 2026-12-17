@@ -445,6 +445,7 @@ fn browse(app: &App, command: &str) -> Result<Review, String> {
         .map(|s| s.trim().to_owned())
     };
     let mut body = match verb {
+        "help" => include_str!("../COMMANDS.md").to_owned(),
         "history" if status.oid.is_none() => "No commits yet.".into(),
         "history" => {
             let skip = if arg.is_empty() {
@@ -633,6 +634,7 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "help" => browse(app, command),
         "reorder" | "squash" => rewrite(app, command),
         "merge" | "squash-merge" | "rebase" | "pick" | "reset" | "revert" | "abort"
         | "continue" => integrate(app, command),
