@@ -124,3 +124,26 @@ fn rename_and_conflict_are_explicit() {
             .contains("Conflict")
     );
 }
+#[test]
+fn review_names_exact_marked_paths_and_detects_edits() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    let mut app = App::default();
+    app.root = p.into();
+    for name in ["a", "b", "c"] {
+        fs::write(p.join(name), "one").unwrap();
+    }
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.marked.extend(["a".into(), "c".into()]);
+    let plan = changes(&app, "stage").unwrap();
+    assert!(plan.body.contains("+one"));
+    assert_eq!(plan.steps.len(), 1);
+    assert!(git(p, &["ls-files"]).is_empty());
+    fs::write(p.join("a"), "two").unwrap();
+    assert!(plan != changes(&app, "stage").unwrap());
+    assert!(changes(&app, "unstage").is_err());
+}
