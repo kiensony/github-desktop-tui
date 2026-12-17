@@ -129,6 +129,8 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
 }
 
 pub enum Workflow {
+    Browse(std::path::PathBuf),
+    Open(std::path::PathBuf),
     LoadAmend,
     Complete,
     Pass,
@@ -140,6 +142,9 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = event.code;
+    if app.picker.is_some() {
+        return picker_key(app, event);
+    }
     if let Some(plan) = &app.review {
         let armed = std::mem::take(&mut app.armed);
         match code {
@@ -280,6 +285,14 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Pass;
     }
     match code {
+        Char('o') => {
+            return Browse(
+                app.root
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."))
+                    .to_path_buf(),
+            );
+        }
         Char('h') => return Command("history".into()),
         Char('b') => return Command("branches".into()),
         Char(':') => app.command = Some(String::new()),
@@ -350,6 +363,11 @@ pub fn paste(app: &mut App, value: &str) {
             .floor_char_boundary(app.caret.min(app.draft.len()));
         app.draft.insert_str(at, &clean);
         app.caret = at + clean.len();
+    } else if let Some(picker) = &mut app.picker {
+        picker.error.clear();
+        picker
+            .typed
+            .extend(value.chars().filter(|c| !c.is_control()));
     } else if let Some(line) = app.command.as_mut().or(app.editing.as_mut()) {
         line.extend(value.chars().filter(|c| !c.is_control()))
     }
@@ -519,4 +537,95 @@ fn file_checkboxes_keep_empty_selection_and_survive_filtering() {
     assert_eq!(app.marked.len(), 1);
     press(&mut app, 'i', KeyModifiers::NONE);
     assert!(!app.checked && app.marked.is_empty());
+}
+#[cfg(test)]
+#[test]
+fn picker_keys_open_paths_browse_and_cancel_without_changing_worktree() {
+    use crate::app::{Picker, Saved};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::default();
+    app.root = dir.path().join("original");
+    app.recent.push(Saved {
+        path: dir.path().join("repo"),
+        ..Saved::default()
+    });
+    let send = |app: &mut App, k| workflow_key(app, KeyEvent::from(k));
+    assert!(matches!(send(&mut app, Char('o')), Workflow::Browse(_)));
+    app.picker = Some(Picker::browse(dir.path(), &app.recent).unwrap());
+    assert!(matches!(send(&mut app,Enter),Workflow::Open(p) if p==app.recent[0].path));
+    assert!(matches!(send(&mut app,Right),Workflow::Browse(p) if p==app.recent[0].path));
+    paste(&mut app, "new folder\r");
+    assert!(matches!(send(&mut app,Enter),Workflow::Open(p) if p==dir.path().join("new folder")));
+    send(&mut app, Esc);
+    assert!(app.picker.is_none());
+    assert_eq!(app.root, dir.path().join("original"));
+}
+
+fn picker_key(app: &mut App, event: KeyEvent) -> Workflow {
+    use crate::app::Location;
+    use Workflow::*;
+    let Some(picker) = &mut app.picker else {
+        return Stay;
+    };
+    let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
+    let last = picker.entries.len().saturating_sub(1);
+    picker.error.clear();
+    match event.code {
+        Esc => app.picker = None,
+        Char('u') if ctrl => picker.typed.clear(),
+        Char(c) if !ctrl && !c.is_control() => picker.typed.push(c),
+        Backspace if !picker.typed.is_empty() => {
+            picker.typed.pop();
+        }
+        Left | Backspace => {
+            return Browse(
+                picker
+                    .directory
+                    .parent()
+                    .unwrap_or(&picker.directory)
+                    .into(),
+            );
+        }
+        Up | Down | PageDown | PageUp | Home | End | Tab | BackTab => {
+            picker.typed.clear();
+            picker.selected = match event.code {
+                Up => picker.selected.saturating_sub(1),
+                Down => (picker.selected + 1).min(last),
+                PageUp => picker.selected.saturating_sub(10),
+                PageDown => (picker.selected + 10).min(last),
+                Home => 0,
+                End => last,
+                _ if picker.selected < app.recent.len() => app.recent.len().min(last),
+                _ => 0,
+            }
+        }
+        Right | Enter => {
+            if !picker.typed.is_empty() {
+                let typed = std::path::Path::new(&picker.typed);
+                let dir = if let Ok(tail) = typed.strip_prefix("~")
+                    && let Some(home) = std::env::var_os("HOME")
+                {
+                    std::path::PathBuf::from(home).join(tail)
+                } else {
+                    picker.directory.join(typed)
+                };
+                return if event.code == Right {
+                    Browse(dir)
+                } else {
+                    Open(dir)
+                };
+            }
+            if let Some(entry) = picker.entries.get(picker.selected) {
+                return if event.code == Right
+                    || matches!(entry.kind, Location::Folder | Location::Parent)
+                {
+                    Browse(entry.path.clone())
+                } else {
+                    Open(entry.path.clone())
+                };
+            }
+        }
+        _ => {}
+    }
+    Stay
 }

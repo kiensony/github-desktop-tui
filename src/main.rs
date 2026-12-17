@@ -165,6 +165,31 @@ fn main() -> Result<(), String> {
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
+                        Workflow::Browse(dir) => {
+                            match github_desktop_tui::app::Picker::browse(&dir, &app.recent) {
+                                Ok(picker) => app.picker = Some(picker),
+                                Err(e) => {
+                                    if let Some(picker) = &mut app.picker {
+                                        picker.error = e
+                                    } else {
+                                        app.notice = e
+                                    }
+                                }
+                            }
+                        }
+                        Workflow::Open(path) => match app.open_repository(&path) {
+                            Ok(Some(req)) => tx
+                                .send(req)
+                                .map_err(|_| io::Error::other("Patch worker stopped"))?,
+                            Ok(None) => {}
+                            Err(e) => {
+                                if let Some(picker) = &mut app.picker {
+                                    picker.error = e
+                                } else {
+                                    app.notice = e
+                                }
+                            }
+                        },
                         Workflow::Complete => {
                             app.notice = app.complete().err().unwrap_or_default();
                             app.caret = app.draft.len();
