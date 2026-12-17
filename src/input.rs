@@ -1,6 +1,7 @@
 mod clone;
 pub mod menu;
 pub mod mouse;
+mod preferences;
 use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 pub use menu::menu_event;
@@ -534,6 +535,10 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
 
 /// Bracketed pastes are data. Never translate pasted keys into actions.
 pub fn paste(app: &mut App, value: &str) {
+    if let Some(panel) = &mut app.model_preferences {
+        panel.insert(value);
+        return;
+    }
     if app.chooser.is_some()
         || app.generating.is_some()
         || app.menu.is_some()
@@ -1124,4 +1129,55 @@ fn saved_and_autodetected_model_rows_open_only_their_own_reviews() {
         assert!(app.chooser.is_none() && app.review.is_none() && app.generating.is_none());
         assert_eq!(app.draft, "in progress");
     }
+}
+
+#[test]
+fn preference_paste_is_single_field_data_and_never_changes_a_draft_or_dispatches_keys() {
+    use crate::app::{ModelForm, ModelPreferences};
+    let mut app = App::default();
+    app.composing = true;
+    app.draft = "in progress".into();
+    app.chooser = Some(Default::default());
+    app.model_preferences = Some(ModelPreferences {
+        form: Some(ModelForm::default()),
+        ..Default::default()
+    });
+    paste(&mut app, "org/model");
+    paste(&mut app, "new\n\u{13}quit");
+    let panel = app.model_preferences.as_mut().unwrap();
+    let form = panel.form.as_mut().unwrap();
+    assert_eq!(form.values[0], "org/model");
+    assert!(!panel.notice.is_empty());
+    form.field = 1;
+    form.caret = 0;
+    paste(&mut app, "https://example.invalid/v1?secret=value");
+    paste(&mut app, "https://example.invalid/v1");
+    let form = app
+        .model_preferences
+        .as_mut()
+        .unwrap()
+        .form
+        .as_mut()
+        .unwrap();
+    assert_eq!(form.values[1], "https://example.invalid/v1");
+    form.field = 2;
+    form.caret = 0;
+    paste(&mut app, "sk-fake-sample");
+    paste(&mut app, "MODEL_KEY");
+    let form = app
+        .model_preferences
+        .as_mut()
+        .unwrap()
+        .form
+        .as_mut()
+        .unwrap();
+    assert_eq!(form.values[2], "MODEL_KEY");
+    form.caret = 6;
+    paste(&mut app, "API_");
+    let panel = app.model_preferences.as_mut().unwrap();
+    assert_eq!(panel.form.as_ref().unwrap().values[2], "MODEL_API_KEY");
+    panel.form = None;
+    paste(&mut app, "ignore");
+    assert_eq!(app.draft, "in progress");
+    assert!(app.review.is_none() && app.generating.is_none());
 }
