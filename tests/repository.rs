@@ -313,3 +313,36 @@ fn branch_tag_stash_and_detached_operations_are_reviewed() {
     apply("untag v1");
     assert!(git(p, &["tag"]).is_empty());
 }
+#[test]
+fn integration_preview_predicts_conflicts_and_supports_abort_and_continue() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    let write = |s: &str| {
+        fs::write(p.join("f"), s).unwrap();
+        git(p, &["add", "f"]);
+        git(p, &["commit", "-m", s]);
+    };
+    write("base");
+    git(p, &["switch", "-c", "topic"]);
+    write("topic");
+    git(p, &["switch", "main"]);
+    write("main");
+    let plan = review(&app, "merge topic").unwrap();
+    assert!(plan.body.contains("conflict"));
+    assert!(git(p, &["status", "--porcelain"]).is_empty());
+    assert!(execute(&app, &plan).is_err());
+    assert!(review(&app, "continue").is_err());
+    let abort = review(&app, "abort").unwrap();
+    assert!(abort.body.contains("merge"));
+    execute(&app, &abort).unwrap();
+    assert_eq!(fs::read(p.join("f")).unwrap(), b"main");
+    assert!(execute(&app, &review(&app, "merge topic").unwrap()).is_err());
+    fs::write(p.join("f"), "resolved").unwrap();
+    git(p, &["add", "f"]);
+    execute(&app, &review(&app, "continue").unwrap()).unwrap();
+    assert_eq!(git(p, &["show", "HEAD:f"]), b"resolved");
+    assert!(review(&app, "abort").is_err());
+}
