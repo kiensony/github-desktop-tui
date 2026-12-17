@@ -112,7 +112,27 @@ impl App {
             Action::Reload => {}
             action => {
                 match action {
-                    Action::Refresh(s) => self.status = Some(s),
+                    Action::Refresh(s) => {
+                        if self.checked && !self.marked.is_empty() {
+                            if self
+                                .status
+                                .as_ref()
+                                .is_some_and(|old| old.branch != s.branch || old.oid != s.oid)
+                            {
+                                self.marked.clear();
+                                self.notice="HEAD changed. Recheck files with Space or press i for staged changes.".into();
+                            } else {
+                                let paths: std::collections::HashSet<_> =
+                                    s.files.iter().map(|file| &file.path).collect();
+                                let count = self.marked.len();
+                                self.marked.retain(|p| paths.contains(p));
+                                if self.marked.len() != count {
+                                    self.notice="A checked change disappeared. Review the remaining checks.".into();
+                                }
+                            }
+                        }
+                        self.status = Some(s);
+                    }
                     Action::Filter(q) => self.filter = q,
                     _ => unreachable!(),
                 }
@@ -193,4 +213,24 @@ fn reselects_paths_and_ignores_late_patches() {
     assert!(app.update(Action::Filter("missing".into())).is_none());
     assert!(app.visible.is_empty());
     assert!(app.update(Action::Filter(":staged".into())).is_some());
+}
+#[cfg(test)]
+#[test]
+fn refresh_prunes_missing_checks_without_auto_committing_staged_files() {
+    use crate::git::status::parse_status;
+    let mut app = App::default();
+    let s = parse_status(b"# branch.head main\0# branch.oid abc\0? a\0? b\0").unwrap();
+    app.update(Action::Refresh(s.clone()));
+    app.checked = true;
+    app.marked.extend(["a".into(), "b".into()]);
+    let mut fresh = s.clone();
+    fresh.files.remove(0);
+    app.update(Action::Refresh(fresh.clone()));
+    assert!(app.checked);
+    assert_eq!(app.marked.len(), 1);
+    assert!(app.marked.contains(std::path::Path::new("b")));
+    fresh.oid = Some("def".into());
+    app.update(Action::Refresh(fresh));
+    assert!(app.checked && app.marked.is_empty());
+    assert!(app.notice.contains("check"));
 }
