@@ -52,3 +52,43 @@ impl CloneDialog {
         }
     }
 }
+#[cfg(test)]
+#[test]
+fn clone_choices_filter_owned_repos_and_allow_direct_names() {
+    let mut panel = CloneDialog {
+        repos: vec!["org/AppPlus".into(), "org/App".into(), "org/doc".into()],
+        filter: "APP".into(),
+        ..Default::default()
+    };
+    assert_eq!(panel.choices(), ["org/AppPlus", "org/App"]);
+    panel.filter = "org/app".into();
+    assert_eq!(panel.choices(), ["org/App", "org/AppPlus"]);
+    panel.filter = "other/tools".into();
+    assert_eq!(panel.choices(), ["other/tools"]);
+    panel.filter = "git@somewhere:private".into();
+    assert!(panel.choices().is_empty());
+}
+
+impl CloneDialog {
+    pub fn choices(&self) -> Vec<&str> {
+        let query = self.filter.to_ascii_lowercase();
+        let mut names: Vec<_> = self
+            .repos
+            .iter()
+            .map(String::as_str)
+            .filter(|name| name.to_ascii_lowercase().contains(&query))
+            .collect();
+        if crate::github::repository_name(&self.filter) {
+            if let Some(i) = names
+                .iter()
+                .position(|name| name.eq_ignore_ascii_case(&query))
+            {
+                let exact = names.remove(i);
+                names.insert(0, exact);
+            } else {
+                names.insert(0, &self.filter);
+            }
+        }
+        names
+    }
+}
