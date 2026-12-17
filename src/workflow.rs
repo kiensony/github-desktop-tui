@@ -166,10 +166,15 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                 execute!(out, crossterm::event::DisableBracketedPaste, Show)
                     .and_then(|_| ratatui::try_restore())
                     .map_err(|_| "Cannot restore terminal.")?;
-                let result = std::process::Command::new(&args[0])
-                    .args(&args[1..])
-                    .current_dir(&plan.root)
-                    .status();
+                let mut process = if args[0] == "gh" && args.get(1).is_some_and(|arg| arg == "auth")
+                {
+                    crate::github::accounts::auth_command(&args[1..])
+                } else {
+                    let mut cmd = std::process::Command::new(&args[0]);
+                    cmd.args(&args[1..]);
+                    cmd
+                };
+                let result = process.current_dir(&plan.root).status();
                 enable_raw_mode()
                     .and_then(|_| {
                         execute!(

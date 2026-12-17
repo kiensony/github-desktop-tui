@@ -48,3 +48,47 @@ pub fn parse(output: &str) -> Vec<Account> {
     }
     accounts
 }
+#[cfg(test)]
+#[test]
+fn account_actions_strip_credential_overrides_and_trace_flags() {
+    let command = auth_command(&["auth", "login", "--hostname", "github.com", "--web"]);
+    assert_eq!(command.get_program(), "gh");
+    let vars: std::collections::BTreeMap<_, _> = command.get_envs().collect();
+    for name in [
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "GH_PROMPT_DISABLED",
+        "GH_DEBUG",
+        "GH_HOST",
+        "GH_REPO",
+    ] {
+        assert_eq!(vars.get(std::ffi::OsStr::new(name)), Some(&None));
+    }
+}
+
+/// Manage stored accounts explicitly, even in shells configured for CI.
+pub(crate) fn auth_command(args: &[impl AsRef<std::ffi::OsStr>]) -> std::process::Command {
+    let mut gh = std::process::Command::new("gh");
+    for key in [
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "GH_PROMPT_DISABLED",
+        "GH_DEBUG",
+        "GH_HOST",
+        "GH_REPO",
+        "GH_FORCE_TTY",
+        "CLICOLOR_FORCE",
+    ] {
+        gh.env_remove(key);
+    }
+    gh.args(args)
+        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .env("LC_ALL", "C")
+        .env("NO_COLOR", "1")
+        .env("GH_PAGER", "cat");
+    gh
+}
