@@ -1163,3 +1163,37 @@ fn stage_one_line_of_an_untracked_text_file() {
     assert_eq!(git(p, &["show", ":new file"]), b"two\n");
     assert_eq!(fs::read(p.join("new file")).unwrap(), b"one\ntwo\nthree\n");
 }
+#[test]
+fn previews_checked_worktree_files_without_staging_or_leaking_blobs() {
+    let d = repo();
+    let p = d.path();
+
+    use std::collections::BTreeSet;
+    fs::write(p.join("tracked"), "initial\n").unwrap();
+    git(p, &["add", "tracked"]);
+    git(p, &["commit", "-m", "start"]);
+    for name in ["tracked", "excluded"] {
+        fs::write(p.join(name), "index version\n").unwrap();
+    }
+    git(p, &["add", "-A"]);
+    fs::write(p.join("tracked"), "worktree version\n").unwrap();
+    fs::write(p.join("-*\n"), "new text\n").unwrap();
+    let before = fs::read(p.join(".git/index")).unwrap();
+    let objects = git(p, &["count-objects", "-v"]);
+    let status = inspect(p).unwrap().1;
+    let mut marked = BTreeSet::new();
+    assert!(selection::prepare(p, &status, &marked, true).is_err());
+    marked.extend(["tracked".into(), "-*\n".into()]);
+    let preview = selection::prepare(p, &status, &marked, true).unwrap();
+    let patch = String::from_utf8_lossy(&preview.diff);
+    assert!(
+        patch.contains("-initial")
+            && patch.contains("+worktree version")
+            && patch.contains("+new text")
+    );
+    assert!(!patch.contains("excluded") && !patch.contains("index version"));
+    assert_eq!(fs::read(p.join(".git/index")).unwrap(), before);
+    assert_eq!(objects, git(p, &["count-objects", "-v"]));
+    marked.insert("nonexistent".into());
+    assert!(selection::prepare(p, &status, &marked, true).is_err());
+}

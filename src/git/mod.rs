@@ -1,4 +1,5 @@
 pub mod diff;
+pub mod selection;
 
 pub mod status;
 

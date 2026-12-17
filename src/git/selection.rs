@@ -1,0 +1,160 @@
+use super::{GitIndex, run_git, run_indexed, status::Status};
+use std::{
+    collections::BTreeSet,
+    ffi::OsStr,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
+
+pub struct Selection {
+    pub directory: tempfile::TempDir,
+    pub paths: Vec<u8>,
+    pub entries: Vec<u8>,
+    pub sizes: Vec<u8>,
+    pub diff: Vec<u8>,
+}
+
+/// Build from HEAD, never from the user's partial index. Paths come from
+/// porcelain, including the old endpoint of a rename (but not of a copy).
+pub fn prepare(
+    root: &Path,
+    status: &Status,
+    checked: &BTreeSet<PathBuf>,
+    preview: bool,
+) -> Result<Selection, String> {
+    if checked.is_empty() {
+        return Err("Check files with Space or press i to use staged changes.".into());
+    }
+    if status.files.iter().any(|f| f.conflict) {
+        return Err("Resolve and stage conflicts first.".into());
+    }
+    let metadata = run_git(root, &["rev-parse", "--absolute-git-dir"], None, 65536)?;
+    let git_dir = Path::new(OsStr::from_bytes(
+        metadata
+            .strip_suffix(b"\n")
+            .ok_or("Missing Git directory.")?,
+    ));
+    for state in [
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "rebase-apply",
+        "rebase-merge",
+        "sequencer",
+        "index.lock",
+    ] {
+        if git_dir
+            .join(state)
+            .try_exists()
+            .map_err(|_| "Cannot check repository state.")?
+        {
+            return Err("Finish the current Git operation before committing checked files.".into());
+        }
+    }
+    let mut allowed = BTreeSet::new();
+    for path in checked {
+        let change = status
+            .files
+            .iter()
+            .find(|f| &f.path == path)
+            .ok_or("A checked file changed. Refresh and review the selection.")?;
+        allowed.insert(path.as_path());
+        if change.xy.contains(&b'R')
+            && let Some(old) = &change.old
+        {
+            allowed.insert(old);
+        }
+    }
+    let mut paths = Vec::new();
+    for path in &allowed {
+        if root.join(path).symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return Err(
+                "Stage directories and submodules explicitly and use i for the index.".into(),
+            );
+        }
+        paths.extend_from_slice(path.as_os_str().as_bytes());
+        paths.push(0);
+    }
+    let directory = tempfile::Builder::new()
+        .prefix("gdt-index-")
+        .tempdir()
+        .map_err(|_| "Cannot create a temporary Git index.")?;
+    let objects = if preview {
+        let raw = run_git(
+            root,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "objects",
+            ],
+            None,
+            65536,
+        )?;
+        let original = PathBuf::from(OsStr::from_bytes(
+            raw.strip_suffix(b"\n").ok_or("Missing object directory.")?,
+        ));
+        let private = directory.path().join("objects");
+        std::fs::create_dir(&private).map_err(|_| "Cannot isolate Git objects.")?;
+        Some((private, original))
+    } else {
+        None
+    };
+    let index = GitIndex {
+        file: directory.path().join("index"),
+        objects,
+    };
+    let git = |args: &[&str], stdin: Option<&[u8]>| {
+        run_indexed(root, args, stdin, 32 << 20, Some(&index))
+    };
+    git(
+        &["read-tree", status.oid.as_deref().unwrap_or("--empty")],
+        None,
+    )?;
+    git(
+        &[
+            "add",
+            "--all",
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ],
+        Some(&paths),
+    )?;
+    let changed = git(
+        &["diff", "--cached", "--name-only", "--no-renames", "-z"],
+        None,
+    )?;
+    if changed.is_empty() {
+        return Err("The checked working files match HEAD. Use i for staged versions.".into());
+    }
+    if changed
+        .split(|&b| b == 0)
+        .filter(|s| !s.is_empty())
+        .any(|s| !allowed.contains(Path::new(OsStr::from_bytes(s))))
+    {
+        return Err("The preview includes unexpected paths. Refresh and check files again.".into());
+    }
+    let entries = git(&["ls-files", "--stage", "-z"], None)?;
+    let sizes = git(&["ls-files", "--format=%(objectsize) %(path)", "-z"], None)?;
+    let diff = run_indexed(
+        root,
+        &[
+            "diff",
+            "--cached",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--submodule=short",
+        ],
+        None,
+        4 << 20,
+        Some(&index),
+    )?;
+    Ok(Selection {
+        directory,
+        paths,
+        entries,
+        sizes,
+        diff,
+    })
+}
