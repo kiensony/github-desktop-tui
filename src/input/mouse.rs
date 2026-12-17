@@ -9,6 +9,7 @@ pub struct Mouse {
     pub(crate) viewport: Rect,
     /// Distance from the grabbed border cell to the start of the patch.
     pub(crate) drag: Option<u16>,
+    pub(crate) pressed: Option<Rect>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +87,26 @@ impl Mouse {
             .rev()
             .find(|(area, _)| area.contains(pos))
             .copied();
+        // A button release from another screen (or the end of a resize)
+        // must never accept a review. Dragging away cancels the press.
+        if let Some(button) = self.pressed.take() {
+            if hit == Some((button, Target::Control('y'))) {
+                match event.kind {
+                    Drag(MouseButton::Left) => {
+                        self.pressed = Some(button);
+                        return Response::Ignore;
+                    }
+                    Up(MouseButton::Left) => {
+                        return Response::Key(KeyEvent::new(
+                            KeyCode::Char('y'),
+                            KeyModifiers::CONTROL,
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            return Response::Redraw;
+        }
         match event.kind {
             Down(MouseButton::Left) => {
                 self.drag = None;
@@ -99,6 +120,7 @@ impl Mouse {
                 match target {
                     Target::Divider => self.drag = Some(area.right() - 1 - pos.x),
                     Target::Key(code) => return Response::Key(code.into()),
+                    Target::Control('y') => self.pressed = Some(area),
                     Target::Control(c) => {
                         return Response::Key(KeyEvent::new(
                             KeyCode::Char(c),
@@ -243,6 +265,35 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn confirming_requires_down_and_up_inside_the_same_button() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        mouse
+            .regions
+            .push((Rect::new(80, 17, 20, 1), Target::Control('y')));
+        let mut confirm = |kind, column| {
+            let event = MouseEvent {
+                kind,
+                column,
+                row: 17,
+                modifiers: KeyModifiers::NONE,
+            };
+            matches!(mouse.event(&mut app, event), Response::Key(k)
+                if k == KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL))
+        };
+        let left = MouseButton::Left;
+        assert!(!confirm(Up(left), 82));
+        assert!(!confirm(Down(left), 82));
+        assert!(!confirm(Up(left), 40));
+        assert!(!confirm(Down(left), 82));
+        assert!(!confirm(Drag(left), 79));
+        assert!(!confirm(Up(left), 82));
+        assert!(!confirm(Down(left), 82));
+        assert!(confirm(Up(left), 85));
+        assert!(!confirm(Up(left), 85));
     }
 
     #[test]

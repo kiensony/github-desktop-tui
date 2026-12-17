@@ -193,6 +193,9 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         || app.command.is_some()
         || app.editing.is_some()
         || app.help;
+    if mouse.viewport != area {
+        mouse.pressed = None;
+    }
     if mouse.viewport != area || modal || app.menu.is_some() {
         mouse.drag = None;
     }

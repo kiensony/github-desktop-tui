@@ -301,7 +301,10 @@ fn main() -> Result<(), String> {
                 event
             };
             match event {
-                Event::Paste(value) => github_desktop_tui::input::paste(&mut app, &value),
+                Event::Paste(value) => {
+                    mouse = Mouse::default();
+                    github_desktop_tui::input::paste(&mut app, &value)
+                }
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
                     mouse = Mouse::default();
                     let Some(k) = github_desktop_tui::input::menu_event(&mut app, k) else {
