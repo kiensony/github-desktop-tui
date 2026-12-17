@@ -96,6 +96,9 @@ with tempfile.TemporaryDirectory() as directory:
             os.close(master)
 
     session([(b"", b"clean")])
+    session([(b"", b"clean"), (b"]", b"Files 43"), (b"[", b"Files 39"),
+             (b"[", b"Files 35"), (b"\\", b"Files 39"), (b"resize", b"Changes"),
+             (b"]", b"single pane")])
     session([(b"", b"F10"), (b"m", b"Open repository"), (b"\r", b"Enter open"), (b"\x1b", b"Changes")])
     session([(b"", b"clean"), (b"\x1b[21~", b"Ctrl-O"), (b"\x1b[C", b"Commit history"),
              (b"\r", b"initial"), (b"\x1b", b"Changes")])

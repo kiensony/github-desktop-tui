@@ -8,6 +8,7 @@ pub const HELP: &str = "m or F10 menu • o open repository • l clone • A ac
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
+[ narrower files • ] wider files • \\ reset widths
 f find • n/N next/previous • v split patch on wide screens\nw ignore whitespace • e full context • t tab width
 Space check file • Ctrl-A toggle visible • i return to staged changes
 a stage • u unstage • d discard unstaged • Esc clear
@@ -20,6 +21,7 @@ pub enum Intent {
     Stay,
     Quit,
     Refresh,
+    Resize(i16),
     Change(Action),
 }
 pub fn key(app: &mut App, event: KeyEvent) -> Intent {
@@ -82,6 +84,9 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
         Char('c') if event.modifiers.contains(KeyModifiers::CONTROL) => return Quit,
         Char('?') => app.help = true,
         Char('r') => return Refresh,
+        Char('[') => return Resize(-4),
+        Char(']') => return Resize(4),
+        Char('\\') => return Resize(0),
         Char('v') => app.split ^= true,
         Char('f') => {
             app.searching = true;
