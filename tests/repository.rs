@@ -770,3 +770,32 @@ fn remote_write_previews_pin_destinations_and_require_typed_lease() {
     git(p, &["config", "remote.origin.mirror", "true"]);
     assert!(review(&app, "push origin").is_err());
 }
+#[test]
+fn commit_review_warns_only_about_staged_oversize_and_configured_restrictions() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::review,
+    };
+    git(p, &["switch", "-c", "release"]);
+    git(p, &["config", "desktop.restrictedBranches", "prod,release"]);
+    let file = fs::File::create(p.join("huge")).unwrap();
+    file.set_len(50 << 20).unwrap();
+    git(p, &["add", "huge"]);
+    let mut app = App::default();
+    app.root = p.into();
+    app.draft = "test".into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let plan = review(&app, "commit").unwrap();
+    assert!(
+        plan.body.contains("50 MiB")
+            && plan.body.contains("restricted")
+            && plan.body.contains("release")
+    );
+    git(p, &["commit", "-m", "large"]);
+    fs::write(p.join("tiny"), "small").unwrap();
+    git(p, &["add", "tiny"]);
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    assert!(!review(&app, "commit").unwrap().body.contains("50 MiB"));
+}

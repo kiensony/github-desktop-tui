@@ -56,7 +56,7 @@ References include the [Changes sidebar][changes], [diff viewers][diff], and
 - [x] Enter a summary and optional multiline description, preserving the draft on failure.
 - [x] Display the active author and let the user add or remove co-authors.
 - [x] Suggest issue references, usernames, and emoji while composing a message.
-- [ ] Warn about oversized files and branch restrictions before committing.
+- [x] Warn about oversized files and branch restrictions before committing.
 - [x] Create the first commit in an empty repository or a normal commit on the active branch.
 - [x] Show hook progress and actionable errors, then refresh Changes and History on success.
 - [x] Undo the latest unpushed commit and return its changes to the editor.

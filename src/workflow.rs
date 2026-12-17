@@ -916,17 +916,36 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
                 "WARNING • {hidden} staged paths hidden by your filter.\n"
             ))
         }
-        if matches!(branch.as_str(), "main" | "master") {
+        let rules = git(&["config", "--get", "desktop.restrictedBranches"]).unwrap_or_default();
+        if String::from_utf8_lossy(&rules)
+            .split(',')
+            .any(|s| s.trim() == branch)
+        {
+            body.push_str(&format!("WARNING • {branch} is marked restricted locally. Check branch rules before publishing.\n"))
+        } else if matches!(branch.as_str(), "main" | "master") {
             body.push_str("Default branch may restrict direct pushes. Verify branch rules before publishing.\n")
         }
-        let sizes = git(&["ls-files", "--format=%(objectsize)", "-z"])?;
-        if sizes.split(|b| *b == 0).any(|n| {
-            String::from_utf8_lossy(n)
-                .trim()
-                .parse::<u64>()
-                .is_ok_and(|s| s >= 50 << 20)
-        }) {
-            body.push_str("WARNING • Index contains files of at least 50 MiB. Consider Git LFS.\n")
+        let sizes = git(&["ls-files", "--format=%(objectsize) %(path)", "-z"])?;
+        let included: std::collections::HashSet<_> = staged
+            .iter()
+            .map(|f| f.path.as_os_str().as_encoded_bytes())
+            .collect();
+        for record in sizes.split(|b| *b == 0) {
+            let Some(pos) = record.iter().position(|&b| b == b' ') else {
+                continue;
+            };
+            let path = &record[pos + 1..];
+            if included.contains(path)
+                && String::from_utf8_lossy(&record[..pos])
+                    .trim()
+                    .parse::<u64>()
+                    .is_ok_and(|s| s >= 50 << 20)
+            {
+                body.push_str(&format!(
+                    "WARNING • {:?} is at least 50 MiB. Consider Git LFS.\n",
+                    String::from_utf8_lossy(path)
+                ))
+            }
         }
         let diff = git(&[
             "diff",

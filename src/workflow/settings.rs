@@ -1,6 +1,7 @@
 use super::*;
 const KEYS: &[&str] = &[
     "user.name",
+    "desktop.restrictedBranches",
     "user.email",
     "init.defaultBranch",
     "desktop.editor",
