@@ -1,3 +1,46 @@
+impl App {
+    pub fn complete(&mut self) -> Result<(), String> {
+        let prefix = self
+            .draft
+            .rsplit(char::is_whitespace)
+            .next()
+            .unwrap_or_default();
+        let history;
+        let source = match prefix.as_bytes().first() {
+            Some(b':') => {
+                ":fire: :bug: :sparkles: :memo: :rocket: :art: :wrench: :white_check_mark: :recycle: :tada:"
+            }
+            Some(b'#' | b'@') => {
+                history = crate::git::run_git(
+                    &self.root,
+                    &["log", "-100", "--format=%B", "--no-color"],
+                    None,
+                    1 << 20,
+                )?;
+                std::str::from_utf8(&history).map_err(|_| "History is not UTF-8.")?
+            }
+            _ => return Err("Type #, @ or : to complete.".into()),
+        };
+        let token = source
+            .split_whitespace()
+            .map(|s| s.trim_matches(['(', ')', '[', ']', ',', '.', ';']))
+            .find(|s| {
+                if !s.starts_with(prefix) || s.len() <= prefix.len() {
+                    return false;
+                }
+                match s.as_bytes()[0] {
+                    b'#' => s[1..].bytes().all(|c| c.is_ascii_digit()),
+                    b'@' => s[1..]
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'-'),
+                    _ => true,
+                }
+            })
+            .ok_or("No local completion.")?;
+        self.draft.push_str(&token[prefix.len()..]);
+        Ok(())
+    }
+}
 #[derive(Default)]
 pub struct Saved {
     pub path: PathBuf,

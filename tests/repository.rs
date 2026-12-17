@@ -548,3 +548,24 @@ fn github_actions_require_review_and_reject_option_injection() {
         b"example.invalid/local\n"
     );
 }
+#[test]
+fn local_completion_uses_history_and_preserves_existing_drafts() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::app::App;
+    git(p, &["commit", "--allow-empty", "-m", "Fix #234 by @local"]);
+    let mut app = App::default();
+    app.root = p.into();
+    for (prefix, expected) in [
+        ("Issue #2", "Issue #234"),
+        ("Work @lo", "Work @local"),
+        ("Change :fi", "Change :fire:"),
+    ] {
+        app.draft = prefix.into();
+        app.complete().unwrap();
+        assert_eq!(app.draft, expected);
+    }
+    app.draft = "Do not overwrite".into();
+    assert!(app.complete().is_err());
+    assert_eq!(app.draft, "Do not overwrite");
+}

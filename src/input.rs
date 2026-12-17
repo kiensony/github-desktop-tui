@@ -176,6 +176,7 @@ fn only_explicit_confirmation_accepts_writes() {
     assert_eq!(app.draft, "q\nb");
 }
 pub enum Workflow {
+    Complete,
     Pass,
     Stay,
     Command(String),
@@ -235,6 +236,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     if app.composing {
         match code {
+            Tab => return Complete,
             Esc => app.composing = false,
             Char('s') if ctrl => {
                 app.composing = false;

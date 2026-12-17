@@ -121,6 +121,7 @@ fn main() -> Result<(), String> {
                 Event::Key(k) if k.kind != KeyEventKind::Release => match workflow_key(&mut app, k)
                 {
                     Workflow::Stay => {}
+                    Workflow::Complete => app.notice = app.complete().err().unwrap_or_default(),
                     Workflow::Command(command) => {
                         if matches!(
                             command.split_whitespace().next(),

@@ -127,7 +127,10 @@ pub fn render(frame: &mut Frame, app: &App) {
     ])
     .areas(area);
     let hints = if app.composing {
-        "Esc keep draft  Ctrl-S review  Ctrl-A co-author  Ctrl-U clear".into()
+        format!(
+            "Esc keep  Ctrl-S review  Ctrl-A co-author  Tab # @ :  {}",
+            safe(&app.notice)
+        )
     } else if let Some(plan) = &app.review {
         if plan.steps.is_empty() {
             if plan.title.starts_with("history") {
