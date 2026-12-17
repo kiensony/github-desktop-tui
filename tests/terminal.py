@@ -258,6 +258,14 @@ esac
     local_ai.chmod(0o755)
     env["PATH"] = str(commands) + os.pathsep + os.environ["PATH"]
     before_ai = snapshot()
+    session([(b"", b"Write message"), (click(22, 19), b"Full files"),
+             (click(21, 19), b"Staged only"), (click(5, 20), b"Ctrl-S"),
+             (b"example title\x1b", b"Edit draft"), (click(10, 21), b"Ctrl-S"),
+             (b"\x1b", b"Edit draft"), (click(19, 21), b"demo:1b"),
+             (b"\x1b", b"Edit draft")])
+    session([(b"", b"Changes"), (mouse(38, 7) + mouse(26, 7, 32), b"Files 27"),
+             (mouse(26, 7, release=True), b"Tab focus"), (click(15, 21), b"demo:1b"),
+             (b"\x1b", b"Changes"), (click(6, 21), b"Ctrl-G"), (b"\x1b", b"Changes")])
     session([(b"", b"Changes"), (b"c", b"Ctrl-G"), (b"original\x07", b"GitHub Copilot"),
              (b"\r", b"Ctrl-Y send"), (b"\x19", b"Generate sample change"),
              (b"\x1a", b"original"), (b"\x1b", b"Changes")])

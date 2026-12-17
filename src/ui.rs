@@ -623,7 +623,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         let left = if left.height >= 12 && left.width >= 27 {
             let [files, commit] =
                 Layout::vertical([Constraint::Min(0), Constraint::Length(5)]).areas(left);
-            commit_panel(frame, commit, app, &branch);
+            commit_panel(frame, commit, app, &branch, mouse);
             files
         } else {
             left
@@ -1193,12 +1193,13 @@ fn changes_sidebar_keeps_commit_actions_and_existing_draft_visible() {
     assert!(!text.contains("More detail"));
 }
 
-fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str) {
-    let title = if app
+fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &mut Mouse) {
+    use crossterm::event::KeyCode::Char;
+    let detached = app
         .status
         .as_ref()
-        .is_some_and(|s| matches!(s.branch, Branch::Detached(_)))
-    {
+        .is_some_and(|s| matches!(s.branch, Branch::Detached(_)));
+    let title = if detached {
         " Switch to a branch first ".into()
     } else {
         format!(" Commit to {} ", safe(branch))
@@ -1235,6 +1236,25 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str) {
     let block = Block::bordered()
         .title(title)
         .border_style(Style::new().dark_gray());
+    let inside = block.inner(area);
+    let mut bind = |y: u16, start: usize, end: usize, key| {
+        let end = end.min(usize::from(inside.width));
+        if start < end {
+            let rect = Rect::new(inside.x + start as u16, area.y + y, (end - start) as u16, 1);
+            mouse.regions.push((rect, Target::Key(Char(key))));
+        }
+    };
+    bind(0, 0, inside.width.into(), if detached { 'b' } else { 'c' });
+    bind(
+        1,
+        mode.spans[0].width(),
+        mode.width(),
+        if app.checked { 'i' } else { ' ' },
+    );
+    bind(2, 0, inside.width.into(), 'c');
+    let ai_start = actions.spans[0].width() + actions.spans[1].width();
+    bind(3, 0, ai_start, 'c');
+    bind(3, ai_start, actions.width(), 'g');
     frame.render_widget(
         Paragraph::new(vec![mode, summary, actions]).block(block),
         area,
