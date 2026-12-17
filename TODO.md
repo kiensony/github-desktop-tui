@@ -1,0 +1,203 @@
+# GitHub Desktop TUI feature checklist
+
+This backlog maps user-facing workflows from [GitHub Desktop at `aff8f71`][desktop]
+to the Rust TUI. The order follows the [proposed milestones](CODEBASE.md#proposed-first-milestone).
+**TUI** marks terminal-specific additions or changes to Desktop's interaction model.
+The order and optional features are proposals.
+
+Start with the status screen in milestone 1. Check a box when its behavior works
+and has been verified. A feature can take several [function commits](HOW_TO_IMPLEMENT_FUNCTION.md).
+The remote actions below describe product features. They give agents no permission
+to push this project.
+
+## 1. Read-only Changes view
+
+### First checkpoint — repository status
+
+- [ ] **TUI** Open the current directory or a supplied path, including a subdirectory of a worktree.
+- [ ] Explain how to recover when Git is missing or the path is outside a repository.
+- [ ] Show the repository name, worktree path, current branch, and changed-file count.
+- [ ] Distinguish a clean tree, a branch with no commits, and a detached HEAD.
+- [ ] List added, modified, renamed, deleted, untracked, and conflicted paths.
+- [ ] **TUI** Show index and worktree status independently, including both changes on the same path.
+- [ ] **TUI** Navigate with the keyboard, show key hints, resize the view, and restore the terminal on exit.
+- [ ] Refresh after external edits while retaining the selected file if it still exists.
+
+### Second checkpoint — review a patch
+
+- [ ] Select a file to see a scrollable unified diff with line numbers and hunk headers.
+- [ ] **TUI** Switch between the staged and unstaged patches for a partially staged file.
+- [ ] Preview new files and explain why a binary, conflicted, or oversized file has no ordinary patch.
+- [ ] Show both the old and new paths of a rename.
+- [ ] Filter the file list by path or change type and clear all filters.
+- [ ] **TUI** Keep navigation responsive and ignore stale diff results after the selection changes.
+
+**Milestone check.** Open a disposable repository offline with a partially staged
+file. Inspect both patches, refresh, resize, and quit. Verify that the index,
+working files, and branch tip are unchanged.
+
+References include the [Changes sidebar][changes], [diff viewers][diff], and
+[Desktop keyboard shortcuts][keys].
+
+## 2. Select changes and commit
+
+### What goes into the commit
+
+- [ ] Include or exclude one file, multiple selected files, or the entire change list.
+- [ ] Include or exclude individual hunks and lines in a text diff.
+- [ ] **TUI** Stage and unstage selections without losing existing partial changes.
+- [ ] Filter by inclusion status and warn when a filter hides changes about to be committed.
+- [ ] Preview the exact patch that will be committed and show its destination branch.
+- [ ] Add a file or pattern to `.gitignore` and refresh the list.
+- [ ] Discard selected lines, selected files, or all changes after preview and confirmation.
+
+### Commit editor
+
+- [ ] Enter a summary and optional multiline description, preserving the draft on failure.
+- [ ] Display the active author and let the user add or remove co-authors.
+- [ ] Suggest issue references, usernames, and emoji while composing a message.
+- [ ] Warn about oversized files and branch restrictions before committing.
+- [ ] Create the first commit in an empty repository or a normal commit on the active branch.
+- [ ] Show hook progress and actionable errors, then refresh Changes and History on success.
+- [ ] Undo the latest unpushed commit and return its changes to the editor.
+- [ ] Amend the latest commit's message or contents, warning if it was published.
+
+See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
+
+## 3. History and branches
+
+### Inspect and edit history
+
+- [ ] Switch between Changes and History without losing the current selection.
+- [ ] Browse older commits with author, date, subject, tags, and unpushed status.
+- [ ] Inspect a commit's description, changed files, and per-file patches.
+- [ ] Select a range of commits to review their combined changes.
+- [ ] Copy a commit SHA or open the corresponding commit on GitHub.
+- [ ] Check out a historical commit and explain how to return from detached HEAD.
+- [ ] Create a branch from a selected commit.
+- [ ] Revert a commit by creating a new inverse commit.
+- [ ] Reset to an eligible earlier commit and retain the removed commits' changes locally.
+- [ ] Cherry-pick one or more commits onto a chosen branch.
+- [ ] Reorder commits with a preview of the resulting sequence.
+- [ ] Squash selected commits and edit the combined message.
+- [ ] Create an annotated tag at a commit, copy its name, or delete it after confirmation.
+
+### Branches and stashes
+
+- [ ] Search local, remote, recent, and default branches and identify the active branch.
+- [ ] Create a branch from a chosen base and validate the new name.
+- [ ] Switch branches, offering to carry local edits or stash them on the starting branch.
+- [ ] Rename a local branch or copy its name.
+- [ ] Delete a branch with separate choices for local and remote deletion.
+- [ ] Stash changes and warn before replacing an existing stash.
+- [ ] Inspect a stash's files and patches, restore it, or confirm its removal.
+- [ ] Compare branches in both directions and inspect the commits unique to each.
+- [ ] Update the active branch from its default or fork contribution branch.
+
+### Merge, rebase, and conflict recovery
+
+- [ ] Preview whether integrating the selected branch is likely to conflict.
+- [ ] Merge another branch into the active branch.
+- [ ] Squash and merge another branch as one commit.
+- [ ] Rebase the active branch onto a selected base.
+- [ ] List unresolved files, open an editor, and recognize completed resolutions.
+- [ ] Offer the appropriate continue or abort action after an interrupted operation.
+- [ ] Warn before rewriting published history and explain the effect on collaborators.
+
+See [history actions][history], [multi-commit operations][operations], and
+[tag management][tags].
+
+## 4. Remotes and GitHub
+
+### Repository setup and synchronization
+
+- [ ] Create a repository with optional README, ignore template, and license.
+- [ ] Add an existing local repository, including one without a GitHub remote.
+- [ ] Clone by URL or choose a repository from an authenticated account.
+- [ ] Show clone progress, cancellation, and recovery from a failed clone.
+- [ ] Publish a local repository with an explicit owner, name, description, and visibility.
+- [ ] Inspect and change the remote URL.
+- [ ] Configure a fork's upstream and choose where contributions should go.
+- [ ] Fetch on demand and show the last fetch time and ahead/behind counts.
+- [ ] Allow optional background fetching for known repositories.
+- [ ] Pull incoming changes and guide the user through divergence or conflicts.
+- [ ] Publish a new branch and show its upstream.
+- [ ] Push local commits or selected tags only on explicit user action.
+- [ ] Explain rejected pushes, branch rules, and secret protection without exposing secrets.
+- [ ] For rewritten history, show the affected remote branch and require separate confirmation.
+
+### Pull requests and checks
+
+- [ ] List and filter open pull requests by number, title, or branch.
+- [ ] Show the pull request associated with the current branch.
+- [ ] Check out a pull request locally, including one from a fork.
+- [ ] Preview the base, head, changed files, diffs, and mergeability before opening a pull request.
+- [ ] Open the GitHub form to finish creating a pull request or issue.
+- [ ] Open an existing pull request on GitHub for discussion, review, or merging.
+- [ ] Display pending, passing, and failed checks with job and step details.
+- [ ] Re-run a failed check when authorized and refresh its status.
+
+See [repository and branch commands][menu], [pull request workflows][prs],
+and [check runs][checks].
+
+## Additional Desktop workflows
+
+### Repository list and worktrees
+
+- [ ] Group and filter known repositories, switch between them, and reopen recent ones.
+- [ ] Set or clear a local alias and copy the repository name or path.
+- [ ] Locate a moved repository or remove a missing entry without deleting its files.
+- [ ] Open a repository or file in an editor, file manager, shell, or on GitHub as applicable.
+- [ ] List linked worktrees with paths and checked-out branches or commits.
+- [ ] Create a worktree for a new branch, existing branch, or pull request.
+- [ ] Switch worktrees and show when a branch is already checked out elsewhere.
+- [ ] Rename a worktree, copy its path, or remove it after checking for local changes.
+- [ ] Identify missing worktree folders and offer to clean up stale entries.
+
+### Diff tools and large files
+
+- [ ] Toggle unified and side-by-side views when terminal width permits.
+- [ ] Hide whitespace-only changes and adjust tab width.
+- [ ] Expand surrounding context or show the entire file.
+- [ ] Search within a patch and jump between matches.
+- [ ] Highlight syntax while keeping addition and deletion markers readable without color.
+- [ ] **TUI** Compare image revisions in a capable viewer and offer a text fallback.
+- [ ] Show submodule pointer changes and the old and new commit IDs.
+- [ ] Detect Git LFS repositories and explain how to handle missing LFS support.
+
+### Accounts, settings, and help
+
+- [ ] **TUI** Use `gh` for GitHub account access and keep local workflows available when signed out.
+- [ ] Support GitHub.com and Enterprise hosts, account switching, and reauthentication.
+- [ ] Choose an account per repository independently of the Git author identity.
+- [ ] Configure author name, email, default branch name, and repository-specific overrides.
+- [ ] Set the preferred editor, shell, appearance, accessibility, and notification options.
+- [ ] Configure confirmation prompts while keeping destructive actions explicit.
+- [ ] Show contextual shortcuts, onboarding help, version information, and sanitized diagnostics.
+
+### Optional assisted workflows
+
+- [ ] Offer an opt-in commit message draft for the reviewed changes.
+- [ ] Preview suggested commit groups and let the user edit each group before committing.
+- [ ] Review suggested conflict resolutions per file before applying them.
+
+These items draw on [repository controls][repos], [worktrees][worktrees],
+[preferences][prefs], and [upstream release notes][releases]. Assisted workflows
+need a separate decision about provider access and what code may leave the machine.
+
+[desktop]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a
+[menu]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/main-process/menu/build-default-menu.ts
+[changes]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/changes/sidebar.tsx
+[diff]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/diff
+[keys]: https://docs.github.com/en/desktop/overview/github-desktop-keyboard-shortcuts
+[commit-guide]: https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop
+[editor]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/changes/commit-message.tsx
+[history]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/history/commit-list.tsx
+[operations]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/multi-commit-operation
+[tags]: https://docs.github.com/en/desktop/managing-commits/managing-tags-in-github-desktop
+[prs]: https://docs.github.com/en/desktop/working-with-your-remote-repository-on-github-or-github-enterprise/viewing-a-pull-request-in-github-desktop
+[checks]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/check-runs
+[repos]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/repositories-list/repository-list-item-context-menu.ts
+[worktrees]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/worktrees
+[prefs]: https://github.com/desktop/desktop/tree/aff8f712482c03b12cd27d1ae5054b3169f61d5a/app/src/ui/preferences
+[releases]: https://github.com/desktop/desktop/blob/aff8f712482c03b12cd27d1ae5054b3169f61d5a/changelog.json
