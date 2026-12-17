@@ -1,0 +1,49 @@
+use github_desktop_tui::git::{status::*, *};
+use std::{fs, path::Path, process::Command};
+fn git(dir: &Path, args: &[&str]) -> Vec<u8> {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}");
+    out.stdout
+}
+fn repo() -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    git(d.path(), &["init", "-q", "-b", "main"]);
+    for (key, value) in [
+        ("user.name", "Test"),
+        ("user.email", "test@example.invalid"),
+        ("commit.gpgSign", "false"),
+        ("core.hooksPath", "/dev/null"),
+        ("core.excludesFile", "/dev/null"),
+    ] {
+        git(d.path(), &["config", key, value]);
+    }
+    d
+}
+#[test]
+fn discovers_nested_worktree_without_touching_index() {
+    let d = repo();
+    let p = d.path();
+    let sub = p.join("nested");
+    fs::create_dir(&sub).unwrap();
+    let (root, s) = inspect(&sub).unwrap();
+    assert_eq!(root, p.canonicalize().unwrap());
+    assert_eq!(s.branch, Branch::Unborn("main".into()));
+    assert!(s.files.is_empty());
+    fs::write(sub.join("-*\n"), "one").unwrap();
+    git(p, &["add", "nested"]);
+    fs::write(sub.join("-*\n"), "two").unwrap();
+    let before = fs::read(p.join(".git/index")).unwrap();
+    let s = inspect(p).unwrap().1;
+    assert_eq!(s.files[0].xy, *b"AM");
+    assert_eq!(s.files[0].path, Path::new("nested/-*\n"));
+    assert_eq!(before, fs::read(p.join(".git/index")).unwrap());
+    git(p, &["commit", "-m", "initial"]);
+    git(p, &["switch", "--detach"]);
+    assert!(matches!(inspect(p).unwrap().1.branch, Branch::Detached(_)));
+}

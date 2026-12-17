@@ -1,3 +1,24 @@
+use std::{os::unix::ffi::OsStrExt, path::PathBuf};
+pub fn inspect(dir: &Path) -> Result<(PathBuf, status::Status), String> {
+    let raw = run_git(dir, &["rev-parse", "--show-toplevel"], None, 65536)?;
+    let root = PathBuf::from(OsStr::from_bytes(
+        raw.strip_suffix(b"\n").ok_or("Missing worktree path")?,
+    ));
+    let bytes = run_git(
+        &root,
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "-z",
+            "--renames",
+            "--untracked-files=all",
+        ],
+        None,
+        32 << 20,
+    )?;
+    Ok((root, status::parse_status(&bytes)?))
+}
 use std::{
     ffi::OsStr,
     io::{Read, Write},
