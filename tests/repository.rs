@@ -206,7 +206,9 @@ fn confirmed_changes_preserve_partial_edits_and_reject_stale_content() {
     app.update(Action::Refresh(inspect(p).unwrap().1));
     let apply = |app: &mut App, cmd: &str| {
         let plan = review(app, cmd).unwrap();
-        execute(app, &plan).unwrap();
+        if let Some(draft) = execute(app, &plan).unwrap() {
+            app.draft = draft
+        }
         app.update(Action::Refresh(inspect(p).unwrap().1))
     };
     apply(&mut app, "stage");
@@ -1035,4 +1037,32 @@ fn account_switch_and_file_browsing_are_explicit() {
         matches!(&switch.steps[0],Step::Gh(args) if args==&["auth","switch","--hostname","enterprise.invalid","--user","reader"])
     );
     assert!(review(&app, "switch-account --bad/user").is_err());
+}
+#[test]
+fn undo_initial_commit_keeps_index_and_never_overwrites_existing_draft() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    fs::write(p.join("a"), "first").unwrap();
+    git(p, &["add", "a"]);
+    git(p, &["commit", "-m", "initial", "-m", "description"]);
+    fs::write(p.join("a"), "second").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.draft = "other".into();
+    assert!(review(&app, "undo").is_err());
+    app.draft.clear();
+    let plan = review(&app, "undo").unwrap();
+    assert!(plan.body.contains("refs/heads/main"));
+    let recovered = execute(&app, &plan).unwrap();
+    assert_eq!(recovered.as_deref(), Some("initial\n\ndescription"));
+    let status = inspect(p).unwrap().1;
+    assert_eq!(status.branch, Branch::Unborn("main".into()));
+    assert_eq!(status.files[0].xy, *b"AM");
+    assert_eq!(git(p, &["show", ":a"]), b"first");
+    assert_eq!(fs::read(p.join("a")).unwrap(), b"second");
 }

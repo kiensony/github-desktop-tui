@@ -24,7 +24,8 @@ Use whole paths for mode changes, renames, additions and deletions.
 - ignore [PATTERN] appends to .gitignore. Defaults to this untracked path.
 - c opens a commit draft. C amends. Enter adds a line. Ctrl-S reviews.
 - Ctrl-A starts a co-author trailer. Backspace edits. Ctrl-U clears.
-- undo moves back one single-parent commit and keeps changes staged.
+- undo returns an unpublished first or single-parent commit to the draft.
+  The index stays staged. Clear an existing draft first.
 
 ## History and branches
 

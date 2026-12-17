@@ -872,11 +872,26 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
         let previous = git(&["show", "-s", "--format=%H %s%nAuthor: %an <%ae>", "HEAD"])?;
         body.push_str(&String::from_utf8_lossy(&previous));
         if undo {
-            let parents = git(&["show", "-s", "--format=%P", "HEAD"])?;
-            if String::from_utf8_lossy(&parents).split_whitespace().count() != 1 {
-                return Err("Undo requires a single parent.".into());
+            if !app.draft.is_empty() {
+                return Err("Keep or clear the current draft before undoing a commit.".into());
             }
-            body.push_str("Move HEAD back one commit and keep the entire index staged.\n");
+            let parents = git(&["show", "-s", "--format=%P", "HEAD"])?;
+            match String::from_utf8_lossy(&parents).split_whitespace().count() {
+                0 => {
+                    if git(&["rev-parse", "--is-shallow-repository"])?.starts_with(b"true") {
+                        return Err("Cannot undo a shallow boundary.".into());
+                    }
+                    let head = status.oid.as_ref().ok_or("No commit.")?;
+                    let target = format!("refs/heads/{branch}");
+                    body.push_str(&format!("Remove the initial ref {target} at {head}. This returns the branch to no commits and keeps the index staged. The branch reflog may be lost.\n"));
+                    args = vec!["update-ref".into(), "-d".into(), target.into(), head.into()];
+                }
+                1 => {
+                    body.push_str("Move HEAD back one commit and keep the entire index staged.\n");
+                    args = vec!["reset".into(), "--soft".into(), "HEAD^".into()];
+                }
+                _ => return Err("Use a deliberate history operation for a merge commit.".into()),
+            }
             body.push_str(&String::from_utf8_lossy(&git(&[
                 "show",
                 "--format=",
@@ -885,7 +900,7 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
                 "--no-color",
                 "HEAD",
             ])?));
-            args = vec!["reset".into(), "--soft".into(), "HEAD^".into()];
+
             input.clear();
         } else {
             args.push("--amend".into());
