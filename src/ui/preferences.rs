@@ -219,23 +219,22 @@ fn render_form(
         y += 2;
     }
     let fields = [
-        (
-            "Model ID",
-            "Model",
-            "Model name from your provider",
-            "Required",
-        ),
+        ("Model ID", "Model", "Enter model ID", "Required"),
         (
             "API URL",
             "URL",
-            "https://example.com/v1",
+            if step == 1 {
+                "Blank for Ollama"
+            } else {
+                "Chat Completions base URL or full endpoint"
+            },
             "Blank for local Ollama",
         ),
         (
             "API key variable",
             "Key env",
-            "MODEL_API_KEY",
-            "Optional • never paste a secret",
+            "Optional",
+            "Never paste your API key",
         ),
     ];
     for (i, (long, short, example, help)) in fields.into_iter().enumerate() {
@@ -301,9 +300,9 @@ fn render_form(
         let tip = if !panel.notice.is_empty() {
             Span::raw(safe(&panel.notice)).yellow().bold()
         } else if form.field == 2 {
-            "Enter the variable name only. Leave blank if no API key is required.".cyan()
+            "Use a name like MODEL_API_KEY. Leave blank if your server needs no key.".cyan()
         } else if form.field == 1 {
-            "Chat Completions base URL or full endpoint. HTTP is limited to loopback.".cyan()
+            "Use HTTPS or a local URL such as http://localhost:1234/v1.".cyan()
         } else {
             "Use an installed Ollama model ID with a blank URL, or enter a custom model ID and API URL.".cyan()
         };
@@ -315,6 +314,28 @@ fn render_form(
                 ..inner
             },
         );
+    }
+}
+
+#[test]
+fn empty_fields_explain_ollama_and_optional_key_even_without_styling() {
+    let mut app = App::default();
+    app.model_preferences = Some(ModelPreferences {
+        form: Some(ModelForm {
+            field: 2,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    for (w, h) in [(100, 22), (40, 10), (28, 7)] {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut Mouse::default()))
+            .unwrap();
+        let view = format!("{}", t.backend());
+        for label in ["Ollama", "Optional"] {
+            assert!(view.contains(label), "{label} missing at {w}x{h}");
+        }
+        assert!(!view.contains("https://example.com/v1"));
     }
 }
 
