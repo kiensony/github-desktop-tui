@@ -162,7 +162,7 @@ and [check runs][checks].
 - [x] Search within a patch and jump between matches.
 - [x] Highlight syntax while keeping addition and deletion markers readable without color.
 - [x] **TUI** Compare image revisions in a capable viewer and offer a text fallback.
-- [ ] Show submodule pointer changes and the old and new commit IDs.
+- [x] Show submodule pointer changes and the old and new commit IDs.
 - [x] Detect Git LFS repositories and explain how to handle missing LFS support.
 
 ### Accounts, settings, and help

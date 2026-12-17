@@ -830,3 +830,46 @@ fn images_compare_exact_index_and_worktree_without_overwriting() {
     );
     assert_eq!(fs::read(&path).unwrap(), before);
 }
+#[test]
+fn submodule_pointer_patch_names_both_git_objects() {
+    let d = repo();
+    let p = d.path();
+    use diff::*;
+    let child = repo();
+    let c = child.path();
+    git(c, &["commit", "--allow-empty", "-m", "old"]);
+    let old = String::from_utf8(git(c, &["rev-parse", "HEAD"])).unwrap();
+    git(
+        p,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            c.to_str().unwrap(),
+            "child",
+        ],
+    );
+    git(p, &["commit", "-m", "submodule"]);
+    let work = p.join("child");
+    git(
+        &work,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "next",
+        ],
+    );
+    let new = String::from_utf8(git(&work, &["rev-parse", "HEAD"])).unwrap();
+    let status = inspect(p).unwrap().1;
+    let raw = patch(p, &status.files[0], Kind::Unstaged, Options::default()).unwrap();
+    assert!(
+        raw.contains(&format!("-Subproject commit {}", old.trim()))
+            && raw.contains(&format!("+Subproject commit {}", new.trim()))
+    );
+}
