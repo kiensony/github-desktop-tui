@@ -604,7 +604,8 @@ pub enum Choice<'a> {
 
 impl Chooser {
     /// Keep explicit defaults visible even when a service is offline.
-    /// Automatic prefers Copilot, then the smallest discovered local model.
+    /// Automatic prefers Copilot, the smallest detected local model,
+    /// then the first saved Chat Completions endpoint, in that order.
     pub fn default_index(&self) -> usize {
         if let Some(index) = self
             .models

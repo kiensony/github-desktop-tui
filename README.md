@@ -144,8 +144,10 @@ across repositories. You can configure models without signing in to GitHub.
    Never paste a secret into Preferences. Leave this field blank for a
    server that needs no key.
 4. Press **Ctrl-S** to save. The first model becomes the default. To change
-   it, select a row and press **Enter**. Choose **Automatic** to restore
-   automatic selection. Use **e** to edit or **d** then **Ctrl-Y** to remove
+   it, select a row and press **Enter**. **Automatic** preselects Copilot,
+   then a detected local Ollama model, then the first saved API model when
+   the earlier options are unavailable.
+   Use **e** to edit or **d** then **Ctrl-Y** to remove
    an entry. Removal leaves installed models and server data alone.
 5. Press **Esc** to return. Open **g** or **Ctrl-G**, verify the model,
    destination and patch, then press **Ctrl-Y** to request a draft.

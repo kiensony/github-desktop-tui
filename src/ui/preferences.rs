@@ -128,7 +128,11 @@ pub(super) fn render_preferences(
             "       "
         };
         let label = if index == 0 {
-            "Automatic  •  Copilot or local Ollama".into()
+            if panel.models.saved.iter().any(|m| !m.endpoint.is_empty()) {
+                "Automatic  •  Copilot → Ollama → first saved API".into()
+            } else {
+                "Automatic  •  Copilot → Ollama".into()
+            }
         } else {
             let model = &panel.models.saved[index - 1];
             let target = if model.endpoint.is_empty() {
@@ -395,7 +399,6 @@ fn preferences_show_saved_rows_and_keep_removal_separate_from_editing() {
     use crate::ai::models::{Model, Models};
     let mut app = App::default();
     app.model_preferences = Some(ModelPreferences {
-        selected: 20,
         models: Models {
             saved: (1..=20)
                 .map(|n| Model {
@@ -409,6 +412,11 @@ fn preferences_show_saved_rows_and_keep_removal_separate_from_editing() {
         ..Default::default()
     });
     let mut mouse = Mouse::default();
+    let mut auto = Terminal::new(ratatui::backend::TestBackend::new(85, 18)).unwrap();
+    auto.draw(|f| render_with_mouse(f, &app, &mut mouse))
+        .unwrap();
+    assert!(format!("{}", auto.backend()).contains("Copilot → Ollama → first saved API"));
+    app.model_preferences.as_mut().unwrap().selected = 20;
     for (w, h) in [(100, 22), (40, 8), (34, 9), (28, 7), (12, 3), (1, 1)] {
         for removing in [false, true] {
             app.model_preferences.as_mut().unwrap().removing = removing;
