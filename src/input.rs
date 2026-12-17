@@ -270,22 +270,22 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Stay;
     }
     if let Some(chooser) = &mut app.chooser {
+        use crate::ai::Choice;
+        let last = chooser.choices().len().saturating_sub(1);
         match code {
             Esc | Char('q') => app.chooser = None,
             Up | Char('k') => chooser.selected = chooser.selected.saturating_sub(1),
-            Down | Char('j') => chooser.selected = (chooser.selected + 1).min(chooser.local.len()),
+            Down | Char('j') => chooser.selected = (chooser.selected + 1).min(last),
             Home => chooser.selected = 0,
-            End => chooser.selected = chooser.local.len(),
-            Enter if chooser.loading.is_some() || chooser.unavailable && chooser.selected == 0 => {
-                return Stay;
-            }
+            End => chooser.selected = last,
             Enter => {
-                let command = if chooser.selected == 0 {
-                    "ai copilot".into()
-                } else if let Some(model) = chooser.local.get(chooser.selected - 1) {
-                    format!("ai ollama {model}")
-                } else {
-                    return Stay;
+                let command = match chooser.choices().get(chooser.selected) {
+                    Some(Choice::Copilot) if chooser.loading.is_none() && !chooser.unavailable => {
+                        "ai copilot".into()
+                    }
+                    Some(Choice::Saved(i, _)) => format!("ai saved {}", i + 1),
+                    Some(Choice::Local(id)) => format!("ai ollama {id}"),
+                    _ => return Stay,
                 };
                 app.chooser = None;
                 return Command(command);
@@ -1079,4 +1079,49 @@ fn welcome_blocks_worktree_shortcuts_without_entering_an_invisible_editor() {
     }
     assert!(matches!(press(&mut app, 'o'), Workflow::Browse(_)));
     assert!(matches!(press(&mut app, 'q'), Workflow::Pass));
+}
+
+#[test]
+fn saved_and_autodetected_model_rows_open_only_their_own_reviews() {
+    use crate::ai::{
+        Chooser,
+        models::{Model, Models},
+    };
+    let mut app = App::default();
+    let make = || Chooser {
+        models: Models {
+            saved: vec![
+                Model {
+                    id: "chat".into(),
+                    endpoint: "https://models.invalid/v1/chat/completions".into(),
+                    ..Default::default()
+                },
+                Model {
+                    id: "local".into(),
+                    ..Default::default()
+                },
+            ],
+            preferred: Some(0),
+        },
+        local: vec!["local".into(), "second".into()],
+        ..Default::default()
+    };
+    app.composing = true;
+    app.draft = "in progress".into();
+    for (keys, command) in [
+        (vec![Down], "ai saved 1"),
+        (vec![End, Up], "ai saved 2"),
+        (vec![End, Down], "ai ollama second"),
+    ] {
+        app.chooser = Some(make());
+        for code in keys {
+            assert!(matches!(
+                workflow_key(&mut app, code.into()),
+                Workflow::Stay
+            ));
+        }
+        assert!(matches!(workflow_key(&mut app,Enter.into()),Workflow::Command(c) if c==command));
+        assert!(app.chooser.is_none() && app.review.is_none() && app.generating.is_none());
+        assert_eq!(app.draft, "in progress");
+    }
 }
