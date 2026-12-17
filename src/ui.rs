@@ -171,7 +171,117 @@ fn patch_lines(
 }
 
 pub fn render(frame: &mut Frame, app: &App) {
+    use crate::input::menu::{MENUS, MenuAction};
     let area = frame.area();
+    let modal = app.accounts.is_some()
+        || app.picker.is_some()
+        || app.review.is_some()
+        || app.composing
+        || app.command.is_some()
+        || app.editing.is_some()
+        || app.help;
+    let bar_height = u16::from(area.height >= 7 && (!modal || area.height >= 10));
+    let [bar, content] =
+        Layout::vertical([Constraint::Length(bar_height), Constraint::Min(0)]).areas(area);
+    render_content(frame, content, app);
+    let width = usize::from(bar.width);
+    let total: usize = MENUS.iter().map(|(s, _)| s.len() + 2).sum();
+    let active = app.menu.as_ref().map(|menu| menu.column);
+    let base = Style::new()
+        .fg(if modal { Color::Gray } else { Color::White })
+        .bg(Color::Rgb(34, 42, 53));
+    let focus = Style::new().black().on_cyan().bold();
+    let mut start = 0;
+    let mut tabs = Vec::new();
+    if width >= total {
+        for (i, (name, _)) in MENUS.iter().enumerate() {
+            if active.is_some_and(|column| column > i) {
+                start += name.len() as u16 + 2;
+            }
+            tabs.push(Span::styled(
+                format!(" {name} "),
+                if active == Some(i) { focus } else { base },
+            ));
+        }
+        if !modal && width >= total + 12 {
+            tabs.push(Span::styled(
+                format!("{:>pad$}", "m / F10 Menu ", pad = width - total),
+                base.cyan(),
+            ));
+        }
+    } else if let Some(column) = active
+        && let Some((label, _)) = MENUS.get(column)
+    {
+        tabs.push(Span::styled(format!(" ‹ {label} › "), focus));
+    } else {
+        tabs.push(Span::styled(
+            if modal {
+                " GitHub Desktop TUI"
+            } else {
+                " m / F10 Menu   o Open   A Accounts"
+            },
+            base,
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(tabs)).style(base), bar);
+    let Some(menu) = &app.menu else { return };
+    let Some((title, items)) = MENUS.get(menu.column) else {
+        return;
+    };
+    let [available, footer] =
+        Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(content);
+    let hints = if app.notice.is_empty() {
+        "Esc close  ←→ menu  ↑↓ choose  Enter select"
+    } else {
+        "Esc close  Open a repository first"
+    };
+    frame.render_widget(Paragraph::new(hints).style(focus), footer);
+    let width = available.width.min(35);
+    let height = available.height.min(items.len() as u16 + 2);
+    let popup = Rect::new(
+        available.x + start.min(available.width.saturating_sub(width)),
+        available.y,
+        width,
+        height,
+    );
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    let mut inside = popup;
+    if height >= 3 {
+        let block = Block::bordered()
+            .style(base)
+            .border_style(Style::new().cyan())
+            .title(format!(" {title} "));
+        inside = block.inner(popup);
+        frame.render_widget(block, popup);
+    }
+    let offset = menu
+        .row
+        .saturating_sub(usize::from(inside.height.saturating_sub(1)));
+    let lines: Vec<_> = items
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(inside.height as usize)
+        .map(|(i, (label, hint, action))| {
+            let selected = menu.row == i;
+            let enabled = app.status.is_some() || matches!(action, MenuAction::Global(_));
+            let label = format!("{} {label}", if selected { "›" } else { " " });
+            let rest = usize::from(inside.width).saturating_sub(Line::from(label.as_str()).width());
+            let key = if rest > hint.len() { *hint } else { "" };
+            let style = if selected {
+                focus
+            } else if enabled {
+                base
+            } else {
+                base.dark_gray()
+            };
+            Line::from(format!("{label}{key:>rest$}")).style(style)
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(lines).style(base), inside);
+}
+
+fn render_content(frame: &mut Frame, area: Rect, app: &App) {
     if let Some(panel) = &app.accounts {
         return accounts::render_accounts(frame, area, app, panel);
     }
@@ -770,4 +880,37 @@ fn account_screen_shows_active_override_and_targeted_confirmation() {
         assert!(draw(&app, 86, 17).contains(s), "{s}");
     }
     assert!(draw(&app, 32, 8).contains("enlarge"));
+}
+#[cfg(test)]
+#[test]
+fn menu_bar_and_dropdown_stay_visible_after_resize() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    let draw = |app: &App, w, h| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        format!("{}", t.backend())
+    };
+    let wide = draw(&app, 112, 18);
+    for label in [
+        "File",
+        "View",
+        "Repository",
+        "Branch",
+        "Commit",
+        "Account",
+        "Help",
+        "F10",
+        "Changes",
+    ] {
+        assert!(wide.contains(label), "{label}");
+    }
+    app.menu = Some(Default::default());
+    let menu = draw(&app, 92, 18);
+    assert!(menu.contains("Open repository") && menu.contains("Ctrl-O") && menu.contains("Esc"));
+    app.menu = Some(crate::input::menu::Menu { column: 4, row: 7 });
+    let narrow = draw(&app, 31, 7);
+    assert!(narrow.contains("Undo last commit") && narrow.contains("Esc"));
+    assert!(draw(&app, 12, 2).contains("Esc"));
 }

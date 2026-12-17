@@ -83,6 +83,9 @@ with tempfile.TemporaryDirectory() as directory:
             os.close(master)
 
     session([(b"", b"clean")])
+    session([(b"", b"F10"), (b"m", b"Open repository"), (b"\r", b"Enter open"), (b"\x1b", b"Changes")])
+    session([(b"", b"clean"), (b"\x1b[21~", b"Ctrl-O"), (b"\x1b[C", b"Commit history"),
+             (b"\r", b"initial"), (b"\x1b", b"Changes")])
     with tempfile.TemporaryDirectory(prefix="open folder ") as other:
         subprocess.run(["git", "init", "-q", "-b", "another-branch"], cwd=other, env=env, check=True)
         session([(b"", b"clean"), (b"c", b"summary"), (b"keep draft\x1b", b"Changes"),
