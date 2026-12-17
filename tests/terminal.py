@@ -291,6 +291,11 @@ esac
              (b"\x19", b"Generating AI draft"), (b"\x1b", b"cancelled")])
     assert before_ai == snapshot()
     with tempfile.TemporaryDirectory() as outside:
+        session([(b"", b"No repository"), (click(2, 0), b"Clone repository"),
+                 (click(8, 3), b"demo/test-project"), (click(9, 3), b"New folder"),
+                 (click(15, 23), b"Ctrl-Y clone"), (click(103, 23), b"cloned-default")],
+                cwd=outside)
+        assert (Path(outside) / "test-project" / ".git").is_dir()
         session([(b"", b"No repository"), (b"m", b"Ctrl-O"), (b"j\r", b"demo/test-project"),
                  (b"\r", b"New folder"), (b"\x15new folder\r", b"Ctrl-Y clone"),
                  (b"\x19", b"cloned-default")], cwd=outside)

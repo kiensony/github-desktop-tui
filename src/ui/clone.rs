@@ -1,7 +1,13 @@
 use super::*;
 use crate::app::CloneDialog;
 
-pub(super) fn render_clone(frame: &mut Frame, area: Rect, app: &App, panel: &CloneDialog) {
+pub(super) fn render_clone(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    panel: &CloneDialog,
+    mouse: &mut Mouse,
+) {
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
     let block = Block::bordered()
         .title(format!(" Clone repository • {} ", safe(&panel.host)))
@@ -13,17 +19,19 @@ pub(super) fn render_clone(frame: &mut Frame, area: Rect, app: &App, panel: &Clo
     } else if panel.target.is_some() {
         if area.width < 40 || area.height < 8 {
             "Esc back • enlarge terminal"
-        } else if app.armed {
-            "Esc back  Ctrl-Y again to confirm"
         } else {
-            "Esc back  Ctrl-Y clone and open"
+            "Esc back"
         }
     } else if panel.source.is_some() {
         "Esc back  Enter review  Ctrl-U clear destination"
     } else {
         "Esc cancel  Enter choose  ↑↓ select  Ctrl-U clear  Type to filter or enter OWNER/REPO"
     };
+    mouse.shortcuts(footer, help);
     frame.render_widget(Paragraph::new(help).bold().black().on_cyan(), footer);
+    if panel.target.is_some() && panel.job.is_none() && area.height >= 8 {
+        confirmation(frame, footer, mouse, "clone and open", app.armed);
+    }
     if let Some(source) = &panel.source {
         let title = Line::from(format!("{}/{}", safe(&panel.host), safe(source))).bold();
         if let Some(target) = &panel.target {
@@ -93,6 +101,8 @@ pub(super) fn render_clone(frame: &mut Frame, area: Rect, app: &App, panel: &Clo
         .skip(offset)
         .take(list.height as usize)
         .map(|(i, s)| {
+            let row = Rect::new(list.x, list.y + (i - offset) as u16, list.width, 1);
+            mouse.regions.push((row, Target::Repository(i)));
             if panel.selected == i {
                 Line::from(format!("› {}", safe(s)))
                     .black()

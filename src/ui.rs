@@ -351,7 +351,7 @@ fn confirmation(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, action: &str
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode;
     if let Some(panel) = &app.clone_dialog {
-        return clone::render_clone(frame, area, app, panel);
+        return clone::render_clone(frame, area, app, panel, mouse);
     }
     if app.chooser.is_some() || app.generating.is_some() {
         return ai::render_ai(frame, area, app, mouse);
