@@ -218,3 +218,52 @@ pub fn read_recent(file: &std::path::Path) -> Result<Vec<Saved>, String> {
     }
     Ok(saved)
 }
+#[cfg(test)]
+#[test]
+fn persist_only_paths_in_a_private_recent_list() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = tempfile::tempdir().unwrap();
+    let file = base.path().join("gdt/repos");
+    let mut app = App::default();
+    app.recent.push(Saved {
+        path: "/example path".into(),
+        draft: "unfinished".into(),
+        group: "Work".into(),
+        alias: "demo".into(),
+    });
+    app.save_recent(&file).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"/example path\0");
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    app.recent.clear();
+    app.save_recent(&file).unwrap();
+    assert!(read_recent(&file).unwrap().is_empty());
+}
+
+impl App {
+    pub fn save_recent(&self, file: &std::path::Path) -> Result<(), String> {
+        use std::{
+            io::Write,
+            os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
+        };
+        const ERROR: &str = "Recent repositories are available for this session only. Check state directory permissions.";
+        let parent = file.parent().ok_or(ERROR)?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)
+            .map_err(|_| ERROR)?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|_| ERROR)?;
+        for r in self
+            .recent
+            .iter()
+            .filter(|r| r.path.is_absolute())
+            .take(RECENT_LIMIT)
+        {
+            temp.write_all(r.path.as_os_str().as_bytes())
+                .and_then(|_| temp.write_all(&[0]))
+                .map_err(|_| ERROR)?;
+        }
+        temp.persist(file).map_err(|_| ERROR)?;
+        Ok(())
+    }
+}
