@@ -195,7 +195,13 @@ fn main() -> Result<(), String> {
                         if plan.steps.iter().any(|s| {
                             matches!(s, github_desktop_tui::workflow::Step::Interactive(_))
                         }) {
-                            terminal.clear()?;
+                            let size = terminal.size()?;
+                            terminal.resize(ratatui::layout::Rect::new(
+                                0,
+                                0,
+                                size.width,
+                                size.height,
+                            ))?;
                         }
                         match inspect(&app.root) {
                             Ok((_, s)) => action = Some(Action::Refresh(s)),

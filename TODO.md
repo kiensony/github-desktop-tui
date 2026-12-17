@@ -58,7 +58,7 @@ References include the [Changes sidebar][changes], [diff viewers][diff], and
 - [x] Suggest issue references, usernames, and emoji while composing a message.
 - [ ] Warn about oversized files and branch restrictions before committing.
 - [x] Create the first commit in an empty repository or a normal commit on the active branch.
-- [ ] Show hook progress and actionable errors, then refresh Changes and History on success.
+- [x] Show hook progress and actionable errors, then refresh Changes and History on success.
 - [x] Undo the latest unpushed commit and return its changes to the editor.
 - [x] Amend the latest commit's message or contents, warning if it was published.
 
@@ -72,7 +72,7 @@ See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 - [x] Browse older commits with author, date, subject, tags, and unpushed status.
 - [x] Inspect a commit's description, changed files, and per-file patches.
 - [x] Select a range of commits to review their combined changes.
-- [ ] Copy a commit SHA or open the corresponding commit on GitHub.
+- [x] Copy a commit SHA or open the corresponding commit on GitHub.
 - [x] Check out a historical commit and explain how to return from detached HEAD.
 - [x] Create a branch from a selected commit.
 - [x] Revert a commit by creating a new inverse commit.
@@ -100,7 +100,7 @@ See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 - [x] Merge another branch into the active branch.
 - [ ] Squash and merge another branch as one commit.
 - [x] Rebase the active branch onto a selected base.
-- [ ] List unresolved files, open an editor, and recognize completed resolutions.
+- [x] List unresolved files, open an editor, and recognize completed resolutions.
 - [x] Offer the appropriate continue or abort action after an interrupted operation.
 - [x] Warn before rewriting published history and explain the effect on collaborators.
 
@@ -116,11 +116,11 @@ See [history actions][history], [multi-commit operations][operations], and
 - [ ] Clone by URL or choose a repository from an authenticated account.
 - [ ] Show clone progress, cancellation, and recovery from a failed clone.
 - [ ] Publish a local repository with an explicit owner, name, description, and visibility.
-- [ ] Inspect and change the remote URL.
+- [x] Inspect and change the remote URL.
 - [ ] Configure a fork's upstream and choose where contributions should go.
-- [ ] Fetch on demand and show the last fetch time and ahead/behind counts.
+- [x] Fetch on demand and show the last fetch time and ahead/behind counts.
 - [ ] Allow optional background fetching for known repositories.
-- [ ] Pull incoming changes and guide the user through divergence or conflicts.
+- [x] Pull incoming changes and guide the user through divergence or conflicts.
 - [ ] Publish a new branch and show its upstream.
 - [ ] Push local commits or selected tags only on explicit user action.
 - [ ] Explain rejected pushes, branch rules, and secret protection without exposing secrets.
@@ -145,7 +145,7 @@ and [check runs][checks].
 ### Repository list and worktrees
 
 - [x] Group and filter known repositories, switch between them, and reopen recent ones.
-- [ ] Set or clear a local alias and copy the repository name or path.
+- [x] Set or clear a local alias and copy the repository name or path.
 - [x] Locate a moved repository or remove a missing entry without deleting its files.
 - [ ] Open a repository or file in an editor, file manager, shell, or on GitHub as applicable.
 - [x] List linked worktrees with paths and checked-out branches or commits.
@@ -163,17 +163,17 @@ and [check runs][checks].
 - [x] Highlight syntax while keeping addition and deletion markers readable without color.
 - [ ] **TUI** Compare image revisions in a capable viewer and offer a text fallback.
 - [ ] Show submodule pointer changes and the old and new commit IDs.
-- [ ] Detect Git LFS repositories and explain how to handle missing LFS support.
+- [x] Detect Git LFS repositories and explain how to handle missing LFS support.
 
 ### Accounts, settings, and help
 
-- [ ] **TUI** Use `gh` for GitHub account access and keep local workflows available when signed out.
+- [x] **TUI** Use `gh` for GitHub account access and keep local workflows available when signed out.
 - [ ] Support GitHub.com and Enterprise hosts, account switching, and reauthentication.
-- [ ] Choose an account per repository independently of the Git author identity.
-- [ ] Configure author name, email, default branch name, and repository-specific overrides.
-- [ ] Set the preferred editor, shell, appearance, accessibility, and notification options.
-- [ ] Configure confirmation prompts while keeping destructive actions explicit.
-- [ ] Show contextual shortcuts, onboarding help, version information, and sanitized diagnostics.
+- [x] Choose an account per repository independently of the Git author identity.
+- [x] Configure author name, email, default branch name, and repository-specific overrides.
+- [x] Set the preferred editor, shell, appearance, accessibility, and notification options.
+- [x] Configure confirmation prompts while keeping destructive actions explicit.
+- [x] Show contextual shortcuts, onboarding help, version information, and sanitized diagnostics.
 
 ### Optional assisted workflows
 

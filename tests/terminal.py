@@ -69,3 +69,14 @@ with tempfile.TemporaryDirectory() as directory:
     assert git("show", ":partial") == b"work-only\n"
     session([(b"", b"work-only"), (b"c", b"summary"), (b"saved\x13", b"confirm"), (b"\x19", b"Completed")])
     assert git("log", "-1", "--format=%s") == b"saved\n"
+    git("config", "desktop.editor", "/bin/true")
+    file.write_text("editor-test\n")
+    session([(b"", b"editor-test"), (b":edit\r", b"Ctrl-Y"), (b"\x19", b"Completed")])
+    session([(b"", b"editor-test"), (b":copy name\r", b"Ctrl-Y"), (b"\x19", b"\x1b]52;c;")])
+    session([(b"", b"editor-test"), (b"h", b"saved"), (b"\r", b"Author"), (b"\x1b", b"saved"), (b"\x1b", b"Changes")])
+    git("add", "partial")
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    session([(b"", b"editor-test"), (b"c", b"summary"), (b"retry\x13", b"confirm"), (b"\x19", b"failed"), (b"c", b"retry"), (b"\x1b", b"Staged")])
+    assert git("log", "-1", "--format=%s") == b"saved\n"
