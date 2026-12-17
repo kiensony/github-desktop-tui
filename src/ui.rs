@@ -16,7 +16,19 @@ pub fn render(frame: &mut Frame, app: &App) {
         Constraint::Length(1),
     ])
     .areas(area);
-    let hints = if let Some(q) = &app.editing {
+    let hints = if app.composing {
+        "Esc keep draft  Ctrl-S review  Ctrl-A co-author  Ctrl-U clear".into()
+    } else if let Some(plan) = &app.review {
+        if plan.steps.is_empty() {
+            "Esc back  j/k scroll".into()
+        } else if height < 8 || area.width < 40 {
+            "Esc cancel • enlarge terminal".into()
+        } else {
+            "Esc cancel  Ctrl-Y confirm  j/k scroll  PgUp/PgDn".into()
+        }
+    } else if let Some(cmd) = &app.command {
+        format!(": {}▏", safe(cmd))
+    } else if let Some(q) = &app.editing {
         format!("Filter › {}▏", safe(q))
     } else if app.help {
         "Esc close help".into()
@@ -51,6 +63,59 @@ pub fn render(frame: &mut Frame, app: &App) {
         ]),
         top,
     );
+    if let Some(review) = &app.review {
+        let rows: Vec<_> = review
+            .body
+            .lines()
+            .skip(app.page)
+            .take(body.height.into())
+            .map(|s| {
+                let line = Line::from(safe(s));
+                if s.starts_with('+') {
+                    line.green()
+                } else if s.starts_with('-') || s.starts_with("WARNING") {
+                    line.red()
+                } else {
+                    line
+                }
+            })
+            .collect();
+        let title = if review.steps.is_empty() {
+            "View"
+        } else {
+            "Review"
+        };
+        frame.render_widget(
+            Paragraph::new(rows).wrap(Wrap { trim: false }).block(
+                Block::bordered()
+                    .title(format!(" {title} • {} ", safe(&review.title)))
+                    .border_style(Style::new().yellow()),
+            ),
+            body,
+        );
+        return;
+    }
+    if app.composing {
+        let mut lines: Vec<_> = app.draft.split('\n').map(|s| Line::from(safe(s))).collect();
+        if let Some(last) = lines.last_mut() {
+            last.push_span("▏".cyan());
+        }
+        let offset = lines
+            .len()
+            .saturating_sub(body.height.saturating_sub(2) as usize);
+        frame.render_widget(
+            Paragraph::new(lines)
+                .scroll((offset as u16, 0))
+                .wrap(Wrap { trim: false })
+                .block(Block::bordered().title(if app.amend {
+                    " Amend • summary then description "
+                } else {
+                    " Commit • summary then description "
+                })),
+            body,
+        );
+        return;
+    }
     if app.help {
         frame.render_widget(
             Paragraph::new(format!(
@@ -96,7 +161,13 @@ pub fn render(frame: &mut Frame, app: &App) {
             let selected = i == app.selected;
             let label = format!(
                 "{} {} {}  {rename}{}",
-                if selected { "›" } else { " " },
+                if app.marked.contains(&file.path) {
+                    "*"
+                } else if selected {
+                    "›"
+                } else {
+                    " "
+                },
                 file.xy[0] as char,
                 file.xy[1] as char,
                 safe(&file.path.to_string_lossy())
@@ -262,4 +333,30 @@ fn narrow_view_keeps_focus_and_exit() {
             && screen.contains("/tmp/example")
     );
     assert!(draw(&app, 8, 1).contains("q quit"));
+}
+#[cfg(test)]
+#[test]
+fn review_shows_target_and_confirmation() {
+    use crate::{
+        git::status::parse_status,
+        workflow::{Review, Step},
+    };
+    let mut app = App::default();
+    app.root = "/tmp/work".into();
+    let status = parse_status(b"# branch.head topic\0# branch.oid abc\0").unwrap();
+    app.status = Some(status.clone());
+    app.review = Some(Review {
+        root: app.root.clone(),
+        status,
+        title: "discard".into(),
+        body: "remove file.txt".into(),
+        steps: vec![Step::Ignore("a".into())],
+        guard: vec![],
+    });
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let screen = format!("{}", t.backend());
+    for target in ["topic", "/tmp/work", "file.txt", "Esc", "Ctrl-Y"] {
+        assert!(screen.contains(target), "{target}");
+    }
 }
