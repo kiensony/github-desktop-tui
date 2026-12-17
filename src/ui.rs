@@ -1,4 +1,5 @@
 mod accounts;
+mod ai;
 mod picker;
 use crate::{
     app::App,
@@ -173,7 +174,9 @@ fn patch_lines(
 pub fn render(frame: &mut Frame, app: &App) {
     use crate::input::menu::{MENUS, MenuAction};
     let area = frame.area();
-    let modal = app.accounts.is_some()
+    let modal = app.chooser.is_some()
+        || app.generating.is_some()
+        || app.accounts.is_some()
         || app.picker.is_some()
         || app.review.is_some()
         || app.composing
@@ -282,6 +285,9 @@ pub fn render(frame: &mut Frame, app: &App) {
 }
 
 fn render_content(frame: &mut Frame, area: Rect, app: &App) {
+    if app.chooser.is_some() || app.generating.is_some() {
+        return ai::render_ai(frame, area, app);
+    }
     if let Some(panel) = &app.accounts {
         return accounts::render_accounts(frame, area, app, panel);
     }
@@ -913,4 +919,28 @@ fn menu_bar_and_dropdown_stay_visible_after_resize() {
     let narrow = draw(&app, 31, 7);
     assert!(narrow.contains("Undo last commit") && narrow.contains("Esc"));
     assert!(draw(&app, 12, 2).contains("Esc"));
+}
+#[cfg(test)]
+#[test]
+fn ai_picker_names_destinations_and_send_is_a_separate_step() {
+    let mut app = App::default();
+    app.chooser = Some(crate::ai::Chooser {
+        selected: 1,
+        local: vec!["demo-model".into()],
+        ..Default::default()
+    });
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(95, 16)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let text = format!("{}", t.backend());
+    for s in [
+        "Generate commit message",
+        "GitHub Copilot",
+        "demo-model",
+        "127.0.0.1",
+        "Enter review",
+        "Esc",
+    ] {
+        assert!(text.contains(s), "{s}");
+    }
+    assert!(!text.contains("Ctrl-Y"));
 }
