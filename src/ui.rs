@@ -187,6 +187,22 @@ pub fn render(frame: &mut Frame, app: &App) {
         top,
     );
     if let Some(review) = &app.review {
+        let body = if review.title == "Image" && body.width >= 76 && body.height >= 12 && !app.plain
+        {
+            let [text, images] =
+                Layout::vertical([Constraint::Length(6), Constraint::Min(0)]).areas(body);
+            let panes = Layout::horizontal([Constraint::Percentage(50); 2]).areas::<2>(images);
+            for (i, pane) in panes.into_iter().enumerate() {
+                frame.render_widget(
+                    Paragraph::new(app.images[i].clone())
+                        .block(Block::bordered().title(if i == 0 { "Before" } else { "After" })),
+                    pane,
+                );
+            }
+            text
+        } else {
+            body
+        };
         let rows: Vec<_> = review
             .body
             .lines()

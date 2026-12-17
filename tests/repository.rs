@@ -799,3 +799,34 @@ fn commit_review_warns_only_about_staged_oversize_and_configured_restrictions() 
     app.update(Action::Refresh(inspect(p).unwrap().1));
     assert!(!review(&app, "commit").unwrap().body.contains("50 MiB"));
 }
+#[test]
+fn images_compare_exact_index_and_worktree_without_overwriting() {
+    use github_desktop_tui::app::{Action, App};
+    use image::{Rgb, RgbImage};
+    let d = repo();
+    let p = d.path();
+    let path = p.join("image.png");
+    RgbImage::from_pixel(4, 3, Rgb([255, 0, 0]))
+        .save(&path)
+        .unwrap();
+    git(p, &["add", "image.png"]);
+    RgbImage::from_pixel(5, 2, Rgb([0, 0, 255]))
+        .save(&path)
+        .unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    let before = fs::read(&path).unwrap();
+    app.compare_image().unwrap();
+    let body = &app.review.as_ref().unwrap().body;
+    assert!(body.contains("4×3") && body.contains("5×2"));
+    assert_eq!(
+        app.images[0][0].spans[0].style.fg,
+        Some(ratatui::style::Color::Rgb(255, 0, 0))
+    );
+    assert_eq!(
+        app.images[1][0].spans[0].style.fg,
+        Some(ratatui::style::Color::Rgb(0, 0, 255))
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+}

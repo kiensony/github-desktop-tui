@@ -156,6 +156,12 @@ fn main() -> Result<(), String> {
                     Workflow::Stay => {}
                     Workflow::Complete => app.notice = app.complete().err().unwrap_or_default(),
                     Workflow::Command(command) => {
+                        if command == "image" {
+                            if let Err(e) = app.compare_image() {
+                                app.notice = e
+                            }
+                            continue;
+                        }
                         if matches!(
                             command.split_whitespace().next(),
                             Some("suggest" | "groups" | "mark-group")
