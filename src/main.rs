@@ -149,6 +149,28 @@ fn main() -> Result<(), String> {
         let mut dirty = true;
         let mut fetching: Option<github_desktop_tui::app::FetchJob> = None;
         loop {
+            if let Some(panel) = &mut app.clone_dialog {
+                use github_desktop_tui::app::CloneUpdate;
+                match panel.poll() {
+                    CloneUpdate::Idle => {}
+                    CloneUpdate::Redraw => dirty = true,
+                    CloneUpdate::Open(dest) => {
+                        dirty = true;
+                        app.clone_dialog = None;
+                        match app.open_repository(&dest) {
+                            Ok(req) => {
+                                app.notice = "Repository cloned and opened".into();
+                                remember(&mut app);
+                                if let Some(req) = req {
+                                    tx.send(req)
+                                        .map_err(|_| io::Error::other("Patch worker stopped"))?;
+                                }
+                            }
+                            Err(e) => app.notice = format!("Clone finished. {e}"),
+                        }
+                    }
+                }
+            }
             if let Some(chooser) = &mut app.chooser
                 && chooser
                     .loading
@@ -242,6 +264,35 @@ fn main() -> Result<(), String> {
                     };
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
+                        Workflow::Clone(host) => {
+                            let base = app
+                                .root
+                                .parent()
+                                .map(PathBuf::from)
+                                .or_else(|| path.canonicalize().ok().filter(|p| p.is_dir()))
+                                .unwrap_or(env::current_dir()?);
+                            let name = host.clone();
+                            app.clone_dialog = Some(github_desktop_tui::app::CloneDialog {
+                                host,
+                                base,
+                                listing: Some(thread::spawn(move || {
+                                    github_desktop_tui::github::owned_repositories(&name)
+                                })),
+                                ..Default::default()
+                            });
+                        }
+                        Workflow::StartClone => {
+                            let size = terminal.size()?;
+                            if size.width < 40 || size.height < 8 {
+                                continue;
+                            }
+                            if let Some(panel) = &mut app.clone_dialog
+                                && let Err(e) = panel.start()
+                            {
+                                panel.notice = e;
+                                panel.target = None;
+                            }
+                        }
                         Workflow::Accounts(change) => {
                             use github_desktop_tui::github::accounts::{AuthChange, identities};
                             let Some(panel) = &mut app.accounts else {

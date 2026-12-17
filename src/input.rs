@@ -1,3 +1,4 @@
+mod clone;
 pub mod menu;
 use crate::app::{Action, App};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
@@ -131,6 +132,8 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
 }
 
 pub enum Workflow {
+    Clone(String),
+    StartClone,
     Accounts(Option<crate::github::accounts::AuthChange>),
     Browse(std::path::PathBuf),
     Open(std::path::PathBuf),
@@ -145,6 +148,9 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = event.code;
+    if app.clone_dialog.is_some() {
+        return clone::clone_key(app, event);
+    }
     if let Some(job) = &app.generating {
         if code == Esc || (ctrl && code == Char('c')) {
             job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -326,6 +332,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Pass;
     }
     match code {
+        Char('l') => return Clone("github.com".into()),
         Char('A') => {
             app.accounts = Some(Default::default());
             return Accounts(None);
@@ -413,6 +420,22 @@ pub fn paste(app: &mut App, value: &str) {
             .floor_char_boundary(app.caret.min(app.draft.len()));
         app.draft.insert_str(at, &clean);
         app.caret = at + clean.len();
+    } else if let Some(panel) = &mut app.clone_dialog {
+        if panel.target.is_some() || panel.job.is_some() {
+            return;
+        }
+        let clean: String = value.chars().filter(|c| !c.is_control()).collect();
+        if panel.source.is_some() {
+            panel.destination.push_str(&clean);
+        } else if clean
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
+        {
+            panel.filter.push_str(&clean);
+            panel.selected = 0;
+        } else {
+            panel.notice = "Use OWNER/REPO without a URL or credentials.".into();
+        }
     } else if let Some(accounts) = &mut app.accounts {
         if let Some(host) = &mut accounts.enterprise {
             host.extend(value.chars().filter(|c| !c.is_control()))
@@ -776,6 +799,13 @@ fn account_key(app: &mut App, event: KeyEvent) -> Workflow {
         End => panel.selected = last,
         Down | Char('j') => panel.selected = (panel.selected + 1).min(last),
         Up | Char('k') => panel.selected = panel.selected.saturating_sub(1),
+        Char('L') => {
+            let host = selected
+                .map(|account| account.host.clone())
+                .unwrap_or_else(|| "github.com".into());
+            app.accounts = None;
+            return Clone(host);
+        }
         Char('e') => panel.enterprise = Some(String::new()),
         Char('l') => panel.pending = Some(AuthChange::Login("github.com".into())),
         Enter if panel.selected == 0 => {
@@ -860,4 +890,41 @@ fn ai_picker_returns_to_editor_and_routes_only_selected_provider_for_review() {
     workflow_key(&mut app, KeyEvent::new(Char('z'), KeyModifiers::CONTROL));
     assert_eq!(app.draft, "restore this");
     assert!(app.before_ai.is_none());
+}
+#[cfg(test)]
+#[test]
+fn clone_dialog_requires_name_destination_review_and_separate_confirmation() {
+    use crate::app::CloneDialog;
+    let mut app = App::default();
+    let dir = tempfile::tempdir().unwrap();
+    let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
+    assert!(matches!(send(&mut app,Char('l')),Workflow::Clone(host) if host=="github.com"));
+    app.clone_dialog = Some(CloneDialog {
+        base: dir.path().into(),
+        host: "github.com".into(),
+        repos: vec!["demo/one".into(), "demo/two".into()],
+        ..Default::default()
+    });
+    paste(&mut app, "https://bad@example.invalid/name");
+    assert!(app.clone_dialog.as_ref().unwrap().filter.is_empty());
+    send(&mut app, Down);
+    send(&mut app, Enter);
+    assert_eq!(app.clone_dialog.as_ref().unwrap().destination, "two");
+    workflow_key(&mut app, KeyEvent::new(Char('u'), KeyModifiers::CONTROL));
+    paste(&mut app, "new folder\r");
+    send(&mut app, Enter);
+    assert_eq!(
+        app.clone_dialog.as_ref().unwrap().target.as_ref().unwrap(),
+        &dir.path().canonicalize().unwrap().join("new folder")
+    );
+    assert!(matches!(send(&mut app, Enter), Workflow::Stay));
+    assert!(matches!(
+        workflow_key(&mut app, KeyEvent::new(Char('y'), KeyModifiers::CONTROL)),
+        Workflow::StartClone
+    ));
+    send(&mut app, Esc);
+    send(&mut app, Esc);
+    send(&mut app, Esc);
+    assert!(app.clone_dialog.is_none());
+    assert!(!dir.path().join("new folder").exists());
 }

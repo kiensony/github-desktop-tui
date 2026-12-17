@@ -22,6 +22,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
         "File",
         &[
             ("Open repository…", "Ctrl-O", Global('o')),
+            ("Clone repository…", "l", Global('l')),
             ("Recent repositories", ":repos", Command("repos")),
             ("Open in editor", "", Command("editor")),
             ("Show in file manager", "", Command("folder")),
@@ -86,7 +87,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
         &[
             ("GitHub accounts…", "A", Global('A')),
             ("Check current identity", "", Command("whoami")),
-            ("My GitHub repositories", "", Command("my-repos")),
+            ("My GitHub repositories…", "l", Global('l')),
         ],
     ),
     (
@@ -102,7 +103,8 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
 /// Translate a menu choice back into the normal key / command pipeline
 /// so every action keeps its regular review and confirmation behavior.
 pub fn menu_event(app: &mut App, event: KeyEvent) -> Option<KeyEvent> {
-    if app.chooser.is_some()
+    if app.clone_dialog.is_some()
+        || app.chooser.is_some()
         || app.generating.is_some()
         || app.accounts.is_some()
         || app.picker.is_some()
