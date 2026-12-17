@@ -11,7 +11,17 @@ pub(super) fn render_preferences(
     if let Some(form) = &panel.form {
         return render_form(frame, area, panel, form, mouse);
     }
-    let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+    let current = panel
+        .selected
+        .checked_sub(1)
+        .and_then(|i| panel.models.saved.get(i));
+    let split = !panel.removing && current.is_some() && area.width < 47 && area.height >= 7;
+    let [body, primary, footer] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(u16::from(split)),
+        Constraint::Length(1),
+    ])
+    .areas(area);
     let block = Block::bordered()
         .title(" Preferences • AI models ")
         .border_style(Style::new().cyan());
@@ -19,17 +29,27 @@ pub(super) fn render_preferences(
         .inner(body)
         .inner(Margin::new(u16::from(area.width >= 40), 0));
     frame.render_widget(block, body);
-    let current = panel
-        .selected
-        .checked_sub(1)
-        .and_then(|i| panel.models.saved.get(i));
     let large = area.width >= 40 && area.height >= 8;
+    if split {
+        let action = "Enter Set default";
+        let button = Rect {
+            width: primary.width.min(action.len() as u16),
+            ..primary
+        };
+        mouse.shortcuts(button, action);
+        frame.render_widget(Paragraph::new(action).black().on_green().bold(), button);
+    }
     let hints = match (panel.removing, large, current.is_some(), area.width) {
         (true, false, ..) => "Esc cancel  enlarge terminal",
         (true, true, ..) => "Esc cancel",
         (false, _, true, 58..) => "Esc back  a Add model  Enter Set default  e Edit  d Remove",
-        (false, _, true, _) => "Esc  a Add  e Edit  d Remove  Enter default",
-        (false, _, false, _) => "Esc back  a Add model  Enter Automatic",
+        (false, _, true, 47..) => "Esc  a Add  e Edit  d Remove  Enter Set default",
+        (false, _, true, 28..) if split => "Esc  a Add  e Edit  d Remove",
+        (false, _, true, _) if split => "Esc  a Add  e  d",
+        (false, _, true, _) => "Esc  a  e  d  Enter",
+        (false, _, false, 38..) => "Esc back  a Add model  Enter Automatic",
+        (false, _, false, 27..) => "Esc  a Add  Enter Automatic",
+        (false, _, false, _) => "Esc  a Add  Enter",
     };
     mouse.shortcuts(footer, hints);
     frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
@@ -79,7 +99,14 @@ pub(super) fn render_preferences(
             .push((button, Target::Key(crossterm::event::KeyCode::Char('a'))));
         let caption = Rect::new(button.right(), header.y, header.width - button.width, 1);
         frame.render_widget(
-            Paragraph::new("  Default for commit messages across all repositories").bold(),
+            Paragraph::new(if caption.width >= 52 {
+                "  Default for commit messages across all repositories"
+            } else if caption.width >= 24 {
+                "  For all repositories"
+            } else {
+                ""
+            })
+            .bold(),
             caption,
         );
     }
@@ -361,7 +388,7 @@ fn preferences_show_saved_rows_and_keep_removal_separate_from_editing() {
         ..Default::default()
     });
     let mut mouse = Mouse::default();
-    for (w, h) in [(100, 22), (40, 8), (34, 9), (12, 3), (1, 1)] {
+    for (w, h) in [(100, 22), (40, 8), (34, 9), (28, 7), (12, 3), (1, 1)] {
         for removing in [false, true] {
             app.model_preferences.as_mut().unwrap().removing = removing;
             let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
@@ -370,6 +397,12 @@ fn preferences_show_saved_rows_and_keep_removal_separate_from_editing() {
             let target = |action| mouse.regions.iter().any(|(_, t)| *t == action);
             assert_eq!(target(Target::Control('y')), removing && w >= 40 && h >= 8);
             assert!(!target(Target::Menu(0)));
+            if w >= 28 && !removing {
+                for hint in ["Add", "Edit", "Remove", "Enter Set default"] {
+                    assert!(text.contains(hint), "{hint} missing at {w}x{h}");
+                }
+                assert!(target(Target::Key(crossterm::event::KeyCode::Enter)));
+            }
             if w >= 34 {
                 assert!(text.contains("custom-20"), "{text}");
                 assert_eq!(target(Target::ModelRow(20)), !removing);
