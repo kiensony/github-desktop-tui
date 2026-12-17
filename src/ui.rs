@@ -161,7 +161,13 @@ pub fn render(frame: &mut Frame, app: &App) {
         HINTS.to_owned()
     };
     frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), bottom);
-    let Some(status) = &app.status else { return };
+    let (root, status) = if let Some(plan) = &app.review {
+        (&plan.root, &plan.status)
+    } else if let Some(status) = &app.status {
+        (&app.root, status)
+    } else {
+        return;
+    };
     let branch = match &status.branch {
         Branch::Detached(id) => {
             format!("detached HEAD {}", id.chars().take(10).collect::<String>())
@@ -169,11 +175,21 @@ pub fn render(frame: &mut Frame, app: &App) {
         Branch::Unborn(name) => format!("{name} (no commits)"),
         Branch::Named(name) => name.clone(),
     };
-    let name = app.root.file_name().unwrap_or_default().to_string_lossy();
+    let name = root.file_name().unwrap_or_default().to_string_lossy();
     frame.render_widget(
         Paragraph::new(vec![
             Line::from(vec![
-                format!(" {} ", safe(&name)).black().on_green().bold(),
+                format!(
+                    " {} ",
+                    if app.review.is_some() {
+                        safe(&name).chars().take(15).collect::<String>()
+                    } else {
+                        safe(&name)
+                    }
+                )
+                .black()
+                .on_green()
+                .bold(),
                 format!(
                     "  {}  {}  •  {} changed",
                     safe(&branch),
@@ -182,7 +198,7 @@ pub fn render(frame: &mut Frame, app: &App) {
                 )
                 .bold(),
             ]),
-            Line::from(format!(" {}", safe(&app.root.to_string_lossy()))).dark_gray(),
+            Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray(),
         ]),
         top,
     );
@@ -502,4 +518,28 @@ fn split_pairs_replacements_and_keeps_color_independent_signs() {
             .iter()
             .any(|s| s.content == "fn" && s.style.add_modifier.contains(Modifier::BOLD))
     );
+}
+#[cfg(test)]
+#[test]
+fn review_header_uses_actual_target_even_after_external_switch() {
+    use crate::{
+        git::status::parse_status,
+        workflow::{Review, Step},
+    };
+    let mut app = App::default();
+    app.root = "/tmp/work".into();
+    app.status = Some(parse_status(b"# branch.head stale\0# branch.oid abc\0").unwrap());
+    let status = parse_status(b"# branch.head destination\0# branch.oid def\0").unwrap();
+    app.review = Some(Review {
+        root: app.root.clone(),
+        status,
+        title: "reset HEAD~".into(),
+        body: "files".into(),
+        steps: vec![Step::Ignore("a".into())],
+        guard: vec![],
+    });
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(80, 12)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let screen = format!("{}", t.backend());
+    assert!(screen.contains("destination") && !screen.contains("stale"));
 }
