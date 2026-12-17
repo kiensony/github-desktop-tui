@@ -22,7 +22,7 @@ pub(crate) struct DividerDrag {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
+pub(crate) enum Target {
     Divider(Divider, Rect),
     Key(KeyCode),
     Control(char),

@@ -1,7 +1,154 @@
 use super::*;
 use crate::app::{ModelForm, ModelPreferences};
 
-pub(super) fn render_form(
+pub(super) fn render_preferences(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    panel: &ModelPreferences,
+    mouse: &mut Mouse,
+) {
+    if let Some(form) = &panel.form {
+        return render_form(frame, area, panel, form, mouse);
+    }
+    let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+    let block = Block::bordered()
+        .title(" Preferences • AI models ")
+        .border_style(Style::new().cyan());
+    let inner = block
+        .inner(body)
+        .inner(Margin::new(u16::from(area.width >= 40), 0));
+    frame.render_widget(block, body);
+    let current = panel
+        .selected
+        .checked_sub(1)
+        .and_then(|i| panel.models.saved.get(i));
+    let large = area.width >= 40 && area.height >= 8;
+    let hints = match (panel.removing, large, current.is_some(), area.width) {
+        (true, false, ..) => "Esc cancel  enlarge terminal",
+        (true, true, ..) => "Esc cancel",
+        (false, _, true, 58..) => "Esc back  a Add model  Enter Set default  e Edit  d Remove",
+        (false, _, true, _) => "Esc  a Add  e Edit  d Remove  Enter default",
+        (false, _, false, _) => "Esc back  a Add model  Enter Automatic",
+    };
+    mouse.shortcuts(footer, hints);
+    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
+    if panel.removing {
+        if let Some(model) = current {
+            let destination = if model.endpoint.is_empty() {
+                "Local Ollama".to_owned()
+            } else {
+                safe(&model.endpoint)
+            };
+            let lines = vec![
+                Line::from(format!("Remove {}?", safe(&model.id)))
+                    .yellow()
+                    .bold(),
+                destination.into(),
+                "Remove this entry for all repositories. The model stays installed.".into(),
+                Line::from(safe(&panel.notice)).yellow(),
+            ];
+            frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+            if large {
+                confirmation(frame, footer, mouse, "remove", app.armed);
+            }
+        }
+        return;
+    }
+    let [header, rows, details] = Layout::vertical([
+        Constraint::Length(if inner.height >= 7 { 2 } else { 0 }),
+        Constraint::Min(1),
+        Constraint::Length(match inner.height {
+            10.. => 5,
+            6.. => 2,
+            3.. => 1,
+            _ => 0,
+        }),
+    ])
+    .areas(inner);
+    if !header.is_empty() {
+        let action = " a Add model ";
+        let button = Rect {
+            width: header.width.min(action.len() as u16),
+            height: 1,
+            ..header
+        };
+        frame.render_widget(Paragraph::new(action).black().on_green().bold(), button);
+        mouse
+            .regions
+            .push((button, Target::Key(crossterm::event::KeyCode::Char('a'))));
+        let caption = Rect::new(button.right(), header.y, header.width - button.width, 1);
+        frame.render_widget(
+            Paragraph::new("  Default for commit messages across all repositories").bold(),
+            caption,
+        );
+    }
+    let first = panel
+        .selected
+        .saturating_sub(rows.height.saturating_sub(1) as usize);
+    let default = panel.models.preferred.map_or(0, |i| i + 1);
+    for (index, y) in (first..=panel.models.saved.len()).zip(rows.y..rows.bottom()) {
+        let row = Rect {
+            y,
+            height: 1,
+            ..rows
+        };
+        let active = panel.selected == index;
+        let cursor = if active { "›" } else { " " };
+        let mark = if default == index {
+            "Default"
+        } else {
+            "       "
+        };
+        let label = if index == 0 {
+            "Automatic  •  Copilot or local Ollama".into()
+        } else {
+            let model = &panel.models.saved[index - 1];
+            let target = if model.endpoint.is_empty() {
+                "Ollama".into()
+            } else {
+                safe(&model.endpoint)
+            };
+            format!("{index}  {}  •  {target}", safe(&model.id))
+        };
+        let line = Line::from(format!("{cursor} {mark}  {label}"));
+        let line = if active {
+            line.black().on_cyan().bold()
+        } else if default == index {
+            line.green().bold()
+        } else {
+            line
+        };
+        frame.render_widget(line, row);
+        mouse.regions.push((row, Target::ModelRow(index)));
+    }
+    let mut notes = vec![];
+    if !panel.notice.is_empty() {
+        notes.push(Line::from(safe(&panel.notice)).yellow().bold());
+    }
+    if let Some(model) = current {
+        if model.endpoint.is_empty() {
+            notes.push("Local Ollama  •  127.0.0.1:11434".cyan().into());
+        } else {
+            notes.push(Line::from(safe(&model.endpoint)).cyan());
+            notes.push(if model.key_env.is_empty() {
+                "No API key".into()
+            } else {
+                Line::from(format!("Key variable  •  {}", safe(&model.key_env)))
+            });
+        }
+    } else {
+        notes.push(
+            "Add an installed Ollama model or a Chat Completions API."
+                .cyan()
+                .into(),
+        );
+    }
+    notes.push("You will review each patch before sending it.".into());
+    frame.render_widget(Paragraph::new(notes).wrap(Wrap { trim: true }), details);
+}
+
+fn render_form(
     frame: &mut Frame,
     area: Rect,
     panel: &ModelPreferences,
@@ -190,6 +337,54 @@ fn model_form_keeps_the_focused_url_visible_and_blocks_underlying_controls() {
         if w > 60 {
             for hint in ["Ollama", "API URL", "variable", "SAMPLE_KEY", "Ctrl-U"] {
                 assert!(screen.contains(hint), "{hint}");
+            }
+        }
+    }
+}
+
+#[test]
+fn preferences_show_saved_rows_and_keep_removal_separate_from_editing() {
+    use crate::ai::models::{Model, Models};
+    let mut app = App::default();
+    app.model_preferences = Some(ModelPreferences {
+        selected: 20,
+        models: Models {
+            saved: (1..=20)
+                .map(|n| Model {
+                    id: format!("custom-{n}"),
+                    endpoint: "https://example.invalid/v1/chat/completions".into(),
+                    key_env: "MODEL_KEY".into(),
+                })
+                .collect(),
+            preferred: Some(19),
+        },
+        ..Default::default()
+    });
+    let mut mouse = Mouse::default();
+    for (w, h) in [(100, 22), (40, 8), (34, 9), (12, 3), (1, 1)] {
+        for removing in [false, true] {
+            app.model_preferences.as_mut().unwrap().removing = removing;
+            let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+            t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+            let text = format!("{}", t.backend());
+            let target = |action| mouse.regions.iter().any(|(_, t)| *t == action);
+            assert_eq!(target(Target::Control('y')), removing && w >= 40 && h >= 8);
+            assert!(!target(Target::Menu(0)));
+            if w >= 34 {
+                assert!(text.contains("custom-20"), "{text}");
+                assert_eq!(target(Target::ModelRow(20)), !removing);
+                if !removing {
+                    assert!(text.contains("Default") && text.contains("Add"));
+                    assert!(target(Target::Key(crossterm::event::KeyCode::Char('a'))));
+                }
+            }
+            if w > 60 {
+                assert!(text.contains("example.invalid"));
+                if removing {
+                    assert!(text.contains("Remove") && text.contains("Ctrl-Y"));
+                } else {
+                    assert!(text.contains("MODEL_KEY") && text.contains("Set default"));
+                }
             }
         }
     }

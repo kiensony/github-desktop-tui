@@ -475,10 +475,8 @@ fn prompt(frame: &mut Frame, content: Rect, mouse: &mut Mouse, prefix: &str, val
 
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode;
-    if let Some(panel) = &app.model_preferences
-        && let Some(form) = &panel.form
-    {
-        return preferences::render_form(frame, area, panel, form, mouse);
+    if let Some(panel) = &app.model_preferences {
+        return preferences::render_preferences(frame, area, app, panel, mouse);
     }
     if let Some(panel) = &app.clone_dialog {
         return clone::render_clone(frame, area, app, panel, mouse);
