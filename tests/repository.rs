@@ -1238,3 +1238,41 @@ fn checked_commit_keeps_unselected_index_and_rejects_stale_content() {
         b"later\0"
     );
 }
+#[test]
+fn review_commits_only_checked_files_and_detects_changed_worktree() {
+    let d = repo();
+    let p = d.path();
+
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::*,
+    };
+    fs::write(p.join("later"), "index contents").unwrap();
+    git(p, &["add", "later"]);
+    fs::write(p.join("now"), "first").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    app.update(Action::Refresh(inspect(p).unwrap().1));
+    app.draft = "selected files".into();
+    app.checked = true;
+    assert!(review(&app, "commit").is_err());
+    app.marked.insert("now".into());
+    app.update(Action::Filter("later".into()));
+    assert!(review(&app, "amend").is_err());
+    let plan = review(&app, "commit").unwrap();
+    assert!(
+        plan.body.contains("1 checked")
+            && plan.body.contains("hidden")
+            && plan.body.contains("+first")
+            && !plan.body.contains("index contents")
+    );
+    fs::write(p.join("now"), "other").unwrap();
+    assert!(execute(&app, &plan).is_err());
+    assert_eq!(git(p, &["ls-files", "-z"]), b"later\0");
+    execute(&app, &review(&app, "commit").unwrap()).unwrap();
+    assert_eq!(git(p, &["show", "HEAD:now"]), b"other");
+    assert_eq!(
+        git(p, &["diff", "--cached", "--name-only", "-z"]),
+        b"later\0"
+    );
+}

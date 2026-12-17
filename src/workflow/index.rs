@@ -15,6 +15,10 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
     let git = |args: &[&str]| run_git(&root, args, None, 4 << 20);
     let amend = command == "amend";
     let undo = command == "undo";
+    if app.checked && amend {
+        return Err("Amend uses staged changes. Press i to return to the index first.".into());
+    }
+    let mut selected = None;
     let mut body = String::new();
     let mut guard = git(&["ls-files", "--stage", "-z"])?;
     let mut args: Vec<OsString> = vec!["commit".into(), "-F".into(), "-".into()];
@@ -94,14 +98,34 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
                 .unwrap_or_default(),
             app.draft
         ));
-        let staged: Vec<_> = status.files.iter().filter(|f| f.xy[0] != b'.').collect();
+        if app.checked {
+            selected = Some(crate::git::selection::prepare(
+                &root,
+                &status,
+                &app.marked,
+                true,
+            )?);
+            body.push_str(&format!("Commit {} checked files, including all working edits. Other staged changes stay in the index.\n",app.marked.len()));
+        }
+        let staged: Vec<_> = status
+            .files
+            .iter()
+            .filter(|f| {
+                if app.checked {
+                    app.marked.contains(&f.path)
+                } else {
+                    f.xy[0] != b'.'
+                }
+            })
+            .collect();
         if staged.is_empty() && !amend {
             return Err("Stage changes first.".into());
         }
         let hidden = staged.iter().filter(|f| !app.visible.contains(f)).count();
         if hidden > 0 {
             body.push_str(&format!(
-                "WARNING • {hidden} staged paths hidden by your filter.\n"
+                "WARNING • {hidden} {} paths hidden by your filter.\n",
+                if app.checked { "checked" } else { "staged" }
             ))
         }
         let rules = git(&["config", "--get", "desktop.restrictedBranches"]).unwrap_or_default();
@@ -113,7 +137,11 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
         } else if matches!(branch.as_str(), "main" | "master") {
             body.push_str("Default branch may restrict direct pushes. Verify branch rules before publishing.\n")
         }
-        let sizes = git(&["ls-files", "--format=%(objectsize) %(path)", "-z"])?;
+        let sizes = if let Some(s) = &mut selected {
+            std::mem::take(&mut s.sizes)
+        } else {
+            git(&["ls-files", "--format=%(objectsize) %(path)", "-z"])?
+        };
         let included: std::collections::HashSet<_> = staged
             .iter()
             .map(|f| f.path.as_os_str().as_encoded_bytes())
@@ -135,16 +163,24 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
                 ))
             }
         }
-        let diff = git(&[
-            "diff",
-            "--cached",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--submodule=short",
-        ])?;
+        let diff = if let Some(s) = &mut selected {
+            std::mem::take(&mut s.diff)
+        } else {
+            git(&[
+                "diff",
+                "--cached",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--submodule=short",
+            ])?
+        };
         guard.extend(&diff);
-        body.push_str("Index changes relative to HEAD\n");
+        body.push_str(if app.checked {
+            "Checked changes relative to HEAD\n"
+        } else {
+            "Index changes relative to HEAD\n"
+        });
         body.push_str(&String::from_utf8_lossy(&diff));
     }
     Ok(Review {
@@ -152,7 +188,13 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
         status,
         title: command.into(),
         body,
-        steps: vec![Step::Git(args, input)],
+        steps: vec![match selected {
+            Some(s) => Step::Checked {
+                entries: s.entries,
+                message: input,
+            },
+            None => Step::Git(args, input),
+        }],
         guard,
     })
 }

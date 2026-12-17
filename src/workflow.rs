@@ -32,6 +32,7 @@ pub enum Step {
     Interactive(Vec<OsString>),
     Gh(Vec<String>),
     Git(Vec<OsString>, Vec<u8>),
+    Checked { entries: Vec<u8>, message: Vec<u8> },
     Ignore(String),
 }
 #[derive(Clone, PartialEq, Eq)]
@@ -190,6 +191,15 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
             }
             Step::Gh(args) => {
                 crate::github::gh(&plan.root, &args)?;
+            }
+            Step::Checked { entries, message } => {
+                crate::git::selection::commit(
+                    &plan.root,
+                    &plan.status,
+                    &app.marked,
+                    &entries,
+                    &message,
+                )?;
             }
             Step::Git(args, input) => {
                 run_git(

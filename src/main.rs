@@ -254,6 +254,7 @@ fn main() -> Result<(), String> {
                                         match review(&app,&format!("run {id}")){Ok(view)=>app.review=Some(view),Err(_)=>app.notice="Rerun requested. Status refresh failed. Check :runs.".into()}
                                     }
                                     app.marked.clear();
+                                    app.checked = false;
                                     if let Some(d) = draft {
                                         app.draft = d
                                     }

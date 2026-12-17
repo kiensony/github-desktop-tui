@@ -44,6 +44,8 @@ pub struct App {
     pub composing: bool,
     pub amend: bool,
     pub draft: String,
+    /// In checked mode even an empty selection must never fall back to the index.
+    pub checked: bool,
     pub marked: std::collections::BTreeSet<PathBuf>,
     pub root: PathBuf,
     pub status: Option<Status>,
