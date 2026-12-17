@@ -406,3 +406,35 @@ fn pick_revert_reset_rebase_and_squash_merge_keep_expected_files() {
     apply("squash-merge topic");
     assert_eq!(git(p, &["diff", "--cached", "--name-only"]), b"a\nb\n");
 }
+#[test]
+fn linked_worktrees_block_dirty_removal_and_prune_missing_paths() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    git(p, &["commit", "--allow-empty", "-m", "root"]);
+    let outside = tempfile::tempdir().unwrap();
+    let a = outside.path().join("one dir");
+    let b = outside.path().join("two");
+    let apply = |cmd: &str| {
+        let plan = review(&app, cmd).unwrap();
+        execute(&app, &plan).unwrap();
+    };
+    apply(&format!("worktree-new dev {}", a.display()));
+    assert_eq!(inspect(&a).unwrap().1.branch, Branch::Named("dev".into()));
+    assert!(review(&app, &format!("worktree-add dev {}", b.display())).is_err());
+    apply(&format!("worktree-move {} | {}", a.display(), b.display()));
+    fs::write(b.join("new"), "content").unwrap();
+    let remove = format!("worktree-remove {}", b.display());
+    assert!(review(&app, &remove).is_err());
+    fs::remove_file(b.join("new")).unwrap();
+    apply(&remove);
+    assert!(!b.exists());
+    apply(&format!("worktree-add dev {}", a.display()));
+    fs::remove_dir_all(&a).unwrap();
+    let prune = review(&app, "worktree-prune").unwrap();
+    assert!(prune.body.contains("one"));
+    execute(&app, &prune).unwrap();
+    assert!(!review(&app, "worktrees").unwrap().body.contains("one dir"));
+}

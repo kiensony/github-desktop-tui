@@ -1,3 +1,4 @@
+mod worktree;
 fn rewrite(app: &App, command: &str) -> Result<Review, String> {
     let (root, status) = inspect(&app.root)?;
     if !matches!(status.branch, crate::git::status::Branch::Named(_)) || !status.files.is_empty() {
@@ -634,6 +635,8 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
 pub fn review(app: &App, command: &str) -> Result<Review, String> {
     let (verb, arg) = command.split_once(' ').unwrap_or((command, ""));
     match verb {
+        "worktree-add" | "worktree-new" | "worktree-move" | "worktree-remove"
+        | "worktree-prune" => worktree::plan(app, command),
         "help" => browse(app, command),
         "reorder" | "squash" => rewrite(app, command),
         "merge" | "squash-merge" | "rebase" | "pick" | "reset" | "revert" | "abort"
