@@ -327,6 +327,12 @@ impl Mouse {
         let back = matches!(event.kind, ScrollUp | ScrollLeft);
         let horizontal = matches!(event.kind, ScrollLeft | ScrollRight)
             || event.modifiers.contains(KeyModifiers::SHIFT);
+        if let Some(panel) = &app.model_preferences {
+            if horizontal || panel.form.is_some() || panel.removing {
+                return Response::Ignore;
+            }
+            return Response::Key(if back { KeyCode::Up } else { KeyCode::Down }.into());
+        }
         if app.review.is_some() || matches!(hit, Some((_, Target::Patch))) {
             if app.review.is_none() {
                 app.focus_patch = true;
@@ -403,6 +409,37 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
         )
+    }
+
+    #[test]
+    fn model_preferences_wheel_navigates_the_list_only() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        app.model_preferences = Some(Default::default());
+        for (kind, code) in [(ScrollUp, KeyCode::Up), (ScrollDown, KeyCode::Down)] {
+            assert!(
+                matches!(send(&mut app,&mut mouse,kind,5,6),Response::Key(key) if key.code == code)
+            );
+        }
+        app.chooser = Some(Default::default());
+        app.model_preferences.as_mut().unwrap().form = Some(Default::default());
+        assert!(matches!(
+            send(&mut app, &mut mouse, ScrollDown, 5, 6),
+            Response::Ignore
+        ));
+        let panel = app.model_preferences.as_mut().unwrap();
+        panel.form = None;
+        panel.removing = true;
+        assert!(matches!(
+            send(&mut app, &mut mouse, ScrollUp, 5, 6),
+            Response::Ignore
+        ));
+        app.model_preferences.as_mut().unwrap().removing = false;
+        assert!(matches!(
+            send(&mut app, &mut mouse, ScrollLeft, 5, 6),
+            Response::Ignore
+        ));
+        assert_eq!(app.chooser.unwrap().selected, 0);
     }
 
     #[test]
