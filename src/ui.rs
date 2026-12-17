@@ -7,8 +7,8 @@ mod welcome;
 use crate::{
     app::App,
     git::status::Branch,
-    input::mouse::{Divider, Mouse, Target},
-    input::{HELP, HINTS},
+    input::mouse::{Mouse, Target},
+    input::{Divider, HELP, HINTS},
 };
 use ratatui::{
     prelude::*,

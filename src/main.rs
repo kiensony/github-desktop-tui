@@ -584,20 +584,8 @@ fn main() -> Result<(), String> {
                         Workflow::Pass => match key(&mut app, k) {
                             Intent::Quit => break,
                             Intent::Stay => {}
-                            Intent::Resize(delta) => {
-                                let columns = terminal.size()?.width;
-                                if let Some(current) = app.sidebar_width(columns) {
-                                    app.sidebar = (delta != 0).then(|| {
-                                        current.saturating_add_signed(delta).clamp(27, columns - 32)
-                                    });
-                                    let width = app.sidebar_width(columns).unwrap_or(current);
-                                    app.notice = format!(
-                                        "Files {width} • Patch {}    [ ] resize    \\ reset",
-                                        columns - width
-                                    );
-                                } else {
-                                    app.notice = "Using a single pane • Tab switches panes".into();
-                                }
+                            Intent::Resize(divider, delta) => {
+                                divider.adjust(&mut app, terminal.size()?.width, delta)
                             }
                             Intent::Refresh => match inspect(&app.root) {
                                 Ok((_, status)) => action = Some(Action::Refresh(status)),

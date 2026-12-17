@@ -29,7 +29,7 @@ pub const HELP: &str = "m or F10 menu • o open repository • l clone • A ac
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
-[ narrower files • ] wider files • \\ reset widths
+[ ] resize files • { } resize split diff • \\ reset both
 f find • n/N next/previous • v split patch on wide screens\nw ignore whitespace • e full context • t tab width
 Space check file • Ctrl-A toggle visible • i return to staged changes
 a stage • u unstage • d discard unstaged • Esc clear
@@ -38,11 +38,64 @@ a stage • u unstage • d discard unstaged • Esc clear
 h history • Enter details • b branches • :range BASE TIP • :compare REF
 Review with j/k • Ctrl-Y confirm • Esc cancel";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Divider {
+    Files,
+    Revisions,
+}
+
+impl Divider {
+    /// Move relative to the drawn width so the first step always works,
+    /// including after a terminal resize has clamped a previous choice.
+    pub fn adjust(self, app: &mut App, columns: u16, delta: i16) {
+        if delta == 0 {
+            app.sidebar = None;
+            app.old_width = None;
+        }
+        let sidebar = app.sidebar_width(columns);
+        match self {
+            Self::Files => {
+                let Some(current) = sidebar else {
+                    app.notice = "Using a single pane • Tab switches panes".into();
+                    return;
+                };
+                if delta != 0 {
+                    app.sidebar = Some(current.saturating_add_signed(delta));
+                    app.sidebar = app.sidebar_width(columns);
+                }
+                let width = app.sidebar.unwrap_or(current);
+                app.notice = format!(
+                    "Files {width} • Patch {}    [ ] resize    \\ reset",
+                    columns - width
+                );
+            }
+            Self::Revisions => {
+                let patch = columns - sidebar.unwrap_or_default();
+                if let Some(current) = app.revision_width(patch)
+                    && (sidebar.is_some() || app.focus_patch)
+                {
+                    if delta != 0 {
+                        app.old_width = Some(current.saturating_add_signed(delta));
+                        app.old_width = app.revision_width(patch);
+                    }
+                    let width = app.old_width.unwrap_or(current);
+                    app.notice = format!(
+                        "Old {width} • New {}    {{ }} resize    \\ reset",
+                        patch - width
+                    );
+                } else {
+                    app.notice = "Use v with a patch at least 74 columns wide.".into();
+                }
+            }
+        }
+    }
+}
+
 pub enum Intent {
     Stay,
     Quit,
     Refresh,
-    Resize(i16),
+    Resize(Divider, i16),
     Change(Action),
 }
 pub fn key(app: &mut App, event: KeyEvent) -> Intent {
@@ -105,9 +158,11 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
         Char('c') if event.modifiers.contains(KeyModifiers::CONTROL) => return Quit,
         Char('?') => app.help = true,
         Char('r') => return Refresh,
-        Char('[') => return Resize(-4),
-        Char(']') => return Resize(4),
-        Char('\\') => return Resize(0),
+        Char('[') => return Resize(Divider::Files, -4),
+        Char(']') => return Resize(Divider::Files, 4),
+        Char('{') => return Resize(Divider::Revisions, -4),
+        Char('}') => return Resize(Divider::Revisions, 4),
+        Char('\\') => return Resize(Divider::Files, 0),
         Char('v') => app.split ^= true,
         Char('f') => {
             app.searching = true;

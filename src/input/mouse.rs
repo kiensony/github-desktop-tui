@@ -1,3 +1,4 @@
+use super::Divider;
 use crate::app::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -9,12 +10,6 @@ pub struct Mouse {
     pub(crate) viewport: Rect,
     pub(crate) drag: Option<DividerDrag>,
     pub(crate) pressed: Option<Rect>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Divider {
-    Files,
-    Revisions,
 }
 
 #[derive(Clone, Copy)]
