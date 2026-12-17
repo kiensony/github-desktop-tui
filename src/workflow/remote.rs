@@ -25,6 +25,9 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
     {
         return Err("Select a configured remote by name. See remotes.".into());
     }
+    if verb == "pull" && !arg.is_empty() {
+        return Err("Pull follows the configured tracking branch.".into());
+    }
     let mut guard = vec![];
     let mut body = String::new();
     let mut steps = vec![];
@@ -114,6 +117,22 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
             add(&["pull", "--ff-only", "--no-rebase"]);
         }
         "push" | "publish-branch" | "push-tag" | "lease" | "delete-remote" => {
+            if matches!(verb, "push" | "publish-branch") && !tail.is_empty() {
+                return Err("Supply only a remote. The current branch is the destination.".into());
+            }
+            if read(&[
+                "config",
+                "--bool",
+                "--get",
+                &format!("remote.{name}.mirror"),
+            ])
+            .is_ok_and(|s| s == "true")
+            {
+                return Err(
+                    "Mirror remotes may overwrite unrelated refs. Select a non-mirror remote."
+                        .into(),
+                );
+            }
             let branch = match &status.branch {
                 Branch::Named(b) => b.as_str(),
                 _ => return Err("Switch to a local branch with commits.".into()),
@@ -124,7 +143,7 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
                 _ => format!("refs/heads/{branch}"),
             };
             git(&["check-ref-format", &dest])?;
-            let mut args = vec!["push", "--no-follow-tags"];
+            let mut args = vec!["push", "--no-follow-tags", "--recurse-submodules=no"];
             let lease;
             if verb == "lease" || verb == "delete-remote" {
                 let target = if verb == "lease" { branch } else { tail };
@@ -145,6 +164,9 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
             }
             if verb == "publish-branch" {
                 args.push("--set-upstream")
+            }
+            if verb == "publish-branch" {
+                body.push_str(&format!("Set upstream to {name}/{branch}.\n"))
             }
             let src = if verb == "delete-remote" {
                 String::new()

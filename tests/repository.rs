@@ -711,3 +711,46 @@ fn background_fetch_is_opt_in_and_pauses_on_remote_change() {
     app.watch(&off).unwrap();
     assert!(app.watches.is_empty());
 }
+#[test]
+fn remote_write_previews_pin_destinations_and_require_typed_lease() {
+    let d = repo();
+    let p = d.path();
+    use github_desktop_tui::{app::App, workflow::*};
+    let mut app = App::default();
+    app.root = p.into();
+    git(p, &["commit", "--allow-empty", "-m", "first"]);
+    git(
+        p,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://example.invalid/sample.git",
+        ],
+    );
+    git(p, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(p, &["tag", "v1"]);
+    let tip = String::from_utf8(git(p, &["rev-parse", "HEAD"]))
+        .unwrap()
+        .trim()
+        .to_owned();
+    for (cmd, last) in [
+        ("publish-branch origin", "refs/heads/main:refs/heads/main"),
+        ("push-tag origin v1", "refs/tags/v1:refs/tags/v1"),
+        ("delete-remote origin main", ":refs/heads/main"),
+    ] {
+        let plan = review(&app, cmd).unwrap();
+        assert!(
+            matches!(&plan.steps[0],Step::Git(args,_) if args.last().unwrap()==last&&args.contains(&"--no-follow-tags".into()))
+        );
+    }
+    assert!(review(&app, "push origin other").is_err());
+    assert!(review(&app, "lease origin bad").is_err());
+    let plan = review(&app, &format!("lease origin {tip}")).unwrap();
+    assert!(plan.body.contains(&tip) && plan.body.contains("refs/heads/main"));
+    assert!(
+        matches!(&plan.steps[0],Step::Git(args,_) if args.contains(&format!("--force-with-lease=refs/heads/main:{tip}").into()))
+    );
+    git(p, &["config", "remote.origin.mirror", "true"]);
+    assert!(review(&app, "push origin").is_err());
+}

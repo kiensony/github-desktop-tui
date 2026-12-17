@@ -88,7 +88,7 @@ See [Desktop's commit workflow][commit-guide] and [commit editor][editor].
 - [x] Create a branch from a chosen base and validate the new name.
 - [x] Switch branches, offering to carry local edits or stash them on the starting branch.
 - [x] Rename a local branch or copy its name.
-- [ ] Delete a branch with separate choices for local and remote deletion.
+- [x] Delete a branch with separate choices for local and remote deletion.
 - [x] Stash changes and warn before replacing an existing stash.
 - [x] Inspect a stash's files and patches, restore it, or confirm its removal.
 - [x] Compare branches in both directions and inspect the commits unique to each.
@@ -124,7 +124,7 @@ See [history actions][history], [multi-commit operations][operations], and
 - [ ] Publish a new branch and show its upstream.
 - [ ] Push local commits or selected tags only on explicit user action.
 - [ ] Explain rejected pushes, branch rules, and secret protection without exposing secrets.
-- [ ] For rewritten history, show the affected remote branch and require separate confirmation.
+- [x] For rewritten history, show the affected remote branch and require separate confirmation.
 
 ### Pull requests and checks
 
