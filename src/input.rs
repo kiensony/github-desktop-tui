@@ -170,6 +170,35 @@ pub enum Workflow {
     Command(String),
     Confirm,
 }
+#[cfg(test)]
+#[test]
+fn checking_a_visible_row_uses_that_path_even_when_another_file_is_selected() {
+    let mut app = App::default();
+    app.update(Action::Refresh(
+        crate::git::status::parse_status(
+            b"# branch.head main\0# branch.oid abc\0? first\0? second\0? third\0",
+        )
+        .unwrap(),
+    ));
+    toggle_file(&mut app, 1);
+    assert!(app.checked);
+    assert_eq!(app.marked, ["second".into()].into());
+    app.update(Action::Filter("second".into()));
+    toggle_file(&mut app, 1);
+    assert_eq!(app.marked, ["second".into()].into());
+    toggle_file(&mut app, 0);
+    assert!(app.checked && app.marked.is_empty());
+}
+fn toggle_file(app: &mut App, index: usize) {
+    if let Some(f) = app.visible.get(index) {
+        app.checked = true;
+        app.notice.clear();
+        if !app.marked.remove(&f.path) {
+            app.marked.insert(f.path.clone());
+        }
+    }
+}
+
 pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
@@ -405,15 +434,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         Char('h') => return Command("history".into()),
         Char('b') => return Command("branches".into()),
         Char(':') => app.command = Some(String::new()),
-        Char(' ') => {
-            if let Some(f) = app.visible.get(app.selected) {
-                app.checked = true;
-                app.notice.clear();
-                if !app.marked.remove(&f.path) {
-                    app.marked.insert(f.path.clone());
-                }
-            }
-        }
+        Char(' ') => toggle_file(app, app.selected),
         Char('a') if ctrl => {
             app.checked = true;
             app.notice.clear();
