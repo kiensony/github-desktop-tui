@@ -280,6 +280,163 @@ fn render_source_input(frame: &mut Frame, area: Rect, panel: &CloneDialog, mouse
     );
 }
 
+#[cfg(test)]
+#[test]
+fn all_clone_sources_show_a_browsable_destination_and_keep_long_paths_visible() {
+    use crossterm::event::KeyCode::Tab;
+    for origin in [
+        "github.com",
+        "host.invalid",
+        "https://code.invalid/org/project.git",
+    ] {
+        let (page, source) = if origin.starts_with("https://") {
+            (
+                ClonePage::Url,
+                CloneSelection::Url(crate::setup::CloneUrl::parse(origin).unwrap()),
+            )
+        } else {
+            (
+                ClonePage::Repositories(origin.into()),
+                CloneSelection::Repository {
+                    host: origin.into(),
+                    name: "org/project".into(),
+                },
+            )
+        };
+        let mut app = App::default();
+        app.clone_dialog = Some(CloneDialog {
+            page,
+            source: Some(source),
+            base: format!("/{}/my projects", "long".repeat(30)).into(),
+            destination: format!("{}/my copy", "long".repeat(30)),
+            notice: "Path occupied".into(),
+            ..Default::default()
+        });
+        for (w, h) in [(110, 24), (34, 10)] {
+            let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+            let mut mouse = Mouse::default();
+            terminal
+                .draw(|f| render_with_mouse(f, &app, &mut mouse))
+                .unwrap();
+            let text = format!("{}", terminal.backend());
+            for label in [
+                "Clone destination",
+                "project",
+                "my projects",
+                "New folder",
+                "my copy",
+                "Path occupied",
+                "Browse",
+                "Tab",
+                "Esc",
+                "Enter",
+            ] {
+                assert!(text.contains(label), "{label}");
+            }
+            assert!(!text.contains("Ctrl-Y"));
+            if w >= 80 {
+                assert!(text.contains(origin));
+            }
+            assert!(
+                mouse
+                    .regions
+                    .iter()
+                    .any(|(r, t)| *t == Target::Key(Tab) && r.y < h - 1)
+            );
+        }
+    }
+}
+
+fn render_destination(
+    frame: &mut Frame,
+    area: Rect,
+    panel: &CloneDialog,
+    source: Line,
+    mouse: &mut Mouse,
+) {
+    use crossterm::event::KeyCode::Tab;
+    let area = area.centered(Constraint::Length(80), Constraint::Length(13));
+    let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+    let help = if area.width < 50 {
+        "Esc back  Enter review  Tab browse"
+    } else {
+        "Esc back  Enter review  Tab browse  Ctrl-U clear"
+    };
+    mouse.shortcuts(footer, help);
+    frame.render_widget(Paragraph::new(help).bold().black().on_cyan(), footer);
+    let block = Block::bordered()
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .title(Line::from(" Clone destination ").centered().bold())
+        .border_style(Style::new().cyan());
+    let inner = block
+        .inner(body)
+        .inner(Margin::new(if area.width > 42 { 2 } else { 0 }, 0));
+    frame.render_widget(block, body);
+    let gap = u16::from(inner.height >= 9);
+    let [from, _, parent, path, _, label, field, status] = Layout::vertical([
+        Constraint::Length(u16::from(inner.height >= 6)),
+        Constraint::Length(gap),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(gap),
+        Constraint::Length(u16::from(inner.height >= 5)),
+        Constraint::Length(1),
+        Constraint::Min(0),
+    ])
+    .areas(inner);
+    let pan = |line: &Line| {
+        line.width()
+            .saturating_sub(inner.width as usize)
+            .min(u16::MAX as usize) as u16
+    };
+    let offset = pan(&source);
+    frame.render_widget(Paragraph::new(source).scroll((0, offset)), from);
+    let button = if inner.width >= 36 {
+        "  Browse…  Tab  "
+    } else {
+        " Browse… "
+    };
+    let [heading, browse] = Layout::horizontal([
+        Constraint::Min(0),
+        Constraint::Length(Line::from(button).width() as u16),
+    ])
+    .areas(parent);
+    frame.render_widget(Line::from("Parent folder").bold(), heading);
+    frame.render_widget(Line::from(button).black().on_green().bold(), browse);
+    mouse.regions.push((browse, Target::Key(Tab)));
+    let base = Line::from(safe(&panel.base.to_string_lossy()));
+    let offset = pan(&base);
+    frame.render_widget(Paragraph::new(base).scroll((0, offset)).gray(), path);
+    let mut prompt = Line::from("New folder".bold());
+    if label.width >= 53 {
+        prompt.push_span("   Name, relative path or absolute path".gray());
+    }
+    frame.render_widget(prompt, label);
+    let dest = if panel.replace_destination {
+        Line::from(safe(&panel.destination))
+            .black()
+            .on_cyan()
+            .bold()
+    } else {
+        Line::from(format!("{}▏", safe(&panel.destination)))
+            .cyan()
+            .bold()
+    };
+    let offset = pan(&dest);
+    frame.render_widget(Paragraph::new(dest).scroll((0, offset)), field);
+    let message = if !panel.notice.is_empty() {
+        safe(&panel.notice).yellow()
+    } else if panel.replace_destination {
+        "Type to replace • → to append".gray()
+    } else {
+        "Choose a new folder. Its parent must already exist.".gray()
+    };
+    frame.render_widget(
+        Paragraph::new(Line::from(message)).wrap(Wrap { trim: false }),
+        status,
+    );
+}
+
 pub(super) fn render_clone(
     frame: &mut Frame,
     area: Rect,
@@ -287,9 +444,17 @@ pub(super) fn render_clone(
     panel: &CloneDialog,
     mouse: &mut Mouse,
 ) {
-    if panel.source.is_none() {
+    let Some(source) = &panel.source else {
         return render_source_input(frame, area, panel, mouse);
-    }
+    };
+    let title = Line::from(match source {
+        CloneSelection::Repository { host, name } => format!("{}/{}", safe(host), safe(name)),
+        CloneSelection::Url(url) => safe(&url.address),
+    })
+    .bold();
+    let Some(target) = &panel.target else {
+        return render_destination(frame, area, panel, title, mouse);
+    };
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
     let label = match &panel.page {
         ClonePage::Sources => "Choose a source",
@@ -304,70 +469,29 @@ pub(super) fn render_clone(
     frame.render_widget(block, body);
     let help = if panel.job.is_some() {
         "Esc cancel clone • partial files may remain"
-    } else if panel.target.is_some() {
-        if area.width < 40 || area.height < 8 {
-            "Esc back • enlarge terminal"
-        } else {
-            "Esc back"
-        }
+    } else if area.width < 40 || area.height < 8 {
+        "Esc back • enlarge terminal"
     } else {
-        "Esc back  Enter review  Ctrl-U clear destination"
+        "Esc back"
     };
     mouse.shortcuts(footer, help);
     frame.render_widget(Paragraph::new(help).bold().black().on_cyan(), footer);
-    if panel.target.is_some() && panel.job.is_none() && area.height >= 8 {
+    if panel.job.is_none() && area.height >= 8 {
         confirmation(frame, footer, mouse, "clone and open", app.armed);
     }
-    if let Some(source) = &panel.source {
-        let title = Line::from(match source {
-            CloneSelection::Repository { host, name } => format!("{}/{}", safe(host), safe(name)),
-            CloneSelection::Url(url) => safe(&url.address),
-        })
-        .bold();
-        if let Some(target) = &panel.target {
-            let mut lines = vec![
-                title,
-                Line::from(format!("Into  {}", safe(&target.to_string_lossy()))).cyan(),
-            ];
-            if let Some(job) = &panel.job {
-                lines.push(if job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                    "Cancelling…".yellow().into()
-                } else {
-                    Line::from(format!("Cloning • current phase {}%", job.shown)).green()
-                });
-            } else {
-                lines.push("Create a new folder and open the default branch.".into());
-                lines.push("Only clone repositories you trust.".yellow().into());
-            }
-            frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    let mut lines = vec![
+        title,
+        Line::from(format!("Into  {}", safe(&target.to_string_lossy()))).cyan(),
+    ];
+    if let Some(job) = &panel.job {
+        lines.push(if job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            "Cancelling…".yellow().into()
         } else {
-            let [head, field, notice] = Layout::vertical([
-                Constraint::Length(3),
-                Constraint::Length(1),
-                Constraint::Min(0),
-            ])
-            .areas(inner);
-            frame.render_widget(
-                Paragraph::new(vec![
-                    title,
-                    Line::from(format!("Base  {}", safe(&panel.base.to_string_lossy())))
-                        .dark_gray(),
-                    "New folder • absolute or relative path".into(),
-                ]),
-                head,
-            );
-            let dest = Line::from(format!("{}▏", safe(&panel.destination))).cyan();
-            let pan = dest
-                .width()
-                .saturating_sub(field.width as usize)
-                .min(u16::MAX as usize);
-            frame.render_widget(Paragraph::new(dest).scroll((0, pan as u16)), field);
-            frame.render_widget(
-                Paragraph::new(safe(&panel.notice))
-                    .yellow()
-                    .wrap(Wrap { trim: false }),
-                notice,
-            );
-        }
+            Line::from(format!("Cloning • current phase {}%", job.shown)).green()
+        });
+    } else {
+        lines.push("Create a new folder and open the default branch.".into());
+        lines.push("Only clone repositories you trust.".yellow().into());
     }
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }

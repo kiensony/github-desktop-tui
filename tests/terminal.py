@@ -410,7 +410,7 @@ esac
     with tempfile.TemporaryDirectory() as outside:
         session([(b"", b"No repository"), (click(2, 0), b"Clone repository"),
                  (click(8, 3), b"demo/test-project"), (click(20, 5), b"New folder"),
-                 (click(15, 23), b"Ctrl-Y clone"), (click(103, 23), b"cloned-default")],
+                 (click(29, 18), b"Ctrl-Y clone"), (click(103, 23), b"cloned-default")],
                 cwd=outside)
         assert (Path(outside) / "test-project" / ".git").is_dir()
         session([(b"", b"No repository"), (b"m", b"Ctrl-O"), (b"j\r", b"demo/test-project"),
