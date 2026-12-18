@@ -1,4 +1,4 @@
-# 2026-12-18 · GitHub Desktop TUI handoff
+# 2026-12-19 · GitHub Desktop TUI handoff
 
 ## Current state
 
@@ -8,6 +8,17 @@ or `cargo run --locked -- PATH`. See the [README](README.md),
 opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
+- With no path, the first launch shows **Welcome to GitHub Desktop TUI**.
+  Press o or Ctrl-O to open a folder, l to clone, A for accounts or p for
+  preferences. Later launches reopen the last successfully opened worktree,
+  even inside another repository. Use `cargo run --locked -- .` to choose
+  the current worktree explicitly. A supplied path, `--init` or `--clone`
+  takes priority.
+- Startup tries only the first saved path and reads fresh Git status.
+  If the worktree is missing or Git reports a different root, the welcome
+  screen shows the reason and lets the user choose another repository.
+  A failed reopen leaves the list intact. With `GDT_NO_RECENTS=1`, a launch
+  without a path always starts at Welcome.
 - Mouse reporting is on by default. Click menu items, repository and branch
   controls, file checkboxes, draft actions or shortcuts. The wheel scrolls
   the pane under the pointer. Press and release on the same button to confirm.
@@ -49,16 +60,27 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
-The previous session published through `7859543` on main. The model
-preferences work is local. See [commit details](#model-preferences-commits).
-Future pushes require a new explicit request.
+This session started at `bbb6f40` on main. The [startup changes](#startup-commits)
+are local. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
 - Rust 1.97.1, Git 2.53.0 and GitHub CLI 2.46.0. Formatting, Clippy with
-  warnings denied, 163 Rust tests (103 library, 1 binary, 2 CLI and 57
+  warnings denied, 167 Rust tests (106 library, 1 binary, 2 CLI and 58
   repository) in debug and release, locked offline builds, Markdown links
   and whitespace checks passed.
+- Startup tests cover cancelling the first picker, opening the current
+  folder, switching projects, reopening from inside and outside Git,
+  changed file previews, explicit paths, disabled history and recovery
+  from a missing worktree. A repository test checks a replaced nested
+  worktree and a redirected symlink.
+- Additional debug and release terminal checks used isolated state and
+  disposable repositories. They covered unavailable Git, a non-UTF-8
+  linked worktree, a partially staged file, `--init`, a local `--clone`,
+  a moved nested repository and oversized history. Browsing preserved
+  HEAD, index bytes and the working file. Release tmux checks covered
+  Welcome at 90×24, 48×19, 34×10, 32×10 and 20×6, help, and resizing a
+  restored repository down to 34 columns and back to 111.
 - `python3 tests/terminal.py` passed with normal reads and with
   `GDT_TEST_READ_SIZE=7`. The suite passed against the release build too.
   It covers menu and dialog clicks, scroll offsets, both divider edges,
@@ -95,6 +117,10 @@ Future pushes require a new explicit request.
 
 ## Open decisions and next step
 
+- Startup restores only the worktree path. No startup decision is pending.
+  For the next platform check, repeat the [first-launch and restart
+  checks](TECHSTACK.md#development-checks) in a second Unix terminal
+  environment with an isolated state directory.
 - For the next hosted model check, configure an authorized test endpoint
   and key variable with a disposable XDG configuration. Verify the destination,
   approve only a synthetic patch, check Ctrl-Z and confirm no Git mutations.
@@ -113,9 +139,22 @@ Future pushes require a new explicit request.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
 
+## Startup commits
+
+These six local commits follow `bbb6f40` and precede this handoff.
+
+```text
+17a652b feat(startup): reopen the last repository or welcome first-time users
+3a6d2ab fix(repositories): verify a saved worktree root before reading status
+fe746c3 feat(welcome): guide first launch with responsive keyboard and mouse actions
+e55c2e0 fix(welcome): keep reopening errors and help visible above recent paths
+0927570 fix(welcome): fit footer shortcuts and show recovery notices once
+444ae70 fix(menu): keep compact welcome shortcuts fully visible and clickable
+```
+
 ## Model preferences commits
 
-These 28 local commits follow `7859543` and precede this handoff.
+These 28 commits follow `7859543` and precede `bbb6f40`.
 
 ```text
 ec30a2d feat(ai): validate saved model IDs, API endpoints and key variable names

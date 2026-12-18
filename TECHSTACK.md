@@ -64,8 +64,9 @@ transport uses the user's configured Git credentials, separate from gh identity.
   128 KiB. The writer locks the directory and checks for intervening changes
   before replacing the file. Only the key variable name is saved.
 - The last 32 repository paths are stored as NUL-separated Unix paths in a
-  mode-0600 file in the XDG state directory. Set `GDT_NO_RECENTS=1` to
-  disable disk history. No draft content or credentials are saved there.
+  mode-0600 file in the XDG state directory. A launch without a path tries
+  the first entry. Set `GDT_NO_RECENTS=1` to disable disk history and
+  automatic reopening. No draft content or credentials are saved there.
 
 ## Git read operations
 
@@ -110,6 +111,13 @@ cargo test --all-targets
 cargo build
 python3 tests/terminal.py
 ```
+
+For manual checks, set `XDG_STATE_HOME` to an empty temporary directory.
+Start `cargo run --locked` without a path. From Welcome, press o and open
+a disposable worktree. Quit, restart with the same state directory and
+verify the repository, branch and fresh patch. Try an explicit path to a
+second worktree and check that it opens on the next restart. With
+`GDT_NO_RECENTS=1`, verify that Welcome appears and history stays unchanged.
 
 Use `cargo run -- /path/to/repo` with a disposable worktree. Check
 [Changes](CODEBASE.md#changes-and-navigation) with clean, dirty and partially
