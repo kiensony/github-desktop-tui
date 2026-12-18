@@ -173,6 +173,7 @@ fn clone_url_rejects_credentials_ambiguous_paths_and_remote_helpers() {
 
 pub enum CloneSource<'a> {
     Cli(&'a str),
+    Url(&'a CloneUrl),
     Account { host: &'a str, name: &'a str },
 }
 
@@ -196,7 +197,19 @@ pub fn clone_with_progress(
     let parent = target
         .parent()
         .ok_or("Choose a folder inside a writable directory.")?;
+    let git_clone = |address: &str| {
+        let mut cmd = Command::new("git");
+        cmd.args(["clone", "--no-local", "--progress", "--", address])
+            .arg(&target);
+        cmd
+    };
     let mut cmd = match source {
+        CloneSource::Url(url) if url.github => {
+            let mut cmd = crate::github::accounts::auth_command(&["repo", "clone", &url.address]);
+            cmd.arg(&target).args(["--", "--progress"]);
+            cmd
+        }
+        CloneSource::Url(url) => git_clone(&url.address),
         CloneSource::Account { host, name } => {
             use crate::github::accounts::{AuthChange, auth_command};
             AuthChange::Login(host.into()).args()?;
@@ -212,10 +225,7 @@ pub fn clone_with_progress(
         CloneSource::Cli(source)
             if Path::new(source).is_absolute() || source.starts_with("file:///") =>
         {
-            let mut cmd = Command::new("git");
-            cmd.args(["clone", "--no-local", "--progress", "--", source])
-                .arg(&target);
-            cmd
+            git_clone(source)
         }
         CloneSource::Cli(source) => {
             if source.starts_with('-')
@@ -240,6 +250,12 @@ pub fn clone_with_progress(
         "GIT_COMMON_DIR",
         "GIT_OBJECT_DIRECTORY",
         "GIT_PREFIX",
+        "GIT_TRACE",
+        "GIT_TRACE_PACKET",
+        "GIT_TRACE_CURL",
+        "GIT_TRACE2",
+        "GIT_TRACE2_EVENT",
+        "GIT_TRACE2_PERF",
     ] {
         cmd.env_remove(key);
     }
@@ -290,7 +306,7 @@ pub fn clone_with_progress(
         .join()
         .map_err(|_| "Clone progress stopped. Check the destination.")?;
     if !status.success() {
-        return Err("Clone failed. Check gh auth status, access and any partial destination. Retry with a new path.".into());
+        return Err("Clone failed. Check the source, access and any partial destination. Retry with a new path.".into());
     }
     progress(100);
     Ok(())
@@ -331,6 +347,69 @@ fn clone_into_unused_path_or_cancel_with_recovery() {
     assert!(crate::git::inspect(&target).is_ok());
     assert!(clone_repo(src.to_str().unwrap(), &target, || false).is_err());
 }
+#[cfg(test)]
+#[test]
+fn reviewed_urls_use_gh_for_github_and_git_for_other_remotes() {
+    use std::{os::unix::fs::PermissionsExt, process::Command};
+    if std::env::var_os("GDT_TEST_CLONE_URL").is_some() {
+        let base = tempfile::tempdir().unwrap();
+        for address in [
+            "https://github.com/example/project.git",
+            "git@github.com:example/project.git",
+            "ssh://git@code.invalid:2222/group/project.git",
+            "https://code.invalid/group/project.git",
+        ] {
+            let url = CloneUrl::parse(address).unwrap();
+            clone_with_progress(
+                CloneSource::Url(&url),
+                &base.path().join("test folder"),
+                || false,
+                |_| {},
+            )
+            .unwrap();
+        }
+        return;
+    }
+    let bin = tempfile::tempdir().unwrap();
+    for (name, script) in [
+        (
+            "gh",
+            r#"#!/bin/sh
+test "$1 $2" = "repo clone" && test "$5 $6" = "-- --progress" &&
+test -z "$GH_TOKEN$GH_HOST" && test "$GH_PROMPT_DISABLED" = 1 || exit 1
+case "$3" in
+  https://github.com/example/project.git|git@github.com:example/project.git) exit 0 ;;
+  *) exit 1 ;;
+esac
+"#,
+        ),
+        (
+            "git",
+            r#"#!/bin/sh
+test "$1 $2 $3 $4" = "clone --no-local --progress --" &&
+test "$GIT_TERMINAL_PROMPT" = 0 || exit 1
+case "$5" in
+  ssh://git@code.invalid:2222/group/project.git|https://code.invalid/group/project.git) exit 0 ;;
+  *) exit 1 ;;
+esac
+"#,
+        ),
+    ] {
+        let target = bin.path().join(name);
+        fs::write(&target, script).unwrap();
+        fs::set_permissions(target, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let result = Command::new(std::env::current_exe().unwrap())
+        .env("PATH", bin.path())
+        .env("GH_TOKEN", "override")
+        .env("GH_HOST", "other.invalid")
+        .env("GDT_TEST_CLONE_URL", "1")
+        .arg("reviewed_urls_use_gh")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+}
+
 #[cfg(test)]
 #[test]
 fn account_clones_bind_the_reviewed_host_and_ignore_environment_tokens() {
