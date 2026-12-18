@@ -141,9 +141,10 @@ with tempfile.TemporaryDirectory() as directory:
         session([(b"", b"main")], cwd=other, args=())
         session([(b"", b"last-project")], args=(other,))
     # Missing worktrees leave the list intact and allow manual recovery.
-    session([(b"", b"Could not reopen"), (b"o", b"Recent"), (b"\x1b", b"No repository")], args=())
+    session([(b"", b"Could not reopen"), (b"o", b"Recent"), (b"\x1b", b"Welcome"),
+             (b"resize", b"directory."), (b"?", b"Enter opens"), (b"\x1b", b"Welcome")], args=())
     assert history.read_bytes() == saved
-    session([(b"", b"No repository"), (b"o", b"Recent"), (b"\x1b[B\r", b"main")], args=())
+    session([(b"", b"Welcome"), (b"o", b"Recent"), (b"\x1b[B\r", b"main")], args=())
     session([(b"", b"clean")])
     env["GDT_NO_MOUSE"] = "1"
     # Even if a relay still reports clicks, the editor must stay closed.

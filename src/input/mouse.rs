@@ -721,13 +721,17 @@ mod tests {
                 Response::Key(k) => Some(k.code),
                 _ => None,
             };
-        // 100×18, one menu row, two padding rows, then the welcome panel.
-        assert_eq!(click(&mut app, &mut mouse, 6), Some(KeyCode::Char('o')));
-        assert_eq!(click(&mut app, &mut mouse, 7), Some(KeyCode::Char('A')));
-        assert_eq!(click(&mut app, &mut mouse, 8), Some(KeyCode::Char('l')));
-        assert_eq!(click(&mut app, &mut mouse, 12), Some(KeyCode::Enter));
-        assert_eq!(app.command.take().as_deref(), Some("open 1"));
+        // At 100×18 the compact actions start at row 4. The first path
+        // spans rows 13 and 14, both of which should open the same entry.
+        assert_eq!(click(&mut app, &mut mouse, 4), Some(KeyCode::Char('o')));
+        assert_eq!(click(&mut app, &mut mouse, 5), Some(KeyCode::Char('l')));
+        assert_eq!(click(&mut app, &mut mouse, 6), Some(KeyCode::Char('A')));
+        assert_eq!(click(&mut app, &mut mouse, 7), Some(KeyCode::Char('p')));
         assert_eq!(click(&mut app, &mut mouse, 13), Some(KeyCode::Enter));
+        assert_eq!(app.command.take().as_deref(), Some("open 1"));
+        assert_eq!(click(&mut app, &mut mouse, 14), Some(KeyCode::Enter));
+        assert_eq!(app.command.take().as_deref(), Some("open 1"));
+        assert_eq!(click(&mut app, &mut mouse, 15), Some(KeyCode::Enter));
         assert_eq!(app.command.take().as_deref(), Some("open 2"));
     }
 

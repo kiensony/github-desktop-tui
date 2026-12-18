@@ -105,33 +105,35 @@ fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
 }
 
 pub(super) fn render_welcome(frame: &mut Frame, panel: Rect, app: &App, mouse: &mut Mouse) {
-    if app.recent.is_empty() && !app.help {
-        return render_start_options(frame, panel, mouse);
-    }
-    let mut lines = vec![
-        ("GitHub Desktop TUI".bold().cyan().into(), None),
-        ("No repository open".bold().into(), None),
-        (Line::default(), None),
-    ];
-    for (key, label, color) in [
-        ('o', "Open repository  Ctrl-O", Color::Green),
-        ('A', "GitHub accounts", Color::Cyan),
-        ('l', "Clone repository", Color::Cyan),
-    ] {
-        let line = Line::from(vec![
-            format!(" {key}  ").black().bg(color).bold(),
-            format!("  {label}").bold(),
-        ]);
-        lines.push((line, Some(Target::Key(Char(key)))));
+    if panel.is_empty() {
+        return;
     }
     if app.help {
-        lines.push((
-            "Type or paste a path, or use arrows to browse. Enter opens a worktree.".into(),
-            None,
-        ));
-        lines.push(("Esc closes a dialog. Press q to quit.".into(), None));
-    } else if !app.recent.is_empty() {
-        lines.push((Line::default(), None));
+        let help = Paragraph::new(vec![
+            "Open a repository".bold().cyan().into(),
+            "Press o or Ctrl-O to browse.".into(),
+            "Type or paste a folder path.".into(),
+            "Arrows browse. Enter opens.".into(),
+            Line::default(),
+            "l clones from GitHub.".into(),
+            "A opens GitHub accounts.".into(),
+            "p opens Preferences.".into(),
+        ])
+        .centered()
+        .wrap(Wrap { trim: true });
+        frame.render_widget(help, panel.centered_vertically(Constraint::Length(8)));
+        return;
+    }
+    if app.recent.is_empty() && app.notice.is_empty() {
+        return render_start_options(frame, panel, mouse);
+    }
+    let message = if app.notice.is_empty() {
+        Line::from("No repository open")
+    } else {
+        Line::from(safe(&app.notice)).yellow()
+    };
+    let mut lines = vec![(message, None)];
+    if !app.recent.is_empty() {
         lines.push(("Recent repositories".cyan().into(), None));
         for (i, repo) in app.recent.iter().take(5).enumerate() {
             lines.push((
@@ -140,23 +142,31 @@ pub(super) fn render_welcome(frame: &mut Frame, panel: Rect, app: &App, mouse: &
             ));
         }
     }
-    if !app.notice.is_empty() {
-        lines.push((Line::from(safe(&app.notice)).yellow(), None));
-    }
-
-    let mut y = panel.y + panel.height.saturating_sub(lines.len() as u16) / 3;
+    // Reserve room for recovery instructions before adding recent paths.
+    let height = if panel.height >= 13 && panel.width >= 32 {
+        8
+    } else {
+        5.min(panel.height)
+    };
+    let gap = u16::from(panel.height >= 10);
+    let mut total = height + gap;
+    let mut rows = Vec::new();
     for (line, action) in lines {
-        if y >= panel.bottom() {
-            break;
-        }
         let width = line.width().min(panel.width.into()) as u16;
         let paragraph = Paragraph::new(line).centered().wrap(Wrap { trim: false });
-        let height = paragraph
-            .line_count(panel.width)
-            .min((panel.bottom() - y).into()) as u16;
-        if !app.help
-            && let Some(action) = action
-        {
+        let count = paragraph.line_count(panel.width).min(panel.height.into()) as u16;
+        total = total.saturating_add(count);
+        rows.push((paragraph, width, count, action));
+        if total >= panel.height {
+            break;
+        }
+    }
+    let mut y = panel.y + panel.height.saturating_sub(total) / 2;
+    render_start_options(frame, Rect { y, height, ..panel }, mouse);
+    y += height + gap;
+    for (paragraph, width, count, action) in rows {
+        let height = count.min(panel.bottom() - y);
+        if let Some(action) = action {
             let x = panel.x + panel.width / 2 - width / 2;
             mouse.regions.push((Rect::new(x, y, width, height), action));
         }

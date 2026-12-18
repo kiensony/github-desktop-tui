@@ -1102,6 +1102,43 @@ fn first_launch_offers_local_and_github_actions_without_git_status() {
     }
     assert!(draw(10, 1).contains("q quit"));
 }
+
+#[test]
+fn welcome_keeps_recovery_and_help_visible_before_long_recent_paths() {
+    let mut app = App::default();
+    app.recent.push(crate::app::Saved {
+        path: format!("/old{}\x1b", "x".repeat(90)).into(),
+        ..Default::default()
+    });
+    app.notice =
+        "Could not reopen the last repository. Choose an existing repository directory.".into();
+    let draw = |app: &App, w, h| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        format!("{}", t.backend())
+    };
+    let wide = draw(&app, 100, 18);
+    for hint in [
+        "Welcome",
+        "Could not reopen",
+        "Recent repositories",
+        "/old",
+        "\\u{1b}",
+    ] {
+        assert!(wide.contains(hint), "{hint}\n{wide}");
+    }
+    let small = draw(&app, 34, 10);
+    for hint in ["Ctrl-O", "Could not reopen", "directory.", "q quit"] {
+        assert!(small.contains(hint), "{hint}\n{small}");
+    }
+    app.help = true;
+    let help = draw(&app, 34, 10);
+    for hint in ["Ctrl-O", "Enter opens", "Esc close help"] {
+        assert!(help.contains(hint), "{hint}\n{help}");
+    }
+    assert!(!help.contains("/old"));
+}
+
 #[cfg(test)]
 #[test]
 fn account_screen_shows_active_override_and_targeted_confirmation() {
