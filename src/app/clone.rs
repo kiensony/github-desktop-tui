@@ -7,15 +7,31 @@ use std::{
     thread::JoinHandle,
 };
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ClonePage {
+    #[default]
+    Sources,
+    Repositories(String),
+    Url,
+    Enterprise,
+}
+
+/// Freeze the source shown at review, independently of any pending list refresh.
+#[derive(Clone)]
+pub enum CloneSelection {
+    Repository { host: String, name: String },
+    Url(crate::setup::CloneUrl),
+}
+
 #[derive(Default)]
 pub struct CloneDialog {
-    pub host: String,
+    pub page: ClonePage,
     pub base: PathBuf,
     pub repos: Vec<String>,
     pub listing: Option<JoinHandle<Result<Vec<String>, String>>>,
     pub filter: String,
     pub selected: usize,
-    pub source: Option<String>,
+    pub source: Option<CloneSelection>,
     pub destination: String,
     pub target: Option<PathBuf>,
     pub job: Option<CloneJob>,
@@ -97,9 +113,12 @@ impl CloneDialog {
 fn clone_requires_a_review_and_revalidates_before_start() {
     let d = tempfile::tempdir().unwrap();
     let mut panel = CloneDialog {
-        host: "github.com".into(),
+        page: ClonePage::Repositories("github.com".into()),
         base: d.path().into(),
-        source: Some("org/project".into()),
+        source: Some(CloneSelection::Repository {
+            host: "github.com".into(),
+            name: "org/project".into(),
+        }),
         destination: "clone".into(),
         ..Default::default()
     };
@@ -110,12 +129,42 @@ fn clone_requires_a_review_and_revalidates_before_start() {
     assert!(panel.job.is_none());
 }
 
+#[test]
+fn reviewed_file_url_clones_and_opens_the_selected_destination() {
+    let base = tempfile::tempdir().unwrap();
+    let repo = base.path().join("local source");
+    crate::setup::create(&repo, &[]).unwrap();
+    let url = url::Url::from_file_path(&repo).unwrap();
+    let mut panel = CloneDialog {
+        page: ClonePage::Url,
+        base: base.path().into(),
+        source: Some(CloneSelection::Url(
+            crate::setup::CloneUrl::parse(url.as_str()).unwrap(),
+        )),
+        destination: "copy with spaces".into(),
+        ..Default::default()
+    };
+    assert!(panel.start().is_err());
+    let dest = panel.resolve().unwrap();
+    panel.target = Some(dest.clone());
+    panel.start().unwrap();
+    assert!(panel.start().is_err());
+    let mut opened = None;
+    while panel.job.is_some() {
+        if let CloneUpdate::Open(path) = panel.poll() {
+            opened = Some(path);
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(opened.as_ref(), Some(&dest), "{}", panel.notice);
+    assert!(crate::git::inspect(&dest).is_ok());
+}
+
 impl CloneDialog {
     pub fn start(&mut self) -> Result<(), String> {
         use crate::setup::{CloneSource, clone_with_progress};
         use std::sync::atomic::Ordering;
-        let name = self.source.clone().ok_or("Choose a GitHub repository.")?;
-        let host = self.host.clone();
+        let selection = self.source.clone().ok_or("Choose a repository.")?;
         let dest = self.resolve()?;
         if self.job.is_some() || self.target.as_ref() != Some(&dest) {
             return Err("Review the current destination before cloning.".into());
@@ -126,11 +175,14 @@ impl CloneDialog {
         let handle = std::thread::Builder::new()
             .name("clone".into())
             .spawn(move || {
+                let source = match &selection {
+                    CloneSelection::Repository { host, name } => {
+                        CloneSource::Account { host, name }
+                    }
+                    CloneSelection::Url(url) => CloneSource::Url(url),
+                };
                 clone_with_progress(
-                    CloneSource::Account {
-                        host: &host,
-                        name: &name,
-                    },
+                    source,
                     &dest,
                     || stop.load(Ordering::Relaxed),
                     move |n| report.store(n, Ordering::Relaxed),

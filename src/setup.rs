@@ -45,7 +45,7 @@ pub fn clone_repo(
 /// Keep the exact reviewed address private and out of diagnostics.
 #[derive(Clone, PartialEq, Eq)]
 pub struct CloneUrl {
-    address: String,
+    pub(crate) address: String,
     github: bool,
     pub folder: String,
 }

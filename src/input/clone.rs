@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::{ClonePage, CloneSelection};
 
 pub(super) fn clone_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;
@@ -66,9 +67,14 @@ pub(super) fn clone_key(app: &mut App, event: KeyEvent) -> Workflow {
             panel.selected = 0;
         }
         Enter => {
-            if let Some(name) = panel.choices().get(panel.selected).map(|s| s.to_string()) {
+            if let ClonePage::Repositories(host) = &panel.page
+                && let Some(name) = panel.choices().get(panel.selected).map(|s| s.to_string())
+            {
                 panel.destination = name.rsplit('/').next().unwrap_or_default().into();
-                panel.source = Some(name);
+                panel.source = Some(CloneSelection::Repository {
+                    host: host.clone(),
+                    name,
+                });
             } else {
                 panel.notice = "Choose a repository or enter OWNER/REPO.".into();
             }

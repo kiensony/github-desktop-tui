@@ -1056,7 +1056,7 @@ fn clone_dialog_requires_name_destination_review_and_separate_confirmation() {
     assert!(matches!(send(&mut app,Char('l')),Workflow::Clone(host) if host=="github.com"));
     app.clone_dialog = Some(CloneDialog {
         base: dir.path().into(),
-        host: "github.com".into(),
+        page: crate::app::ClonePage::Repositories("github.com".into()),
         repos: vec!["demo/one".into(), "demo/two".into()],
         ..Default::default()
     });

@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::CloneDialog;
+use crate::app::{CloneDialog, ClonePage, CloneSelection};
 
 pub(super) fn render_clone(
     frame: &mut Frame,
@@ -9,8 +9,14 @@ pub(super) fn render_clone(
     mouse: &mut Mouse,
 ) {
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+    let label = match &panel.page {
+        ClonePage::Sources => "Choose a source",
+        ClonePage::Repositories(host) => host,
+        ClonePage::Url => "URL",
+        ClonePage::Enterprise => "GitHub Enterprise",
+    };
     let block = Block::bordered()
-        .title(format!(" Clone repository • {} ", safe(&panel.host)))
+        .title(format!(" Clone repository • {} ", safe(label)))
         .border_style(Style::new().cyan());
     let inner = block.inner(body);
     frame.render_widget(block, body);
@@ -33,7 +39,11 @@ pub(super) fn render_clone(
         confirmation(frame, footer, mouse, "clone and open", app.armed);
     }
     if let Some(source) = &panel.source {
-        let title = Line::from(format!("{}/{}", safe(&panel.host), safe(source))).bold();
+        let title = Line::from(match source {
+            CloneSelection::Repository { host, name } => format!("{}/{}", safe(host), safe(name)),
+            CloneSelection::Url(url) => safe(&url.address),
+        })
+        .bold();
         if let Some(target) = &panel.target {
             let mut lines = vec![
                 title,
@@ -47,7 +57,7 @@ pub(super) fn render_clone(
                 });
             } else {
                 lines.push("Create a new folder and open the default branch.".into());
-                lines.push("Uses the active saved account on this host. Only clone repositories you trust.".yellow().into());
+                lines.push("Only clone repositories you trust.".yellow().into());
             }
             frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
         } else {

@@ -370,7 +370,7 @@ fn main() -> Result<(), String> {
                                 .unwrap_or(env::current_dir()?);
                             let name = host.clone();
                             app.clone_dialog = Some(github_desktop_tui::app::CloneDialog {
-                                host,
+                                page: github_desktop_tui::app::ClonePage::Repositories(host),
                                 base,
                                 listing: Some(thread::spawn(move || {
                                     github_desktop_tui::github::owned_repositories(&name)

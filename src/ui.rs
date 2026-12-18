@@ -1440,7 +1440,7 @@ fn clone_dialog_shows_host_repository_destination_and_explicit_approval() {
     use crate::app::CloneDialog;
     let mut app = App::default();
     app.clone_dialog = Some(CloneDialog {
-        host: "github.com".into(),
+        page: crate::app::ClonePage::Repositories("github.com".into()),
         repos: vec!["org/test".into()],
         ..Default::default()
     });
@@ -1456,7 +1456,10 @@ fn clone_dialog_shows_host_repository_destination_and_explicit_approval() {
             && page.contains("github.com")
     );
     let panel = app.clone_dialog.as_mut().unwrap();
-    panel.source = Some("org/test".into());
+    panel.source = Some(crate::app::CloneSelection::Repository {
+        host: "github.com".into(),
+        name: "org/test".into(),
+    });
     panel.target = Some("/tmp/new repo".into());
     let page = draw(&app);
     for s in [

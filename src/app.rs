@@ -1,5 +1,5 @@
 mod clone;
-pub use clone::{CloneDialog, CloneJob, CloneUpdate};
+pub use clone::{CloneDialog, CloneJob, ClonePage, CloneSelection, CloneUpdate};
 mod fetch;
 mod image;
 mod models;
