@@ -49,7 +49,7 @@ fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
             'l',
             "Clone repository",
             "Clone",
-            "Download a project from GitHub",
+            "Use a GitHub account, URL or Enterprise",
         ),
         (
             'A',
@@ -115,7 +115,7 @@ pub(super) fn render_welcome(frame: &mut Frame, panel: Rect, app: &App, mouse: &
             "Type or paste a folder path.".into(),
             "Arrows browse. Enter opens.".into(),
             Line::default(),
-            "l clones from GitHub.".into(),
+            "l opens the clone options.".into(),
             "A opens GitHub accounts.".into(),
             "p opens Preferences.".into(),
         ])

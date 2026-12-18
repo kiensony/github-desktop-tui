@@ -89,7 +89,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
         &[
             ("GitHub accounts…", "A", Global('A')),
             ("Check current identity", "", Command("whoami")),
-            ("My GitHub repositories…", "l", Global('l')),
+            ("Clone repository…", "l", Global('l')),
         ],
     ),
     (

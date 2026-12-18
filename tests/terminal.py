@@ -283,12 +283,21 @@ case "$*" in
       test -f changes.txt && grep -q '+editor-test' changes.txt || exit 3
       echo 'Generate sample change' ;;
   "repo list --limit 200 --json nameWithOwner --jq .[].nameWithOwner")
-    echo demo/test-project ;;
+    test -z "$GH_TOKEN$GH_ENTERPRISE_TOKEN" || exit 2
+    case "$GH_HOST" in
+      github.com) echo demo/test-project ;;
+      enterprise.invalid) echo team/enterprise-project ;;
+      *) exit 1 ;;
+    esac ;;
   "repo clone demo/test-project "*)
     test "$GH_HOST" = "github.com" && git init -q -b cloned-default "$4" ;;
+  "repo clone team/enterprise-project "*)
+    test "$GH_HOST" = enterprise.invalid && test -z "$GH_TOKEN$GH_ENTERPRISE_TOKEN" &&
+      git init -q -b enterprise-default "$4" ;;
   "auth status --help") echo '--no-refresh' ;;
   "auth status --no-refresh")
-      printf '  ✓ Logged in to github.com account demo-user (keyring)\\n  - Active account: true\\n  - Token: OMIT\\n' >&2 ;;
+      printf '  ✓ Logged in to github.com account demo-user (keyring)\\n  - Active account: true\\n  - Token: OMIT\\n' >&2
+      printf '  ✓ Logged in to enterprise.invalid account team-user (keyring)\\n  - Active account: true\\n' >&2 ;;
   "auth login --hostname github.com --web") test -t 0 && test -z "$GH_TOKEN" ;;
   "auth switch --hostname github.com --user demo-user") ;;
   "auth logout --help") echo '--no-revoke' ;;
@@ -409,16 +418,40 @@ esac
     assert before_ai == snapshot()
     with tempfile.TemporaryDirectory() as outside:
         session([(b"", b"No repository"), (click(2, 0), b"Clone repository"),
-                 (click(8, 3), b"demo/test-project"), (click(20, 5), b"New folder"),
+                 (click(8, 3), b"GitHub Enterprise"), (click(32, 8), b"demo/test-project"),
+                 (click(20, 5), b"New folder"), (click(82, 9), b"Use this folder"),
+                 (click(26, 6), b"Clone destination"),
                  (click(29, 18), b"Ctrl-Y clone"), (click(103, 23), b"cloned-default")],
                 cwd=outside)
         assert (Path(outside) / "test-project" / ".git").is_dir()
-        session([(b"", b"No repository"), (b"m", b"Ctrl-O"), (b"j\r", b"demo/test-project"),
-                 (b"\r", b"New folder"), (b"\x15new folder\r", b"Ctrl-Y clone"),
+        session([(b"", b"No repository"), (b"m", b"Ctrl-O"), (b"j\r", b"GitHub Enterprise"),
+                 (b"\r", b"demo/test-project"), (b"\r", b"New folder"), (b"new folder\r", b"Ctrl-Y clone"),
                  (b"\x19", b"cloned-default")], cwd=outside)
         assert (Path(outside) / "new folder" / ".git").is_dir()
-        session([(b"", b"No repository"), (b"l", b"demo/test-project"), (b"\r", b"New folder"),
-                 (b"\x15new folder\r", b"occupied"), (b"\x1b", b"Search"), (b"\x1b", b"No repository")], cwd=outside)
+        session([(b"", b"No repository"), (b"l", b"GitHub Enterprise"), (b"1", b"demo/test-project"),
+                 (b"\r", b"New folder"), (b"\x15new folder\r", b"occupied"), (b"\x1b", b"Search"),
+                 (b"\x1b", b"GitHub Enterprise"), (b"\x1b", b"No repository")], cwd=outside)
+        # Use a real local Git transport and choose a different parent folder.
+        parent = Path(outside) / "project group"
+        parent.mkdir()
+        session([(b"", b"No repository"), (b"l", b"GitHub Enterprise"), (click(32, 11), b"Repository URL"),
+                 (b"\x1b[200~https://user@code.invalid/repo\x1b[201~", b"without credentials"),
+                 (b"\x1b[200~" + repo.as_uri().encode() + b"\x1b[201~\r", b"Clone destination"),
+                 (b"local copy\x0f", b"Choose parent folder"), (b"project group\r", b"Use this folder"),
+                 (b"\r", b"Clone destination"), (b"\r", b"Ctrl-Y clone"), (b"\x19", b"Changes")], cwd=outside)
+        local = parent / "local copy"
+        assert (local / ".git").is_dir()
+        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=local, env=env) == git("rev-parse", "HEAD")
+        # The selected Enterprise host binds both the list and the reviewed clone.
+        env["GH_ENTERPRISE_TOKEN"] = "synthetic-override"
+        checkout = parent / "enterprise copy"
+        session([(b"", b"No repository"), (b"l", b"GitHub Enterprise"), (click(32, 14), b"enterprise.invalid"),
+                 (b"\r", b"team/enterprise-project"), (b"\r", b"Clone destination"),
+                 (b"\t", b"Choose parent folder"), (b"\x1b", b"New folder"),
+                 (b"\x1b[200~" + os.fsencode(checkout) + b"\x1b[201~\r", b"enterprise.invalid/team/enterprise-project"),
+                 (b"\x19", b"enterprise-default")], cwd=outside)
+        assert (checkout / ".git").is_dir()
+        env.pop("GH_ENTERPRISE_TOKEN")
         env["GH_TOKEN"] = "synthetic-override"
         session([(b"", b"No repository"), (b"A", b"demo-user"), (b"\r", b"Ctrl-Y"),
                  (b"\x19", b"Account updated"), (b"\x1b", b"No repository")], cwd=outside, handoffs=1)

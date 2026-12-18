@@ -483,7 +483,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Stay;
     }
     match code {
-        Char('l') => return Clone(ClonePage::Repositories("github.com".into())),
+        Char('l') => return Clone(ClonePage::Sources),
         Char('p') => return Command("preferences".into()),
         Char('A') => {
             app.accounts = Some(Default::default());
@@ -1195,9 +1195,10 @@ fn clone_dialog_requires_name_destination_review_and_separate_confirmation() {
     let mut app = App::default();
     let dir = tempfile::tempdir().unwrap();
     let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
-    assert!(
-        matches!(send(&mut app,Char('l')),Workflow::Clone(ClonePage::Repositories(host)) if host=="github.com")
-    );
+    assert!(matches!(
+        send(&mut app, Char('l')),
+        Workflow::Clone(ClonePage::Sources)
+    ));
     app.clone_dialog = Some(CloneDialog {
         base: dir.path().into(),
         page: crate::app::ClonePage::Repositories("github.com".into()),
@@ -1223,6 +1224,8 @@ fn clone_dialog_requires_name_destination_review_and_separate_confirmation() {
     ));
     send(&mut app, Esc);
     send(&mut app, Esc);
+    send(&mut app, Esc);
+    assert_eq!(app.clone_dialog.as_ref().unwrap().page, ClonePage::Sources);
     send(&mut app, Esc);
     assert!(app.clone_dialog.is_none());
     assert!(!dir.path().join("new folder").exists());
