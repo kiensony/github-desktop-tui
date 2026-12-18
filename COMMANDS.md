@@ -30,6 +30,10 @@ Left and Right pan long lines. Home resets the view.
 
 ## Top menu and welcome screen
 
+Run github-desktop-tui without a path to reopen the last repository.
+On first launch, or if that repository is unavailable, choose a repository
+from the welcome screen. Run github-desktop-tui . to open the current worktree.
+
 Press m or F10, then Left or Right for a menu and Up or Down for an action.
 Enter selects. Escape cancels. Alt plus a menu initial also works in terminals
 that support it. Disabled entries require an open repository.

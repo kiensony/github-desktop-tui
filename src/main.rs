@@ -31,11 +31,15 @@ fn size_check_due(last: &mut Instant, now: Instant, immediate: bool) -> bool {
 
 fn main() -> Result<(), String> {
     let mut args = env::args_os().skip(1);
-    let path = args.next().unwrap_or_else(|| ".".into());
+    let argument = args.next();
+    let resume = argument.is_none();
+    let path = argument.unwrap_or_else(|| ".".into());
     if path == "--help" || path == "-h" {
         println!(
             "github-desktop-tui [WORKTREE]\n  --clone OWNER/NAME NEW_DIR\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n\
-             \nRun without a worktree to use the welcome screen.\n\
+             \nWith no path, reopen the last repository or show the welcome screen.\n\
+             Use github-desktop-tui . to open the current worktree.\n\
+             Set GDT_NO_RECENTS=1 to disable history and automatic reopening.\n\
              m or F10 menu   o open repository   l clone from GitHub   A accounts   p preferences\n\
              {}\n\
              Ctrl-S reviews a draft. Ctrl-Y confirms the displayed action. Esc cancels.\n\
@@ -101,6 +105,7 @@ fn main() -> Result<(), String> {
         return Err("Run in an interactive terminal.".into());
     }
     let mut app = App::default();
+    app.plain = env::var_os("NO_COLOR").is_some();
     app.models_file = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -130,15 +135,24 @@ fn main() -> Result<(), String> {
             app.notice = e;
         }
     };
-    let initial = match app.open_repository(&path) {
-        Ok(req) => {
-            remember(&mut app);
+    let target = if resume {
+        app.recent.first().map(|repo| repo.path.clone())
+    } else {
+        Some(path.clone())
+    };
+    let initial = match target.as_deref().map(|dir| app.open_repository(dir)) {
+        None => None,
+        Some(Ok(req)) => {
+            if !resume {
+                remember(&mut app);
+            }
             req
         }
-        Err(e) if setup => return Err(e),
-        Err(e) => {
-            app.plain = env::var_os("NO_COLOR").is_some();
-            if !e.contains("Open a Git repository") {
+        Some(Err(e)) if setup => return Err(e),
+        Some(Err(e)) => {
+            if resume {
+                app.notice = format!("Could not reopen the last repository. {e}");
+            } else if !e.contains("Open a Git repository") {
                 app.notice = e;
             }
             None

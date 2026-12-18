@@ -26,9 +26,9 @@ limitations.
 
 ### First checkpoint — repository status
 
-- [x] **TUI** Open the current directory or a supplied path, including a subdirectory of a worktree.
+- [x] **TUI** Open an explicit path or `.`, including a subdirectory of a worktree.
 - [x] Explain how to recover when Git is missing or the path is outside a repository.
-- [x] **TUI** Launch outside a worktree and open a folder or recent repository with Ctrl-O.
+- [x] **TUI** Reopen the last repository by default. Offer a welcome screen with Ctrl-O on first launch or if reopening fails.
 - [x] **TUI** Navigate the desktop menu bar with F10, arrows, Enter and Escape.
 - [x] **TUI** Click menus, repository controls, file checkboxes, dialogs and draft actions. Scroll with the wheel and confirm writes with a deliberate click.
 - [x] **TUI** Resize the file list and patch by dragging the divider or using the keyboard. Keep the choice across repository switches.

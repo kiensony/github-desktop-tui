@@ -41,11 +41,11 @@ with tempfile.TemporaryDirectory() as directory:
     git("add", "partial")
     git("commit", "-qm", "initial")
 
-    def session(keys, cwd=repo, handoffs=0):
+    def session(keys, cwd=repo, handoffs=0, args=(".",)):
         master, slave = pty.openpty()
         termios.tcsetwinsize(slave, (24, 110))
         before = termios.tcgetattr(slave)
-        process = subprocess.Popen([binary], stdin=slave, stdout=slave, stderr=slave, cwd=cwd, env=env)
+        process = subprocess.Popen([binary, *args], stdin=slave, stdout=slave, stderr=slave, cwd=cwd, env=env)
         # Ratatui redraws only changed cells. An unchanged letter in a
         # marker may not be sent twice. Reconstruct the rows between frames.
         screen = [[" "] * 110 for _ in range(24)]
@@ -115,6 +115,34 @@ with tempfile.TemporaryDirectory() as directory:
             os.close(slave)
             os.close(master)
 
+    # With no argument, even a launch inside Git starts at Welcome until
+    # the user has opened a repository. Cancelling the picker saves nothing.
+    history = Path(state.name) / "github-desktop-tui" / "repositories"
+    session([(b"", b"No repository"), (b"o", b"This folder"),
+             (b"\x1b", b"No repository")], args=())
+    assert not history.exists()
+    session([(b"", b"No repository"), (b"\x0f", b"This folder"), (b"\r", b"main")], args=())
+    with tempfile.TemporaryDirectory(prefix="last opened ") as other:
+        subprocess.run(["git", "init", "-q", "-b", "last-project"], cwd=other, env=env, check=True)
+        session([(b"", b"main"), (b"o", b"Recent"),
+                 (b"\x1b[200~" + os.fsencode(other) + b"\x1b[201~\r", b"last-project")], args=())
+        # Resume from a different working tree, with fresh status and patch.
+        (Path(other) / "new").write_text("restored preview\n")
+        session([(b"", b"restored preview")], args=())
+        saved = history.read_bytes()
+        env["GDT_NO_RECENTS"] = "1"
+        session([(b"", b"No repository")], args=())
+        session([(b"", b"main")], args=(".",))
+        env.pop("GDT_NO_RECENTS")
+        assert history.read_bytes() == saved
+        # An explicit path, including '.', wins over the last project.
+        session([(b"", b"main")], args=(".",))
+        session([(b"", b"main")], cwd=other, args=())
+        session([(b"", b"last-project")], args=(other,))
+    # Missing worktrees leave the list intact and allow manual recovery.
+    session([(b"", b"Could not reopen"), (b"o", b"Recent"), (b"\x1b", b"No repository")], args=())
+    assert history.read_bytes() == saved
+    session([(b"", b"No repository"), (b"o", b"Recent"), (b"\x1b[B\r", b"main")], args=())
     session([(b"", b"clean")])
     env["GDT_NO_MOUSE"] = "1"
     # Even if a relay still reports clicks, the editor must stay closed.
@@ -149,7 +177,7 @@ with tempfile.TemporaryDirectory() as directory:
                  (click(12, 5), b"main"), (b"o", b"Enter open"),
                  (click(3, 23), b"Changes")])
     with tempfile.TemporaryDirectory() as outside:
-        session([(b"", b"No repository"), (b"o", b"Recent"), (b"\r", b"main")], cwd=outside)
+        session([(b"", b"main"), (b"o", b"Recent"), (b"\r", b"main")], cwd=outside, args=())
         session([(b"", b"No repository"), (b"o", b"Open repository"), (b"\x1b", b"No repository")], cwd=outside)
     file.write_text("index-only\n")
     git("add", "partial")

@@ -6,17 +6,23 @@ Local Git workflows work offline. GitHub accounts and AI drafts are optional.
 
 ## Run
 
-Install stable Rust and Git. From this project, launch the app with either
-command.
+Install stable Rust and Git. From this project, run the app with Cargo.
 
 ```sh
 cargo run --locked
+cargo run --locked -- .
 cargo run --locked -- /path/to/worktree
 ```
 
 To run it from any folder, use `cargo install --locked --path .` and then
-`github-desktop-tui`. The app opens the containing worktree, or shows a
-welcome screen when started outside Git.
+`github-desktop-tui`. On first launch, press **o** on the welcome screen
+to open a local repository or **l** to clone one. Later launches without
+a path reopen the last repository you viewed, even from another folder.
+If that repository is unavailable, the welcome screen lets you choose
+another one.
+
+Pass a path to choose a different worktree. Use `github-desktop-tui .` to
+open the repository containing the current directory.
 
 ## Start here
 
@@ -181,7 +187,8 @@ URL. Press q during a command-line transfer to cancel.
 - The app keeps the last 32 paths in a private file under
   `$XDG_STATE_HOME/github-desktop-tui/repositories` or
   `~/.local/state/github-desktop-tui/repositories`. Set `GDT_NO_RECENTS=1`
-  to skip reading and writing that file. Drafts, checks, aliases, groups
+  to skip reading and writing that file and start at the welcome screen
+  when you omit the path. Drafts, checks, aliases, groups
   and background fetch choices stay in memory for the session.
 - Live hosted workflows still need verification with an authorized account.
   See [verification notes](HANDOFF.md), the [project map](CODEBASE.md),

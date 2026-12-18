@@ -27,6 +27,10 @@ fn help_explains_launch_and_desktop_shortcuts_without_opening_git() {
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
     for term in [
+        "last repository",
+        "welcome screen",
+        "github-desktop-tui .",
+        "GDT_NO_RECENTS=1",
         "F10",
         "open repository",
         "clone",
