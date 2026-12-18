@@ -669,6 +669,43 @@ mod tests {
     }
 
     #[test]
+    fn compact_welcome_bar_only_binds_complete_shortcuts() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        for width in [34, 32, 26, 18] {
+            let mut t = Terminal::new(TestBackend::new(width, 10)).unwrap();
+            t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+            let bar: String = (0..width)
+                .map(|x| t.backend().buffer()[(x, 0)].symbol())
+                .collect();
+            let click = |column| MouseEvent {
+                kind: Down(MouseButton::Left),
+                column,
+                row: 0,
+                modifiers: KeyModifiers::NONE,
+            };
+            for (label, key, visible) in [
+                ("F10", 'm', true),
+                ("o Open", 'o', width >= 26),
+                ("A Accounts", 'A', width >= 32),
+            ] {
+                assert_eq!(bar.contains(label), visible, "{bar}");
+                if let Some(x) = bar.find(label) {
+                    assert!(
+                        matches!(mouse.event(&mut app, click(x as u16)), Response::Key(k) if k.code == KeyCode::Char(key))
+                    );
+                }
+            }
+            if width < 32 {
+                assert!(matches!(
+                    mouse.event(&mut app, click(width - 1)),
+                    Response::Ignore
+                ));
+            }
+        }
+    }
+
+    #[test]
     fn first_launch_action_labels_use_their_displayed_shortcuts() {
         let mut app = App::default();
         let mut mouse = Mouse::default();

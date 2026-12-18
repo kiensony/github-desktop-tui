@@ -267,18 +267,25 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         bind_tab(3, label.len() as u16, Target::Menu(column));
         bind_tab(3 + label.len() as u16, 3, Target::Key(Right));
         tabs.push(Span::styled(format!(" ‹ {label} › "), focus));
+    } else if modal {
+        tabs.push(Span::styled(" GitHub Desktop TUI", base));
     } else {
-        bind_tab(0, 14, Target::Key(Char('m')));
-        bind_tab(15, 7, Target::Key(Char('o')));
-        bind_tab(24, 11, Target::Key(Char('A')));
-        tabs.push(Span::styled(
-            if modal {
-                " GitHub Desktop TUI"
-            } else {
-                " m / F10 Menu   o Open   A Accounts"
-            },
-            base,
-        ));
+        let menu = match width {
+            34.. => " m / F10 Menu ",
+            12.. => " m/F10 Menu ",
+            7.. => " m/F10 ",
+            _ => "m",
+        };
+        let mut x = 0;
+        for (key, label) in [('m', menu), ('o', " o Open "), ('A', " A Accounts ")] {
+            let span = label.len() as u16;
+            if x + span > bar.width {
+                break;
+            }
+            bind_tab(x, span, Target::Key(Char(key)));
+            tabs.push(Span::styled(label, base));
+            x += span;
+        }
     }
     frame.render_widget(Paragraph::new(Line::from(tabs)).style(base), bar);
     if let Some(hover) = mouse.hover {
