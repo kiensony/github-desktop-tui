@@ -1441,7 +1441,7 @@ fn clone_dialog_shows_host_repository_destination_and_explicit_approval() {
     let mut app = App::default();
     app.clone_dialog = Some(CloneDialog {
         page: crate::app::ClonePage::Repositories("github.com".into()),
-        repos: vec!["org/test".into()],
+        items: vec!["org/test".into()],
         ..Default::default()
     });
     let draw = |a: &App| {

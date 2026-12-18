@@ -2,7 +2,7 @@ mod clone;
 pub mod menu;
 pub mod mouse;
 mod preferences;
-use crate::app::{Action, App};
+use crate::app::{Action, App, ClonePage};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 pub use menu::menu_event;
 
@@ -217,7 +217,7 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
 pub enum Workflow {
     AddModel,
     SaveModel(crate::app::ModelChange),
-    Clone(String),
+    Clone(ClonePage),
     StartClone,
     Accounts(Option<crate::github::accounts::AuthChange>),
     Browse(std::path::PathBuf),
@@ -483,7 +483,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Stay;
     }
     match code {
-        Char('l') => return Clone("github.com".into()),
+        Char('l') => return Clone(ClonePage::Repositories("github.com".into())),
         Char('p') => return Command("preferences".into()),
         Char('A') => {
             app.accounts = Some(Default::default());
@@ -957,7 +957,7 @@ fn account_key(app: &mut App, event: KeyEvent) -> Workflow {
                 .map(|account| account.host.clone())
                 .unwrap_or_else(|| "github.com".into());
             app.accounts = None;
-            return Clone(host);
+            return Clone(ClonePage::Repositories(host));
         }
         Char('e') => panel.enterprise = Some(String::new()),
         Char('l') => panel.pending = Some(AuthChange::Login("github.com".into())),
@@ -1053,11 +1053,13 @@ fn clone_dialog_requires_name_destination_review_and_separate_confirmation() {
     let mut app = App::default();
     let dir = tempfile::tempdir().unwrap();
     let send = |a: &mut App, k| workflow_key(a, KeyEvent::from(k));
-    assert!(matches!(send(&mut app,Char('l')),Workflow::Clone(host) if host=="github.com"));
+    assert!(
+        matches!(send(&mut app,Char('l')),Workflow::Clone(ClonePage::Repositories(host)) if host=="github.com")
+    );
     app.clone_dialog = Some(CloneDialog {
         base: dir.path().into(),
         page: crate::app::ClonePage::Repositories("github.com".into()),
-        repos: vec!["demo/one".into(), "demo/two".into()],
+        items: vec!["demo/one".into(), "demo/two".into()],
         ..Default::default()
     });
     paste(&mut app, "https://bad@example.invalid/name");

@@ -138,7 +138,7 @@ esac
     );
 }
 
-/// Called on demand from the Accounts screen, never during local navigation.
+/// Called on demand from Accounts or the Enterprise clone screen.
 pub fn identities() -> Result<Vec<Account>, String> {
     let help = auth_command(&["auth", "status", "--help"])
         .output()

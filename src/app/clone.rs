@@ -27,7 +27,7 @@ pub enum CloneSelection {
 pub struct CloneDialog {
     pub page: ClonePage,
     pub base: PathBuf,
-    pub repos: Vec<String>,
+    pub items: Vec<String>,
     pub listing: Option<JoinHandle<Result<Vec<String>, String>>>,
     pub filter: String,
     pub selected: usize,
@@ -45,7 +45,104 @@ pub struct CloneJob {
     pub shown: u8,
 }
 
+#[cfg(test)]
+#[test]
+fn clone_pages_discover_only_active_enterprise_hosts_on_demand() {
+    use std::os::unix::fs::PermissionsExt;
+    if std::env::var_os("GDT_TEST_CLONE_PAGES").is_some() {
+        for page in [ClonePage::Sources, ClonePage::Url] {
+            let panel = CloneDialog::new(page, "parent".into());
+            assert!(panel.listing.is_none());
+            assert_eq!(panel.base, Path::new("parent"));
+        }
+        for (page, expected) in [
+            (ClonePage::Enterprise, "company.invalid"),
+            (
+                ClonePage::Repositories("company.invalid".into()),
+                "team/kit",
+            ),
+        ] {
+            let mut panel = CloneDialog::new(page, "parent".into());
+            assert!(panel.listing.is_some());
+            while panel.listing.is_some() {
+                panel.poll();
+                std::thread::yield_now();
+            }
+            assert_eq!(panel.choices(), [expected], "{}", panel.notice);
+        }
+        return;
+    }
+    let bin = tempfile::tempdir().unwrap();
+    let gh = bin.path().join("gh");
+    std::fs::write(
+        &gh,
+        r#"#!/bin/sh
+test -z "$GH_TOKEN" || exit 1
+case "$*" in
+  "auth status --help") echo --no-refresh ;;
+  "auth status --no-refresh")
+    echo 'Logged in to github.com as user'
+    echo 'Logged in to another.invalid account user'
+    echo 'Active account: false'
+    echo 'Logged in to company.invalid as user'
+    echo 'Logged in to COMPANY.invalid as user'
+    echo 'Logged in to bad..host as user' ;;
+  "repo list "*) test "$GH_HOST" = company.invalid && echo team/kit ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .env("PATH", bin.path())
+        .env("GH_TOKEN", "override")
+        .env("GDT_TEST_CLONE_PAGES", "1")
+        .arg("clone_pages_discover")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+}
+
 impl CloneDialog {
+    /// Each page owns its lookup. Going back drops the handle, so a late
+    /// result cannot replace the next page's choices.
+    pub fn new(page: ClonePage, base: PathBuf) -> Self {
+        use crate::github::{
+            accounts::{AuthChange, identities},
+            owned_repositories,
+        };
+        let mut panel = Self {
+            page,
+            base,
+            ..Self::default()
+        };
+        let worker = std::thread::Builder::new().name("clone-list".into());
+        let lookup = match &panel.page {
+            ClonePage::Sources | ClonePage::Url => return panel,
+            ClonePage::Repositories(host) => {
+                let host = host.clone();
+                worker.spawn(move || owned_repositories(&host))
+            }
+            ClonePage::Enterprise => worker.spawn(|| {
+                let mut hosts: Vec<_> = identities()?
+                    .into_iter()
+                    .filter(|a| a.active && !a.host.eq_ignore_ascii_case("github.com"))
+                    .map(|a| a.host.to_ascii_lowercase())
+                    .filter(|h| AuthChange::Login(h.clone()).args().is_ok())
+                    .collect();
+                hosts.sort();
+                hosts.dedup();
+                Ok(hosts)
+            }),
+        };
+        match lookup {
+            Ok(handle) => panel.listing = Some(handle),
+            Err(_) => panel.notice = "List unavailable. Enter a value manually.".into(),
+        }
+        panel
+    }
+
     pub fn resolve(&self) -> Result<PathBuf, String> {
         if self.destination.is_empty() {
             return Err("Choose a new directory.".into());
@@ -73,7 +170,7 @@ impl CloneDialog {
 fn clone_choices_filter_owned_repos_and_allow_direct_names() {
     let mut panel = CloneDialog {
         page: ClonePage::Repositories("github.com".into()),
-        repos: vec!["org/AppPlus".into(), "org/App".into(), "org/doc".into()],
+        items: vec!["org/AppPlus".into(), "org/App".into(), "org/doc".into()],
         filter: "APP".into(),
         ..Default::default()
     };
@@ -90,7 +187,7 @@ fn clone_choices_filter_owned_repos_and_allow_direct_names() {
 fn enterprise_choices_accept_only_hostnames_and_keep_saved_matches() {
     let mut panel = CloneDialog {
         page: ClonePage::Enterprise,
-        repos: vec!["work.example".into(), "code.work.example".into()],
+        items: vec!["work.example".into(), "code.work.example".into()],
         ..Default::default()
     };
     assert_eq!(panel.choices(), ["work.example", "code.work.example"]);
@@ -130,7 +227,7 @@ impl CloneDialog {
             ClonePage::Sources | ClonePage::Url => return Vec::new(),
         };
         let mut names: Vec<_> = self
-            .repos
+            .items
             .iter()
             .map(String::as_str)
             .filter(|name| name.to_ascii_lowercase().contains(&query))
@@ -289,7 +386,7 @@ impl CloneDialog {
                 .join()
                 .unwrap_or_else(|_| Err("Repository list unavailable.".into()))
             {
-                Ok(list) => self.repos = list,
+                Ok(list) => self.items = list,
                 Err(e) if self.source.is_none() => self.notice = e,
                 _ => {}
             }

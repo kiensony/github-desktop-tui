@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::{ClonePage, CloneSelection};
+use crate::app::CloneSelection;
 
 pub(super) fn clone_key(app: &mut App, event: KeyEvent) -> Workflow {
     use Workflow::*;

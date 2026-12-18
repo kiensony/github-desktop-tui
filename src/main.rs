@@ -1,6 +1,6 @@
 use crossterm::event::{self, Event, KeyEventKind};
 use github_desktop_tui::{
-    app::{Action, App, Request},
+    app::{Action, App, CloneDialog, Request},
     git::{diff::patch, inspect},
     input::{
         Intent, Workflow, capture, key,
@@ -361,22 +361,15 @@ fn main() -> Result<(), String> {
                                 panel.notice = e;
                             }
                         }
-                        Workflow::Clone(host) => {
+                        Workflow::Clone(page) => {
                             let base = app
-                                .root
-                                .parent()
-                                .map(PathBuf::from)
+                                .clone_dialog
+                                .take()
+                                .map(|panel| panel.base)
+                                .or_else(|| app.root.parent().map(PathBuf::from))
                                 .or_else(|| path.canonicalize().ok().filter(|p| p.is_dir()))
                                 .unwrap_or(env::current_dir()?);
-                            let name = host.clone();
-                            app.clone_dialog = Some(github_desktop_tui::app::CloneDialog {
-                                page: github_desktop_tui::app::ClonePage::Repositories(host),
-                                base,
-                                listing: Some(thread::spawn(move || {
-                                    github_desktop_tui::github::owned_repositories(&name)
-                                })),
-                                ..Default::default()
-                            });
+                            app.clone_dialog = Some(CloneDialog::new(page, base));
                         }
                         Workflow::StartClone => {
                             let size = terminal.size()?;
