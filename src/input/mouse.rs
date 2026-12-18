@@ -669,6 +669,41 @@ mod tests {
     }
 
     #[test]
+    fn first_launch_action_labels_use_their_displayed_shortcuts() {
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        for (width, height) in [(100, 22), (34, 10)] {
+            let mut t = Terminal::new(TestBackend::new(width, height)).unwrap();
+            t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+            for (label, key) in [
+                ("Open repository", 'o'),
+                ("Clone repository", 'l'),
+                ("GitHub accounts", 'A'),
+                ("Preferences", 'p'),
+            ] {
+                let (column, row) = (1..height - 1)
+                    .find_map(|y| {
+                        let line: String = (0..width)
+                            .map(|x| t.backend().buffer()[(x, y)].symbol())
+                            .collect();
+                        line.find(label)
+                            .map(|i| (line[..i].chars().count() as u16, y))
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label} at {width}×{height}"));
+                let event = MouseEvent {
+                    kind: Down(MouseButton::Left),
+                    column,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                };
+                assert!(
+                    matches!(mouse.event(&mut app, event), Response::Key(k) if k.code == KeyCode::Char(key))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn welcome_buttons_and_wrapped_paths_open_the_visible_choice() {
         use crate::app::Saved;
         let mut app = App::default();

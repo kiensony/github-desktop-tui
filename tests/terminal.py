@@ -118,10 +118,11 @@ with tempfile.TemporaryDirectory() as directory:
     # With no argument, even a launch inside Git starts at Welcome until
     # the user has opened a repository. Cancelling the picker saves nothing.
     history = Path(state.name) / "github-desktop-tui" / "repositories"
-    session([(b"", b"No repository"), (b"o", b"This folder"),
-             (b"\x1b", b"No repository")], args=())
+    session([(b"", b"Welcome to GitHub Desktop TUI"), (b"o", b"This folder"),
+             (b"\x1b", b"Welcome"), (b"resize", b"Clone repository"),
+             (b"p", b"AI models"), (b"\x1b", b"Welcome")], args=())
     assert not history.exists()
-    session([(b"", b"No repository"), (b"\x0f", b"This folder"), (b"\r", b"main")], args=())
+    session([(b"", b"Welcome"), (b"\x0f", b"This folder"), (b"\r", b"main")], args=())
     with tempfile.TemporaryDirectory(prefix="last opened ") as other:
         subprocess.run(["git", "init", "-q", "-b", "last-project"], cwd=other, env=env, check=True)
         session([(b"", b"main"), (b"o", b"Recent"),
@@ -131,7 +132,7 @@ with tempfile.TemporaryDirectory() as directory:
         session([(b"", b"restored preview")], args=())
         saved = history.read_bytes()
         env["GDT_NO_RECENTS"] = "1"
-        session([(b"", b"No repository")], args=())
+        session([(b"", b"Welcome")], args=())
         session([(b"", b"main")], args=(".",))
         env.pop("GDT_NO_RECENTS")
         assert history.read_bytes() == saved

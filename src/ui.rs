@@ -1066,13 +1066,41 @@ fn picker_shows_recent_worktrees_folders_and_path_errors_at_small_sizes() {
 
 #[cfg(test)]
 #[test]
-fn welcome_offers_repository_open_without_git_status() {
-    let mut t = Terminal::new(ratatui::backend::TestBackend::new(76, 14)).unwrap();
-    t.draw(|f| render(f, &App::default())).unwrap();
-    let text = format!("{}", t.backend());
-    for s in ["No repository", "Open repository", "Ctrl-O", "q quit"] {
-        assert!(text.contains(s), "{s}");
+fn first_launch_offers_local_and_github_actions_without_git_status() {
+    let draw = |w, h| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, &App::default())).unwrap();
+        format!("{}", t.backend())
+    };
+    for (w, h) in [(110, 24), (76, 14), (34, 10)] {
+        let text = draw(w, h);
+        for s in [
+            "Welcome to GitHub Desktop TUI",
+            "Open repository",
+            "Ctrl-O",
+            "Clone repository",
+            "GitHub accounts",
+            "Preferences",
+            "q quit",
+        ] {
+            assert!(text.contains(s), "{w}×{h} missing {s}\n{text}");
+        }
+        assert!(!text.contains("Recent repositories"));
     }
+    let wide = draw(110, 24);
+    assert!(wide.contains("paste a path") && wide.contains("without signing in"));
+    let small = draw(16, 6);
+    for label in [
+        "Welcome",
+        "Open",
+        "Clone",
+        "Accounts",
+        "Preferences",
+        "q quit",
+    ] {
+        assert!(small.contains(label), "{small}");
+    }
+    assert!(draw(10, 1).contains("q quit"));
 }
 #[cfg(test)]
 #[test]
