@@ -294,6 +294,10 @@ case "$*" in
   "repo clone team/enterprise-project "*)
     test "$GH_HOST" = enterprise.invalid && test -z "$GH_TOKEN$GH_ENTERPRISE_TOKEN" &&
       git init -q -b enterprise-default "$4" ;;
+  "repo clone https://github.com/demo/slow.git "*)
+    test -z "$GH_HOST$GH_TOKEN" || exit 2
+    printf 'Receiving objects 42%%\\r' >&2
+    exec sleep 15 ;;
   "auth status --help") echo '--no-refresh' ;;
   "auth status --no-refresh")
       printf '  ✓ Logged in to github.com account demo-user (keyring)\\n  - Active account: true\\n  - Token: OMIT\\n' >&2
@@ -434,9 +438,13 @@ esac
         # Use a real local Git transport and choose a different parent folder.
         parent = Path(outside) / "project group"
         parent.mkdir()
+        missing = (Path(outside) / "missing source").as_uri().encode()
         session([(b"", b"No repository"), (b"l", b"GitHub Enterprise"), (click(32, 11), b"Repository URL"),
                  (b"\x1b[200~https://user@code.invalid/repo\x1b[201~", b"without credentials"),
-                 (b"\x1b[200~" + repo.as_uri().encode() + b"\x1b[201~\r", b"Clone destination"),
+                 (b"\x1b[200~" + missing + b"\x1b[201~\r", b"Clone destination"),
+                 (b"missing copy\r", b"Ctrl-Y clone"), (b"\x19", b"Clone failed"),
+                 (b"\x1b", b"Repository URL"),
+                 (b"\x15\x1b[200~" + repo.as_uri().encode() + b"\x1b[201~\r", b"Clone destination"),
                  (b"local copy\x0f", b"Choose parent folder"), (b"project group\r", b"Use this folder"),
                  (b"\r", b"Clone destination"), (b"\r", b"Ctrl-Y clone"), (b"\x19", b"Changes")], cwd=outside)
         local = parent / "local copy"
@@ -452,6 +460,22 @@ esac
                  (b"\x19", b"enterprise-default")], cwd=outside)
         assert (checkout / ".git").is_dir()
         env.pop("GH_ENTERPRISE_TOKEN")
+        session([(b"", b"enterprise-default")], cwd=outside, args=())
+        # A custom host can use an explicit repository when listing fails.
+        session([(b"", b"No repository"), (b"l3", b"Hostname"),
+                 (b"manual.invalid\r", b"Cannot list"), (b"team/kit\r", b"manual.invalid/team/kit"),
+                 (b"\t", b"Use this folder"), (b"missing folder\r", b"Folder not found"),
+                 (b"\x1b", b"Clone destination"), (b"\x1b", b"Search"),
+                 (b"\x1b", b"Hostname"), (b"\x1b", b"GitHub account"), (b"\x1b", b"No repository")],
+                cwd=outside)
+        # Cancel an active URL clone and keep the last opened worktree.
+        session([(b"", b"No repository"), (b"l2", b"Repository URL"),
+                 (b"https://github.com/demo/slow.git\r", b"Clone destination"),
+                 (b"\r", b"Ctrl-Y clone"), (b"\x19", b"phase 42%"), (b"\x1b", b"Clone cancelled"),
+                 (b"\x1b", b"Repository URL"), (b"\x1b", b"GitHub account"), (b"\x1b", b"No repository")],
+                cwd=outside)
+        session([(b"", b"enterprise-default")], cwd=outside, args=())
+        assert not (Path(outside) / "slow").exists()
         # Scroll both ends of a long review. Confirming after a resize to
         # 34 columns is disabled, and backing out must leave no destination.
         long_url = b"file:///tmp/" + b"long/" * 630 + b"kit.git"
