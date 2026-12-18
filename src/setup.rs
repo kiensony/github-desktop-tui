@@ -42,6 +42,135 @@ pub fn clone_repo(
     })
 }
 
+/// Keep the exact reviewed address private and out of diagnostics.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CloneUrl {
+    address: String,
+    github: bool,
+    pub folder: String,
+}
+
+impl CloneUrl {
+    pub fn parse(input: &str) -> Result<Self, String> {
+        const INVALID: &str = "Enter an HTTPS, SSH or file:/// repository URL without credentials, query or fragment.";
+        if input.len() > 4096
+            || input.contains(['?', '#', '\\'])
+            || input.chars().any(char::is_control)
+            || input.split('/').any(|s| matches!(s, "." | ".."))
+        {
+            return Err(INVALID.into());
+        }
+        // Parse Git's scp-style SSH syntax as a URL, but keep the original
+        // spelling for Git because an SSH path can be relative to home.
+        let ssh;
+        let address = if let Some(rest) = input.strip_prefix("git@") {
+            let (host, path) = rest.split_once(':').ok_or(INVALID)?;
+            if host.contains('/') || path.starts_with(':') {
+                return Err(INVALID.into());
+            }
+            ssh = format!("ssh://git@{host}/{path}");
+            ssh.as_str()
+        } else {
+            input
+        };
+        let url = url::Url::parse(address).map_err(|_| INVALID)?;
+        let (github, path) = if input.starts_with("file:///") {
+            let file = url.to_file_path().map_err(|_| INVALID)?;
+            let path = file.to_str().ok_or(INVALID)?;
+            if path.chars().any(char::is_control) {
+                return Err(INVALID.into());
+            }
+            (false, path.to_owned())
+        } else {
+            let (_, rest) = address.split_once("://").ok_or(INVALID)?;
+            let host = url.host_str().ok_or(INVALID)?.to_ascii_lowercase();
+            if !matches!(url.scheme(), "https" | "ssh")
+                || host.starts_with('-')
+                || rest.starts_with('/')
+                || url.port() == Some(0)
+                || address.chars().any(char::is_whitespace)
+                || address.contains('@') && !address.starts_with("ssh://git@")
+                || address.matches('@').count() > 1
+                || url.password().is_some()
+            {
+                return Err(INVALID.into());
+            }
+            let host = host.trim_end_matches('.');
+            let github =
+                host == "github.com" || host.ends_with(".github.com") || host.ends_with(".ghe.com");
+            (github, url.path().to_owned())
+        };
+        let path = path.trim_end_matches('/');
+        let path = path.strip_suffix(".git").unwrap_or(path);
+        let folder = path.rsplit('/').next().ok_or(INVALID)?;
+        if matches!(folder, "" | "." | "..")
+            || github && !crate::github::repository_name(path.trim_start_matches('/'))
+        {
+            return Err(INVALID.into());
+        }
+        Ok(Self {
+            address: input.into(),
+            github,
+            folder: folder.into(),
+        })
+    }
+}
+
+#[test]
+fn clone_url_suggests_a_folder_without_changing_the_reviewed_address() {
+    for (input, folder, github) in [
+        ("https://github.com/org/project.git", "project", true),
+        ("git@github.com:org/project.git", "project", true),
+        ("ssh://git@github.com/org/project", "project", true),
+        ("https://team.ghe.com/org/kit/", "kit", true),
+        ("ssh://git@code.invalid:2222/work/tools.git", "tools", false),
+        (
+            "https://code.invalid/team/subgroup/tools.git",
+            "tools",
+            false,
+        ),
+        (
+            "file:///tmp/example%20project.git",
+            "example project",
+            false,
+        ),
+    ] {
+        let parsed = CloneUrl::parse(input).unwrap();
+        assert_eq!(parsed.address, input);
+        assert_eq!(parsed.folder, folder);
+        assert_eq!(parsed.github, github);
+    }
+}
+
+#[test]
+fn clone_url_rejects_credentials_ambiguous_paths_and_remote_helpers() {
+    for input in [
+        "",
+        "org/repo",
+        "-h",
+        "https://github.com",
+        "https://github.com/only",
+        "https://github.com/org/repo/issues",
+        "https://code.invalid/.git",
+        "https://name:secret@code.invalid/repo",
+        "https://token@code.invalid/repo",
+        "ssh://git:secret@code.invalid/repo",
+        "git@host:bad@code.invalid/repo",
+        "https://code.invalid/repo#ref",
+        "https://code.invalid/repo?token=value",
+        "https://code.invalid/../repo",
+        "https://code.invalid/a\\b",
+        "https://code.invalid/project\n",
+        "git@-bad:org/repo",
+        "ext::anything",
+        "file://host/path",
+        "file:///tmp/a%00b",
+        "file:///tmp/%0Aname",
+    ] {
+        assert!(CloneUrl::parse(input).is_err());
+    }
+}
+
 pub enum CloneSource<'a> {
     Cli(&'a str),
     Account { host: &'a str, name: &'a str },
