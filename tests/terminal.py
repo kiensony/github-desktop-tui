@@ -409,7 +409,7 @@ esac
     assert before_ai == snapshot()
     with tempfile.TemporaryDirectory() as outside:
         session([(b"", b"No repository"), (click(2, 0), b"Clone repository"),
-                 (click(8, 3), b"demo/test-project"), (click(9, 3), b"New folder"),
+                 (click(8, 3), b"demo/test-project"), (click(20, 5), b"New folder"),
                  (click(15, 23), b"Ctrl-Y clone"), (click(103, 23), b"cloned-default")],
                 cwd=outside)
         assert (Path(outside) / "test-project" / ".git").is_dir()
