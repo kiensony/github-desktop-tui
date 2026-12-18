@@ -445,11 +445,18 @@ fn main() -> Result<(), String> {
                             } else {
                                 &dir
                             };
-                            match github_desktop_tui::app::Picker::browse(base, &app.recent) {
+                            let recent = if app.clone_dialog.is_some() {
+                                &[][..]
+                            } else {
+                                &app.recent
+                            };
+                            match github_desktop_tui::app::Picker::browse(base, recent) {
                                 Ok(picker) => app.picker = Some(picker),
                                 Err(e) => {
                                     if let Some(picker) = &mut app.picker {
                                         picker.error = e
+                                    } else if let Some(panel) = &mut app.clone_dialog {
+                                        panel.notice = e
                                     } else {
                                         app.notice = e
                                     }

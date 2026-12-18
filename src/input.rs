@@ -265,6 +265,9 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = event.code;
+    if app.picker.is_some() {
+        return picker_key(app, event);
+    }
     if app.clone_dialog.is_some() {
         return clone::clone_key(app, event);
     }
@@ -304,9 +307,6 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     if app.accounts.is_some() {
         return account_key(app, event);
-    }
-    if app.picker.is_some() {
-        return picker_key(app, event);
     }
     if let Some(plan) = &app.review {
         let armed = std::mem::take(&mut app.armed);
@@ -865,6 +865,56 @@ fn picker_keys_open_paths_browse_and_cancel_without_changing_worktree() {
     assert_eq!(app.root, dir.path().join("original"));
 }
 
+#[cfg(test)]
+#[test]
+fn clone_picker_browses_repositories_as_folders_and_only_applies_an_explicit_choice() {
+    use crate::app::{CloneDialog, CloneSelection, Picker, Saved};
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().canonicalize().unwrap();
+    let child = parent.join(OsStr::from_bytes(b"project \xff"));
+    crate::setup::create(&child, &[]).unwrap();
+    let mut app = App::default();
+    app.root = parent.join("original");
+    app.recent.push(Saved::default());
+    app.clone_dialog = Some(CloneDialog {
+        page: ClonePage::Repositories("github.com".into()),
+        base: parent.clone(),
+        source: Some(CloneSelection::Repository {
+            host: "github.com".into(),
+            name: "team/repo".into(),
+        }),
+        destination: "/older/final name".into(),
+        ..Default::default()
+    });
+    let send = |app: &mut App, k| workflow_key(app, KeyEvent::from(k));
+    app.picker = Some(Picker::browse(&parent, &[]).unwrap());
+    paste(&mut app, "custom folder");
+    assert!(
+        matches!(send(&mut app, Enter), Workflow::Browse(p) if p == parent.join("custom folder"))
+    );
+    send(&mut app, End);
+    assert!(matches!(send(&mut app, Enter), Workflow::Browse(p) if p == child));
+    app.picker = Some(Picker::browse(&child, &[]).unwrap());
+    assert!(matches!(send(&mut app, Left), Workflow::Browse(p) if p == parent));
+    send(&mut app, Esc);
+    assert!(app.picker.is_none());
+    let panel = app.clone_dialog.as_ref().unwrap();
+    assert_eq!(panel.base, parent);
+    assert_eq!(panel.destination, "/older/final name");
+
+    app.picker = Some(Picker::browse(&child, &[]).unwrap());
+    send(&mut app, Tab);
+    assert!(matches!(send(&mut app, Enter), Workflow::Stay));
+    assert!(app.picker.is_none());
+    let panel = app.clone_dialog.as_ref().unwrap();
+    assert_eq!(panel.base, child);
+    assert_eq!(panel.resolve().unwrap(), child.join("final name"));
+    assert!(!child.join("final name").exists());
+    assert_eq!(app.root, parent.join("original"));
+    assert_eq!(app.recent.len(), 1);
+}
+
 fn picker_key(app: &mut App, event: KeyEvent) -> Workflow {
     use crate::app::Location;
     use Workflow::*;
@@ -899,7 +949,9 @@ fn picker_key(app: &mut App, event: KeyEvent) -> Workflow {
                 PageDown => (picker.selected + 10).min(last),
                 Home => 0,
                 End => last,
-                _ if picker.selected < app.recent.len() => app.recent.len().min(last),
+                _ if app.clone_dialog.is_none() && picker.selected < app.recent.len() => {
+                    app.recent.len().min(last)
+                }
                 _ => 0,
             }
         }
@@ -913,13 +965,29 @@ fn picker_key(app: &mut App, event: KeyEvent) -> Workflow {
                 } else {
                     picker.directory.join(typed)
                 };
-                return if event.code == Right {
+                return if app.clone_dialog.is_some() || event.code == Right {
                     Browse(dir)
                 } else {
                     Open(dir)
                 };
             }
             if let Some(entry) = picker.entries.get(picker.selected) {
+                if let Some(panel) = &mut app.clone_dialog {
+                    if event.code == Enter && entry.kind == Location::Here {
+                        panel.base = picker.directory.clone();
+                        // A previous absolute path must not override the chosen parent.
+                        panel.destination = std::path::Path::new(&panel.destination)
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .filter(|name| *name != "~")
+                            .unwrap_or_default()
+                            .to_owned();
+                        panel.notice.clear();
+                        app.picker = None;
+                        return Stay;
+                    }
+                    return Browse(entry.path.clone());
+                }
                 return if event.code == Right
                     || matches!(entry.kind, Location::Folder | Location::Parent)
                 {
