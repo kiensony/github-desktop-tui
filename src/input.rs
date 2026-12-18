@@ -543,6 +543,55 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     Stay
 }
 
+#[cfg(test)]
+#[test]
+fn clone_paste_stays_in_the_active_field_and_rejects_credentials() {
+    use crate::app::{CloneDialog, CloneSelection, Picker};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::default();
+    app.clone_dialog = Some(CloneDialog::default());
+    paste(&mut app, "2");
+    assert!(app.clone_dialog.as_ref().unwrap().filter.is_empty());
+    app.clone_dialog.as_mut().unwrap().page = ClonePage::Url;
+    for invalid in [
+        "https://user:secret@host/repo",
+        "git@host:test?secret",
+        "https://host/a\nb",
+    ] {
+        paste(&mut app, invalid);
+        let panel = app.clone_dialog.as_ref().unwrap();
+        assert!(panel.filter.is_empty());
+        assert!(!panel.notice.is_empty() && !panel.notice.contains("secret"));
+    }
+    let address = "git@github.com:owner/project.git";
+    paste(&mut app, &format!("{address}\r\n"));
+    let panel = app.clone_dialog.as_mut().unwrap();
+    assert_eq!(panel.filter, address);
+    assert!(panel.notice.is_empty() && panel.source.is_none());
+    panel.page = ClonePage::Enterprise;
+    panel.filter.clear();
+    paste(&mut app, "token@company.invalid");
+    assert!(app.clone_dialog.as_ref().unwrap().filter.is_empty());
+    paste(&mut app, "company.invalid");
+    let panel = app.clone_dialog.as_mut().unwrap();
+    assert_eq!(panel.filter, "company.invalid");
+    panel.source = Some(CloneSelection::Repository {
+        host: panel.filter.clone(),
+        name: "team/project".into(),
+    });
+    panel.destination = "project".into();
+    panel.replace_destination = true;
+    paste(&mut app, "new ");
+    paste(&mut app, "folder\r");
+    app.picker = Some(Picker::browse(dir.path(), &[]).unwrap());
+    paste(&mut app, "another folder");
+    assert_eq!(app.picker.as_ref().unwrap().typed, "another folder");
+    app.picker = None;
+    app.clone_dialog.as_mut().unwrap().target = Some(dir.path().join("new folder"));
+    paste(&mut app, "unreviewed");
+    assert_eq!(app.clone_dialog.as_ref().unwrap().destination, "new folder");
+}
+
 /// Bracketed pastes are data. Never translate pasted keys into actions.
 pub fn paste(app: &mut App, value: &str) {
     if let Some(panel) = &mut app.model_preferences {
@@ -568,31 +617,56 @@ pub fn paste(app: &mut App, value: &str) {
             .floor_char_boundary(app.caret.min(app.draft.len()));
         app.draft.insert_str(at, &clean);
         app.caret = at + clean.len();
-    } else if let Some(panel) = &mut app.clone_dialog {
-        if panel.target.is_some() || panel.job.is_some() {
-            return;
-        }
-        let clean: String = value.chars().filter(|c| !c.is_control()).collect();
-        if panel.source.is_some() {
-            panel.destination.push_str(&clean);
-        } else if clean
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
-        {
-            panel.filter.push_str(&clean);
-            panel.selected = 0;
-        } else {
-            panel.notice = "Use OWNER/REPO without a URL or credentials.".into();
-        }
-    } else if let Some(accounts) = &mut app.accounts {
-        if let Some(host) = &mut accounts.enterprise {
-            host.extend(value.chars().filter(|c| !c.is_control()))
-        }
     } else if let Some(picker) = &mut app.picker {
         picker.error.clear();
         picker
             .typed
             .extend(value.chars().filter(|c| !c.is_control()));
+    } else if let Some(panel) = &mut app.clone_dialog {
+        if panel.target.is_some() || panel.job.is_some() {
+            return;
+        }
+        panel.notice.clear();
+        if panel.source.is_some() {
+            let clean: String = value.chars().filter(|c| !c.is_control()).collect();
+            if !clean.is_empty() && std::mem::take(&mut panel.replace_destination) {
+                panel.destination.clear();
+            }
+            panel.destination.push_str(&clean);
+            return;
+        }
+        let candidate = format!("{}{}", panel.filter, value.trim());
+        match panel.page {
+            ClonePage::Sources => return,
+            ClonePage::Url => {
+                if let Err(e) = crate::setup::CloneUrl::parse(&candidate) {
+                    panel.notice = e;
+                    return;
+                }
+            }
+            ClonePage::Enterprise => {
+                if let Err(e) = crate::github::accounts::AuthChange::Login(candidate.clone()).args()
+                {
+                    panel.notice = e;
+                    return;
+                }
+            }
+            ClonePage::Repositories(_) => {
+                if !candidate
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
+                {
+                    panel.notice = "Use OWNER/REPO without a URL or credentials.".into();
+                    return;
+                }
+            }
+        }
+        panel.filter = candidate;
+        panel.selected = 0;
+    } else if let Some(accounts) = &mut app.accounts {
+        if let Some(host) = &mut accounts.enterprise {
+            host.extend(value.chars().filter(|c| !c.is_control()))
+        }
     } else if let Some(line) = app.command.as_mut().or(app.editing.as_mut()) {
         line.extend(value.chars().filter(|c| !c.is_control()))
     }

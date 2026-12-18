@@ -33,6 +33,8 @@ pub struct CloneDialog {
     pub selected: usize,
     pub source: Option<CloneSelection>,
     pub destination: String,
+    /// A suggested name starts selected, ready to replace by typing or pasting.
+    pub replace_destination: bool,
     pub target: Option<PathBuf>,
     pub job: Option<CloneJob>,
     pub notice: String,
