@@ -1,6 +1,33 @@
 use super::*;
 use crate::app::{Location, Picker};
 
+#[cfg(test)]
+#[test]
+fn clone_browser_owns_the_screen_and_offers_the_current_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("custom")).unwrap();
+    let mut app = App::default();
+    app.clone_dialog = Some(crate::app::CloneDialog::default());
+    app.picker = Some(Picker::browse(dir.path(), &[]).unwrap());
+    for (w, h) in [(110, 24), (34, 10), (32, 8)] {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        let mut mouse = Mouse::default();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let screen = format!("{}", t.backend());
+        for label in ["Choose parent folder", "Use this folder", "Esc", "Enter"] {
+            assert!(screen.contains(label), "{label}");
+        }
+        assert!(!screen.contains("Open repository") && !screen.contains("Clone repository"));
+        assert!(mouse.regions.iter().any(|(_, t)| *t == Target::Picker(0)));
+        assert!(
+            !mouse
+                .regions
+                .iter()
+                .any(|(_, t)| matches!(t, Target::Repository(_) | Target::Menu(_)))
+        );
+    }
+}
+
 pub(super) fn render_picker(
     frame: &mut Frame,
     area: Rect,
@@ -8,13 +35,37 @@ pub(super) fn render_picker(
     picker: &Picker,
     mouse: &mut Mouse,
 ) {
+    let cloning = app.clone_dialog.is_some();
+    let area = if cloning {
+        area.centered(Constraint::Length(80), Constraint::Length(19))
+    } else {
+        area
+    };
     let [panel, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    let hints =
-        "Esc cancel  Enter open  ↑↓ choose  ← parent  → browse  Tab recent/folders  Ctrl-U clear";
+    let (title, hints) = if cloning {
+        let selecting = picker.typed.is_empty()
+            && picker
+                .entries
+                .get(picker.selected)
+                .is_some_and(|entry| entry.kind == Location::Here);
+        (
+            " Choose parent folder ",
+            if selecting {
+                "Esc back  Enter use folder  ↑↓ move  ← parent  Ctrl-U clear"
+            } else {
+                "Esc back  Enter browse  ↑↓ move  ← parent  Home current folder  Ctrl-U clear"
+            },
+        )
+    } else {
+        (
+            " Open repository ",
+            "Esc cancel  Enter open  ↑↓ choose  ← parent  → browse  Tab recent/folders  Ctrl-U clear",
+        )
+    };
     mouse.shortcuts(footer, hints);
     frame.render_widget(Paragraph::new(hints).bold().black().on_cyan(), footer);
     let block = Block::bordered()
-        .title(" Open repository ")
+        .title(title)
         .border_style(Style::new().cyan());
     let inside = block.inner(panel);
     frame.render_widget(block, panel);
@@ -83,6 +134,7 @@ pub(super) fn render_picker(
                     }
                     ("Recent", label)
                 }
+                Location::Here if cloning => ("Select", "Use this folder".into()),
                 Location::Here => ("Open", "This folder".into()),
                 Location::Parent => ("Up", "..".into()),
                 Location::Repository => ("Git", name),

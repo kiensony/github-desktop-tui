@@ -485,6 +485,9 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     if let Some(panel) = &app.model_preferences {
         return preferences::render_preferences(frame, area, app, panel, mouse);
     }
+    if let Some(picker) = &app.picker {
+        return picker::render_picker(frame, area, app, picker, mouse);
+    }
     if let Some(panel) = &app.clone_dialog {
         return clone::render_clone(frame, area, app, panel, mouse);
     }
@@ -493,9 +496,6 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     }
     if let Some(panel) = &app.accounts {
         return accounts::render_accounts(frame, area, app, panel, mouse);
-    }
-    if let Some(picker) = &app.picker {
-        return picker::render_picker(frame, area, app, picker, mouse);
     }
     let height = area.height;
     let [top, body, bottom] = Layout::vertical([
