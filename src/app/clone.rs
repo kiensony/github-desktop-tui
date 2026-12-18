@@ -72,6 +72,7 @@ impl CloneDialog {
 #[test]
 fn clone_choices_filter_owned_repos_and_allow_direct_names() {
     let mut panel = CloneDialog {
+        page: ClonePage::Repositories("github.com".into()),
         repos: vec!["org/AppPlus".into(), "org/App".into(), "org/doc".into()],
         filter: "APP".into(),
         ..Default::default()
@@ -85,16 +86,56 @@ fn clone_choices_filter_owned_repos_and_allow_direct_names() {
     assert!(panel.choices().is_empty());
 }
 
+#[test]
+fn enterprise_choices_accept_only_hostnames_and_keep_saved_matches() {
+    let mut panel = CloneDialog {
+        page: ClonePage::Enterprise,
+        repos: vec!["work.example".into(), "code.work.example".into()],
+        ..Default::default()
+    };
+    assert_eq!(panel.choices(), ["work.example", "code.work.example"]);
+    panel.filter = "WORK.EXAMPLE".into();
+    assert_eq!(panel.choices(), ["work.example", "code.work.example"]);
+    panel.filter = "git.other.invalid".into();
+    assert_eq!(panel.choices(), ["git.other.invalid"]);
+    for invalid in [
+        "GitHub.com",
+        "org/project",
+        "example:23",
+        "https://test",
+        "-host",
+        "a..b",
+    ] {
+        panel.filter = invalid.into();
+        assert!(panel.choices().is_empty());
+    }
+    panel.filter.clear();
+    for page in [ClonePage::Sources, ClonePage::Url] {
+        panel.page = page;
+        assert!(panel.choices().is_empty());
+    }
+}
+
 impl CloneDialog {
     pub fn choices(&self) -> Vec<&str> {
         let query = self.filter.to_ascii_lowercase();
+        let direct = match self.page {
+            ClonePage::Repositories(_) => crate::github::repository_name(&self.filter),
+            ClonePage::Enterprise => {
+                query != "github.com"
+                    && crate::github::accounts::AuthChange::Login(query.clone())
+                        .args()
+                        .is_ok()
+            }
+            ClonePage::Sources | ClonePage::Url => return Vec::new(),
+        };
         let mut names: Vec<_> = self
             .repos
             .iter()
             .map(String::as_str)
             .filter(|name| name.to_ascii_lowercase().contains(&query))
             .collect();
-        if crate::github::repository_name(&self.filter) {
+        if direct {
             if let Some(i) = names
                 .iter()
                 .position(|name| name.eq_ignore_ascii_case(&query))
@@ -202,6 +243,7 @@ impl CloneDialog {
 #[test]
 fn successful_clone_opens_once_and_cancelled_clone_stays_in_the_dialog() {
     let mut panel = CloneDialog {
+        page: ClonePage::Repositories("github.com".into()),
         listing: Some(std::thread::spawn(|| Ok(vec!["org/project".into()]))),
         ..Default::default()
     };
