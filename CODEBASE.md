@@ -65,8 +65,10 @@ attempted writes and preserves failed drafts.
 An explicit path takes priority at startup. With no path, the app opens
 the first entry in the recent list. If the list is empty, disabled or
 unreadable, or the last worktree cannot open, it shows the welcome screen.
-The picker starts in the launch directory. Opening a worktree moves its
-root to the front of the list.
+On the welcome screen, the picker starts in the launch directory. Opening
+a worktree moves its root to the front of the list. For saved paths, Git's
+reported root must still match before the app reads status. This prevents
+a missing nested worktree from silently opening its parent.
 
 Status is read when a worktree opens and on refresh. Selection is matched by raw path.
 A patch request includes the repository, file, side, options and generation.

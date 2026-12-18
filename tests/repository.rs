@@ -1318,6 +1318,39 @@ fn opening_raw_directory_paths_preserves_per_repository_drafts() {
     app.open_repository(&raw).unwrap();
     assert_eq!(app.draft, "second");
 }
+
+#[test]
+fn a_saved_worktree_cannot_reopen_as_its_parent_or_a_symlink_target() {
+    use github_desktop_tui::app::{App, read_recent};
+    let parent = repo();
+    let child = parent.path().join("nested");
+    fs::create_dir(&child).unwrap();
+    git(&child, &["init", "-q", "-b", "topic"]);
+    let history = tempfile::tempdir().unwrap();
+    let file = history.path().join("repositories");
+    let mut app = App::default();
+    app.open_repository(&child).unwrap();
+    app.save_recent(&file).unwrap();
+
+    let moved = parent.path().join("moved");
+    fs::rename(&child, &moved).unwrap();
+    fs::create_dir(&child).unwrap();
+    let mut next = App::default();
+    next.recent = read_recent(&file).unwrap();
+    let saved = next.recent[0].path.clone();
+    assert!(next.open_repository(&saved).is_err());
+    assert!(next.status.is_none() && next.root.as_os_str().is_empty());
+    assert_eq!(next.recent[0].path, saved);
+
+    let subdir = parent.path().join("ordinary");
+    fs::rename(&child, &subdir).unwrap();
+    std::os::unix::fs::symlink(&moved, &child).unwrap();
+    assert!(next.open_repository(&saved).is_err());
+    assert!(next.status.is_none());
+    next.open_repository(&subdir).unwrap();
+    assert_eq!(next.root, parent.path().canonicalize().unwrap());
+}
+
 #[test]
 fn checked_previews_keep_temporary_blobs_private() {
     let d = repo();

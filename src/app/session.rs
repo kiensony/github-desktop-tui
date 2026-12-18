@@ -48,7 +48,8 @@ pub struct Checks {
 }
 impl App {
     pub fn open_repository(&mut self, dir: &std::path::Path) -> Result<Option<Request>, String> {
-        let (root, status) = crate::git::inspect(dir)?;
+        let saved = self.recent.iter().any(|repo| repo.path == dir);
+        let (root, status) = crate::git::inspect_worktree(dir, saved)?;
         let mut recent = std::mem::take(&mut self.recent);
         if !self.root.as_os_str().is_empty() {
             let row = recent

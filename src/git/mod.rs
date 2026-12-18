@@ -14,10 +14,22 @@ use std::{
 };
 
 pub fn inspect(dir: &Path) -> Result<(PathBuf, status::Status), String> {
+    inspect_worktree(dir, false)
+}
+
+/// A saved path names the worktree root itself. If the worktree moved,
+/// reject Git's discovery of a different repository before reading status.
+pub(crate) fn inspect_worktree(
+    dir: &Path,
+    require_root: bool,
+) -> Result<(PathBuf, status::Status), String> {
     let raw = run_git(dir, &["rev-parse", "--show-toplevel"], None, 65536)?;
     let root = PathBuf::from(OsStr::from_bytes(
         raw.strip_suffix(b"\n").ok_or("Missing worktree path")?,
     ));
+    if require_root && root != dir {
+        return Err("Git found a different worktree. Check the saved folder.".into());
+    }
     let bytes = run_git(
         &root,
         &[
