@@ -142,7 +142,7 @@ with tempfile.TemporaryDirectory() as directory:
         session([(b"", b"last-project")], args=(other,))
     # Missing worktrees leave the list intact and allow manual recovery.
     session([(b"", b"Could not reopen"), (b"o", b"Recent"), (b"\x1b", b"Welcome"),
-             (b"resize", b"directory."), (b"?", b"Enter opens"), (b"\x1b", b"Welcome")], args=())
+             (b"resize", b"directory."), (click(10, 9), b"Enter opens"), (b"\x1b", b"Welcome")], args=())
     assert history.read_bytes() == saved
     session([(b"", b"Welcome"), (b"o", b"Recent"), (b"\x1b[B\r", b"main")], args=())
     session([(b"", b"clean")])

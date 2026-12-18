@@ -544,8 +544,18 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         String::new()
     } else if app.help {
         buttons("Esc close help")
-    } else if app.status.is_none() && app.notice.is_empty() {
-        buttons("q quit  o Open repository  A Accounts  p Preferences  ? help")
+    } else if app.status.is_none() && (app.notice.is_empty() || height >= 7) {
+        // Shorter windows have no row for a notice below the welcome actions.
+        let keys = [
+            "q quit  ? help  o Open repository  l Clone  A Accounts  p Preferences",
+            "q quit  ? help  o Open  l Clone",
+            "q quit  ? help  o Open",
+            "q quit  ? help",
+        ]
+        .into_iter()
+        .find(|keys| keys.len() <= usize::from(bottom.width))
+        .unwrap_or("q quit");
+        buttons(keys)
     } else if !app.notice.is_empty() {
         format!("{}  {}", buttons("q quit"), safe(&app.notice))
     } else {
@@ -1082,6 +1092,7 @@ fn first_launch_offers_local_and_github_actions_without_git_status() {
             "GitHub accounts",
             "Preferences",
             "q quit",
+            "? help",
         ] {
             assert!(text.contains(s), "{w}×{h} missing {s}\n{text}");
         }
@@ -1118,6 +1129,7 @@ fn welcome_keeps_recovery_and_help_visible_before_long_recent_paths() {
         format!("{}", t.backend())
     };
     let wide = draw(&app, 100, 18);
+    assert_eq!(wide.matches("Could not reopen").count(), 1, "{wide}");
     for hint in [
         "Welcome",
         "Could not reopen",
@@ -1128,9 +1140,17 @@ fn welcome_keeps_recovery_and_help_visible_before_long_recent_paths() {
         assert!(wide.contains(hint), "{hint}\n{wide}");
     }
     let small = draw(&app, 34, 10);
-    for hint in ["Ctrl-O", "Could not reopen", "directory.", "q quit"] {
+    for hint in [
+        "Ctrl-O",
+        "Could not reopen",
+        "directory.",
+        "q quit",
+        "? help",
+    ] {
         assert!(small.contains(hint), "{hint}\n{small}");
     }
+    let short = draw(&app, 100, 5);
+    assert!(short.contains("Could not reopen") && short.contains("q quit"));
     app.help = true;
     let help = draw(&app, 34, 10);
     for hint in ["Ctrl-O", "Enter opens", "Esc close help"] {
