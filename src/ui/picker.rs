@@ -51,7 +51,7 @@ pub(super) fn render_picker(
         (
             " Choose parent folder ",
             if selecting {
-                "Esc back  Enter use folder  ↑↓ move  ← parent  Ctrl-U clear"
+                "Esc back  Enter use  ↑↓ move  ← parent  Ctrl-U clear"
             } else {
                 "Esc back  Enter browse  ↑↓ move  ← parent  Home current folder  Ctrl-U clear"
             },
@@ -62,8 +62,7 @@ pub(super) fn render_picker(
             "Esc cancel  Enter open  ↑↓ choose  ← parent  → browse  Tab recent/folders  Ctrl-U clear",
         )
     };
-    mouse.shortcuts(footer, hints);
-    frame.render_widget(Paragraph::new(hints).bold().black().on_cyan(), footer);
+    navigation_footer(frame, footer, mouse, hints);
     let block = Block::bordered()
         .title(title)
         .border_style(Style::new().cyan());

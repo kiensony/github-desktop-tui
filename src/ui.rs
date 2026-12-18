@@ -359,6 +359,56 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     frame.render_widget(Paragraph::new(lines).style(base), inside);
 }
 
+#[cfg(test)]
+#[test]
+fn small_clone_and_folder_footers_never_bind_a_partial_shortcut() {
+    let mut app = App::default();
+    app.clone_dialog = Some(crate::app::CloneDialog {
+        page: crate::app::ClonePage::Url,
+        ..Default::default()
+    });
+    let draw = |app: &App, width| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 10)).unwrap();
+        let mut mouse = Mouse::default();
+        t.draw(|f| render_with_mouse(f, app, &mut mouse)).unwrap();
+        (format!("{}", t.backend()), mouse)
+    };
+    let (url, mouse) = draw(&app, 30);
+    assert!(url.contains("Enter") && !url.contains("Ctrl"));
+    assert!(
+        !mouse
+            .regions
+            .iter()
+            .any(|(_, t)| *t == Target::Control('u'))
+    );
+    let (wide, mouse) = draw(&app, 72);
+    assert!(wide.contains("Ctrl-U clear"));
+    assert!(
+        mouse
+            .regions
+            .iter()
+            .any(|(_, t)| *t == Target::Control('u'))
+    );
+    let dir = tempfile::tempdir().unwrap();
+    app.picker = Some(crate::app::Picker::browse(dir.path(), &[]).unwrap());
+    let (picker, _) = draw(&app, 34);
+    assert!(picker.contains("Enter use"));
+    assert!(!picker.contains("↑↓") || picker.contains("↑↓ move"));
+}
+
+/// Keep the visible actions and their mouse regions in sync on narrow screens.
+fn navigation_footer(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, mut hints: &'static str) {
+    while Line::from(hints).width() > usize::from(footer.width) {
+        let Some((shorter, _)) = hints.rsplit_once("  ") else {
+            hints = hints.split_whitespace().next().unwrap_or_default();
+            break;
+        };
+        hints = shorter;
+    }
+    mouse.shortcuts(footer, hints);
+    frame.render_widget(Paragraph::new(hints).bold().black().on_cyan(), footer);
+}
+
 /// Keep the approval button clear of the previous screen's review action.
 fn confirmation(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, action: &str, armed: bool) {
     if footer.width < 40 || footer.height == 0 {

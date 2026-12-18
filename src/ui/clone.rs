@@ -93,8 +93,7 @@ fn render_sources(frame: &mut Frame, area: Rect, selected: usize, mouse: &mut Mo
     } else {
         "Esc cancel  Enter select  ↑↓ move"
     };
-    mouse.shortcuts(footer, hints);
-    frame.render_widget(Paragraph::new(hints).bold().black().on_cyan(), footer);
+    navigation_footer(frame, footer, mouse, hints);
 }
 
 #[cfg(test)]
@@ -180,12 +179,11 @@ fn render_source_input(frame: &mut Frame, area: Rect, panel: &CloneDialog, mouse
     let area = area.centered(Constraint::Length(86), Constraint::Length(height));
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
     let help = if panel.page == ClonePage::Url {
-        "Esc back  Enter continue  Ctrl-U clear"
+        "Esc back  Enter next  Ctrl-U clear"
     } else {
         "Esc back  Enter choose  ↑↓ select  Ctrl-U clear"
     };
-    mouse.shortcuts(footer, help);
-    frame.render_widget(Paragraph::new(help).bold().black().on_cyan(), footer);
+    navigation_footer(frame, footer, mouse, help);
     let block = Block::bordered()
         .border_type(ratatui::widgets::BorderType::Rounded)
         .title(Line::from(title).centered().bold())
@@ -357,13 +355,12 @@ fn render_destination(
     use crossterm::event::KeyCode::Tab;
     let area = area.centered(Constraint::Length(80), Constraint::Length(13));
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    let help = if area.width < 50 {
-        "Esc back  Enter review  Tab browse"
+    let help = if area.width < 34 {
+        "Esc  Enter review  Tab browse"
     } else {
         "Esc back  Enter review  Tab browse  Ctrl-U clear"
     };
-    mouse.shortcuts(footer, help);
-    frame.render_widget(Paragraph::new(help).bold().black().on_cyan(), footer);
+    navigation_footer(frame, footer, mouse, help);
     let block = Block::bordered()
         .border_type(ratatui::widgets::BorderType::Rounded)
         .title(Line::from(" Clone destination ").centered().bold())
@@ -539,16 +536,15 @@ pub(super) fn render_clone(
     panel.review_scroll.set(offset);
     frame.render_widget(review.scroll((offset, 0)), inner);
     let help = if panel.job.is_some() {
-        "Esc cancel clone • partial files may remain"
+        "Esc cancel clone  Partial files may remain"
     } else if area.width < 40 || area.height < 8 {
-        "Esc back  ↑↓ scroll  Enlarge to confirm"
+        "Esc  Enlarge to confirm  ↑↓ scroll"
     } else if max_scroll > 0 {
         "Esc back  ↑↓ scroll"
     } else {
         "Esc back"
     };
-    mouse.shortcuts(footer, help);
-    frame.render_widget(Paragraph::new(help).bold().black().on_cyan(), footer);
+    navigation_footer(frame, footer, mouse, help);
     if panel.job.is_none() && area.height >= 8 {
         confirmation(frame, footer, mouse, "clone and open", app.armed);
     }
