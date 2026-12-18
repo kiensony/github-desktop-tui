@@ -9,12 +9,12 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | Location | Purpose |
 | --- | --- |
 | [src/main.rs](src/main.rs) | CLI, terminal lifecycle, patch and fetch workers, dispatch |
-| [src/setup.rs](src/setup.rs) | Create repositories and clone into unused paths |
+| [src/setup.rs](src/setup.rs) | Create repositories, validate clone URLs and run Git or gh transfers into unused paths |
 | [src/lib.rs](src/lib.rs) | Modules shared by binary and tests |
 | [src/app.rs](src/app.rs) | Selection, filters, requests and shared state |
 | [Session state](src/app/session.rs) | Recent paths, checked files, repository drafts and preferences |
 | [Local picker](src/app/picker.rs) | Raw worktree paths and directory listing |
-| [Clone dialog](src/app/clone.rs) | Account repository filter, destination, progress and cancellation |
+| [Clone dialog](src/app/clone.rs) | Source pages, Enterprise host and repository lookups, destination checks, progress and cancellation |
 | [Fetch worker](src/app/fetch.rs) | Background fetch opt-in and scheduling |
 | [Image comparison](src/app/image.rs) | Bounded before and after thumbnails |
 | [Drafts](src/app/suggestions.rs) | Local suggestions, completion and application of fresh AI results |
@@ -25,7 +25,7 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [src/input.rs](src/input.rs) | Terminal capture, keyboard bindings, divider shortcuts and modal focus |
 | [Mouse](src/input/mouse.rs) | Clicks, hover, drag, scrolling, caret placement and confirmation presses |
 | [Menu](src/input/menu.rs) and [clone controls](src/input/clone.rs) | Shortcut routing and review transitions |
-| [Picker](src/ui/picker.rs) and [clone view](src/ui/clone.rs) | Folder navigation, owned repositories and progress |
+| [Picker](src/ui/picker.rs) and [clone view](src/ui/clone.rs) | Folder navigation, source choices, shared destination dialog and scrollable clone review |
 | [Accounts](src/ui/accounts.rs) and [model picker](src/ui/ai.rs) | Authentication and message-generation screens |
 | [src/ui.rs](src/ui.rs) | Ratatui layout, interactive regions, escaping, numbered and paired patches |
 | [Welcome](src/ui/welcome.rs) and [Changes](src/ui/files.rs) | Recent paths, file rows, checkboxes and list scrolling |
@@ -69,6 +69,14 @@ The welcome picker starts in the supplied directory or the current folder.
 Opening a worktree moves its root to the front of the list. For saved paths,
 Git's reported root must still match before the app reads status. This
 prevents a missing nested worktree from silently opening its parent.
+
+The [clone menu](COMMANDS.md#clone-repository) starts without a lookup.
+Each account or Enterprise page owns its background query. Returning to
+the menu drops the handle so a late result cannot populate a different page.
+The destination dialog stores the chosen source separately from filters.
+Its folder picker browses directories without opening worktrees or saving
+recent paths. Confirmation resolves the path again before starting the
+clone worker. Only a successful, uncancelled clone requests a worktree open.
 
 Status is read when a worktree opens and on refresh. Selection is matched
 by raw path.

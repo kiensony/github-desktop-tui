@@ -130,8 +130,8 @@ See [history actions][history], [multi-commit operations][operations], and
 
 - [x] Create a repository with optional README, ignore template, and license.
 - [x] Add an existing local repository, including one without a GitHub remote.
-- [x] Clone by URL or choose a repository from an authenticated account.
-- [x] **TUI** Review the destination and clone from the welcome screen without a worktree.
+- [x] Choose a GitHub account, URL or GitHub Enterprise as the clone source.
+- [x] **TUI** Browse or type the destination for any source, review it and clone from Welcome or Changes.
 - [x] Show clone progress, cancellation, and recovery from a failed clone.
 - [x] Publish a local repository with an explicit owner, name, description, and visibility.
 - [x] Inspect and change the remote URL.

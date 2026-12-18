@@ -34,7 +34,7 @@ letter of a menu when your terminal passes that combination through.
 | --- | --- |
 | `o` or Ctrl-O | **Open repository** from recent paths, browse local folders or paste a path. |
 | `A` | **GitHub accounts** for browser sign-in, switching and local sign-out. |
-| `l` | **Clone repository** from your GitHub account or enter `OWNER/REPO`. |
+| `l` | **Clone repository** from a GitHub account, URL or GitHub Enterprise. |
 | Space / Ctrl-A | Check one changed file / toggle all files visible in the filter. |
 | `i` | Return to committing the staged versions in the Git index. |
 | `c` / `g` | Write a commit message / generate an editable AI draft. |
@@ -78,12 +78,27 @@ Follow the [browser sign-in prompts](https://cli.github.com/manual/gh_auth_login
 in the terminal. GitHub CLI manages credentials and can fall back to a
 plain-text file if the system credential store is unavailable.
 
-After sign-in, press `l` from the welcome screen or Changes. Filter your
-repositories or type `OWNER/REPO`. Press Enter, choose a new folder and
-press Enter again. Review the source and destination before Ctrl-Y starts
-the clone. Escape cancels a transfer. Check for a partial folder before
-retrying. In Accounts, uppercase `L` uses the active account on the selected
-host.
+Press **l** from Welcome or Changes, or choose **File → Clone repository**.
+Click a source, press its number or select it with the arrows and Enter.
+
+| Key | Source | What to enter |
+| --- | --- | --- |
+| `1` | GitHub account | Filter the active GitHub.com account's repositories or enter `OWNER/REPO`. |
+| `2` | URL | Paste an HTTPS, SSH or local `file:///` URL. Omit credentials, query strings and fragments. |
+| `3` | GitHub Enterprise | Select a saved host or type a hostname such as `github.example.com`. Then choose a repository or enter `OWNER/REPO`. |
+
+All three options open **Clone destination**. Keep the suggested name
+or type a new name, relative path or absolute path. Click
+**Browse** or press Tab or Ctrl-O to choose the parent. Enter a folder,
+then select **Use this folder**. For example, choosing `~/work` as the parent
+and `project` as the name creates `~/work/project`. The parent must exist
+and the new folder must be unused.
+
+Press Enter to review the full source and destination. Scroll with the
+arrows or mouse wheel. **Ctrl-Y** starts the clone and opens the new worktree
+on success. Escape goes back or cancels an active transfer. Check for a
+partial folder before retrying. In Accounts, uppercase `L` goes straight to
+the active account's repositories on the selected host.
 
 ## Commit selected files
 

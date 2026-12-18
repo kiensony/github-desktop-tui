@@ -43,10 +43,32 @@ that support it. Disabled entries require an open repository.
   Ctrl-U clears input and Enter opens the selected repository.
 - A opens GitHub Accounts. See the GitHub CLI section below.
 - p opens File → Preferences for AI models, even without a repository.
-- l lists up to 200 repositories owned by the active GitHub.com account.
-  Type to filter or enter OWNER/REPO. Select with arrows and Enter. Edit
-  the new destination, press Enter to review, then Ctrl-Y to clone and open.
-  Escape during transfer cancels. Inspect any partial directory before retrying.
+- l opens Clone repository from Welcome or Changes.
+
+## Clone repository
+
+Choose with 1, 2 or 3, click a row, or use the arrows and Enter.
+
+1. GitHub account lists up to 200 repositories owned by the active GitHub.com
+   account. Type to filter or enter OWNER/REPO directly.
+2. URL accepts HTTPS, SSH (including git@HOST:OWNER/REPO.git) or file:/// paths.
+   Leave out credentials, query strings and fragments.
+3. GitHub Enterprise lists hosts with active saved accounts. Choose a host or
+   enter a hostname without a scheme, port or path. Select a repository or
+   type OWNER/REPO. Use A from Welcome or Changes to sign in or switch accounts.
+
+Enter opens Clone destination. Type or paste to replace the suggestion.
+Right or End lets you append. Ctrl-U clears the field. Use a new folder name,
+a relative path, an absolute path or a ~/ path under an existing parent.
+
+Click Browse or press Tab or Ctrl-O to choose a parent. Enter browses a
+directory, including a worktree. Left goes up. Home highlights Use this folder.
+Press Enter there to keep the final folder name under the chosen parent.
+Escape returns without changing the destination.
+
+Press Enter to review the source and full path. Scroll with arrows, the wheel,
+Home or End. Ctrl-Y clones and opens the result. Escape cancels a transfer.
+Inspect any partial directory before retrying.
 
 ## Changes
 
@@ -180,7 +202,7 @@ Press A to manage accounts from any repository or from the welcome screen.
 - r refreshes saved accounts. L lists repositories for the active account
   on the selected host. Environment credentials can override normal gh queries.
 - p pins a selected saved identity to this repository. u clears the override.
-  Clones and Copilot use the active saved account on the relevant host.
+  Account clones and Copilot use the active saved account on the relevant host.
 
 - login HOST opens gh login. whoami shows the active login. my-repos lists repos.
 - switch-account HOST/USER changes the global gh account on that host.

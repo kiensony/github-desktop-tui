@@ -35,9 +35,15 @@ implementations. Hosted verification is still pending.
   32 paths on disk unless `GDT_NO_RECENTS=1`. Drafts, checks, aliases,
   groups and background fetch choices stay in memory for this session.
 - A opens GitHub accounts. Sign in with a browser through gh, switch
-  accounts, sign out locally or pin a repository identity. Press l from
-  Changes or the welcome screen to choose a repository to clone. Review
-  the source and destination before confirming.
+  accounts, sign out locally or pin a repository identity. Uppercase L in
+  Accounts lists repositories on the selected host.
+- Press l from Changes or Welcome for [Clone repository](COMMANDS.md#clone-repository).
+  Choose 1 for the active GitHub.com account, 2 for an HTTPS, SSH or file
+  URL, or 3 for a saved or typed Enterprise hostname. Each route offers
+  a suggested name, typed paths and a parent folder browser via Tab or
+  Ctrl-O. Enter reviews the source and resolved destination. Ctrl-Y starts
+  the transfer. Escape goes back or cancels the worker. Check partial
+  folders before retrying.
 - Space checks a file's full working version. Ctrl-A toggles visible files.
   Press i for the staged versions, including partially staged work. A
   separate temporary index isolates checked commits. After a commit the
@@ -60,15 +66,24 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
-This session started at `bbb6f40` on main. The [startup changes](#startup-commits)
-are local. Future pushes require a new explicit request.
+The [clone changes](#clone-commits) follow `b4b4a62` on main. These and
+the [startup changes](#startup-commits) are local. Future pushes require
+a new explicit request.
 
 ## Verified on Linux
 
 - Rust 1.97.1, Git 2.53.0 and GitHub CLI 2.46.0. Formatting, Clippy with
-  warnings denied, 167 Rust tests (106 library, 1 binary, 2 CLI and 58
+  warnings denied, 184 Rust tests (123 library, 1 binary, 2 CLI and 58
   repository) in debug and release, locked offline builds, Markdown links
   and whitespace checks passed.
+- Clone tests use a real local file URL and disposable worktrees. The
+  terminal suite verifies the copied commit, retry after a missing source,
+  both typed and browsed paths, an occupied destination, keyboard and mouse
+  controls, scrolling a long review and disabled approval at 34×10.
+  Simulated gh responses cover both hosts, custom host entry when listing
+  fails, cancellation during transfer and reopening the prior successful
+  clone. Manual terminal inspection covered the URL flow at 110×24 and 34×10.
+  No live hosted clone or personal login was used.
 - Startup tests cover cancelling the first picker, opening the current
   folder, switching projects, reopening from inside and outside Git,
   changed file previews, explicit paths, disabled history and recovery
@@ -117,6 +132,11 @@ are local. Future pushes require a new explicit request.
 
 ## Open decisions and next step
 
+- The clone browser chooses a parent and keeps the final directory name.
+  The new directory must be unused. For the next hosted check, use authorized
+  test accounts to verify GitHub.com and Enterprise listing, authentication
+  and cloning into disposable folders. Test a private URL through the
+  configured credential helper without embedding any credentials.
 - Startup restores only the worktree path. No startup decision is pending.
   For the next platform check, repeat the [first-launch and restart
   checks](TECHSTACK.md#development-checks) in a second Unix terminal
@@ -139,9 +159,32 @@ are local. Future pushes require a new explicit request.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
 
+## Clone commits
+
+These 16 local commits follow `b4b4a62` and precede this handoff.
+
+```text
+1b9b9b3 feat(clone): validate repository URLs and suggest a destination name
+3bf3b8d feat(clone): route reviewed GitHub and Git URLs through the clone worker
+8171c08 feat(clone): bind the reviewed source to the background clone
+7e89474 feat(clone): filter saved Enterprise hosts and accept typed hostnames
+e068c70 feat(clone): load account repositories and Enterprise hosts on demand
+89a884c feat(clone): validate pasted sources and isolate destination and folder input
+a7a02e3 feat(clone): choose a parent folder without opening or changing repositories
+237be62 feat(ui): show a dedicated parent folder picker during cloning
+de90936 feat(ui): present three numbered clone sources with clickable rows
+42918f2 feat(ui): tailor clone input to URLs, Enterprise hosts and account repositories
+675dee2 feat(clone): browse or replace the suggested destination before review
+9af05fc feat(ui): share an editable clone destination modal with a Browse button
+d14f549 feat(clone): open the account, URL or Enterprise flow from the clone menu
+1aa5348 fix(clone): make long sources and destinations scrollable at review
+0fe9863 fix(ui): keep clone and folder shortcuts complete on narrow screens
+d952656 test(clone): cover retry, custom hosts, transfer cancellation and restart
+```
+
 ## Startup commits
 
-These six local commits follow `bbb6f40` and precede this handoff.
+These six local commits follow `bbb6f40` and precede `b4b4a62`.
 
 ```text
 17a652b feat(startup): reopen the last repository or welcome first-time users

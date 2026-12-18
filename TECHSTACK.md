@@ -30,7 +30,7 @@ transport uses the user's configured Git credentials, separate from gh identity.
 - tempfile creates private preview indexes, Copilot workspaces and atomic
   preference replacements. rustix provides Unix file flags and signals
   worker process groups. serde and serde_json handle model preferences and
-  API payloads. The url crate parses and normalizes API destinations.
+  API payloads. The url crate parses API destinations and clone addresses.
 - The image crate decodes bounded PNG, JPEG, GIF and WebP thumbnails.
   The base64 crate encodes terminal clipboard requests.
 - TestBackend and the Python 3.11+ standard library support tests.
@@ -43,6 +43,12 @@ transport uses the user's configured Git credentials, separate from gh identity.
   Browser login temporarily hands the terminal to gh. Local sign-out checks
   [gh auth logout](https://cli.github.com/manual/gh_auth_logout) for
   `--no-revoke` or the older local-only behavior.
+- The [clone dialog](COMMANDS.md#clone-repository) uses `gh repo list` and
+  `gh repo clone` with the selected host for GitHub accounts and Enterprise.
+  The URL option routes github.com, its subdomains and hosts under ghe.com
+  through gh. Other HTTPS and SSH addresses and local file URLs use Git.
+  Use the Enterprise option for a custom hostname with a saved gh account.
+  The cancellable worker checks that the reviewed path is still unused.
 - [gh copilot](https://cli.github.com/manual/gh_copilot) runs with a private
   working directory, a temporary `COPILOT_HOME`, a text attachment and
   [CLI restrictions](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
@@ -118,6 +124,14 @@ a disposable worktree. Quit, restart with the same state directory and
 verify the repository, branch and fresh patch. Try an explicit path to a
 second worktree and check that it opens on the next restart. With
 `GDT_NO_RECENTS=1`, verify that Welcome appears and history stays unchanged.
+
+Press l and check the three [clone sources](COMMANDS.md#clone-repository).
+Use the terminal suite's simulated gh for the account and Enterprise cases.
+For a manual local transfer, use a file URL for a disposable source. Try
+typing a path, cancelling Browse, choosing a different parent and entering
+an occupied path. Verify that cancelling leaves the current project open,
+and that a completed clone opens on the next launch. Check the review at
+34×10 and verify that confirmation requires at least 40×8.
 
 Use `cargo run -- /path/to/repo` with a disposable worktree. Check
 [Changes](CODEBASE.md#changes-and-navigation) with clean, dirty and partially
