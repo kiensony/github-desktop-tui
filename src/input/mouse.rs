@@ -370,7 +370,7 @@ impl Mouse {
             || app
                 .clone_dialog
                 .as_ref()
-                .is_some_and(|p| p.source.is_none())
+                .is_some_and(|p| p.source.is_none() || p.target.is_some() && p.job.is_none())
             || app
                 .accounts
                 .as_ref()

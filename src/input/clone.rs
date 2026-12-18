@@ -66,7 +66,10 @@ fn destination_key(panel: &mut CloneDialog, event: KeyEvent) -> Workflow {
             panel.destination.pop();
         }
         Enter => match panel.resolve() {
-            Ok(target) => panel.target = Some(target),
+            Ok(target) => {
+                panel.review_scroll.set(0);
+                panel.target = Some(target);
+            }
             Err(e) => panel.notice = e,
         },
         _ => {}
@@ -171,8 +174,15 @@ pub(super) fn clone_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     if panel.target.is_some() {
         let armed = std::mem::take(&mut app.armed);
+        let scroll = panel.review_scroll.get_mut();
         match event.code {
             Esc => panel.target = None,
+            Up | Char('k') => *scroll = scroll.saturating_sub(1),
+            Down | Char('j') => *scroll = scroll.saturating_add(1),
+            PageUp => *scroll = scroll.saturating_sub(5),
+            PageDown => *scroll = scroll.saturating_add(5),
+            Home => *scroll = 0,
+            End => *scroll = u16::MAX,
             Char('y') if ctrl => {
                 if app.twice && !armed {
                     app.armed = true;

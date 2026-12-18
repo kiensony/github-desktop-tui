@@ -437,6 +437,47 @@ fn render_destination(
     );
 }
 
+#[cfg(test)]
+#[test]
+fn clone_review_scrolls_long_addresses_and_keeps_approval_separate() {
+    use crate::input::{Workflow, workflow_key};
+    use crossterm::event::{KeyCode::*, KeyEvent};
+    let mut app = App::default();
+    let url = crate::setup::CloneUrl::parse(&format!(
+        "https://code.invalid/{}/project.git",
+        "a".repeat(600)
+    ))
+    .unwrap();
+    app.clone_dialog = Some(CloneDialog {
+        page: ClonePage::Url,
+        source: Some(CloneSelection::Url(url)),
+        target: Some("/tmp/selected path".into()),
+        ..Default::default()
+    });
+    let draw = |app: &App, width| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 8)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        format!("{}", t.backend())
+    };
+    let first = draw(&app, 48);
+    assert!(first.contains("https://code.invalid") && first.contains("↑↓"));
+    assert!(!first.contains("selected path"));
+    assert!(matches!(
+        workflow_key(&mut app, KeyEvent::from(End)),
+        Workflow::Stay
+    ));
+    let last = draw(&app, 48);
+    for label in ["/tmp/selected path", "Ctrl-Y", "trust", "Esc"] {
+        assert!(last.contains(label), "{label}");
+    }
+    workflow_key(&mut app, KeyEvent::from(Up));
+    assert_ne!(draw(&app, 48), last);
+    workflow_key(&mut app, KeyEvent::from(Home));
+    assert_eq!(draw(&app, 48), first);
+    assert!(!draw(&app, 36).contains("Ctrl-Y"));
+    assert!(app.clone_dialog.unwrap().job.is_none());
+}
+
 pub(super) fn render_clone(
     frame: &mut Frame,
     area: Rect,
@@ -447,30 +488,62 @@ pub(super) fn render_clone(
     let Some(source) = &panel.source else {
         return render_source_input(frame, area, panel, mouse);
     };
-    let title = Line::from(match source {
+    let title = match source {
         CloneSelection::Repository { host, name } => format!("{}/{}", safe(host), safe(name)),
         CloneSelection::Url(url) => safe(&url.address),
-    })
-    .bold();
+    };
     let Some(target) = &panel.target else {
-        return render_destination(frame, area, panel, title, mouse);
+        return render_destination(frame, area, panel, Line::from(title).bold(), mouse);
     };
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    let label = match &panel.page {
-        ClonePage::Sources => "Choose a source",
-        ClonePage::Repositories(host) => host,
-        ClonePage::Url => "URL",
-        ClonePage::Enterprise => "GitHub Enterprise",
+    let mut lines = vec![
+        Line::from(vec!["From  ".gray(), title.bold()]),
+        Line::from(vec![
+            "Into  ".gray(),
+            safe(&target.to_string_lossy()).cyan(),
+        ]),
+    ];
+    let heading = if let Some(job) = &panel.job {
+        lines.insert(
+            0,
+            if job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                "Cancelling…".yellow().into()
+            } else {
+                Line::from(format!("Cloning • current phase {}%", job.shown)).green()
+            },
+        );
+        " Cloning repository "
+    } else {
+        lines.push("Create a new folder and open the default branch.".into());
+        if matches!(source, CloneSelection::Repository { .. }) {
+            lines.push("Uses the active saved account on this host.".into());
+        }
+        lines.push("Only clone repositories you trust.".yellow().into());
+        " Review clone "
     };
     let block = Block::bordered()
-        .title(format!(" Clone repository • {} ", safe(label)))
-        .border_style(Style::new().cyan());
+        .title(heading)
+        .border_style(Style::new().yellow());
     let inner = block.inner(body);
     frame.render_widget(block, body);
+    let review = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let max_scroll = review
+        .line_count(inner.width)
+        .saturating_sub(usize::from(inner.height))
+        .min(u16::MAX as usize) as u16;
+    let offset = if panel.job.is_some() {
+        0
+    } else {
+        panel.review_scroll.get().min(max_scroll)
+    };
+    panel.review_scroll.set(offset);
+    frame.render_widget(review.scroll((offset, 0)), inner);
     let help = if panel.job.is_some() {
         "Esc cancel clone • partial files may remain"
     } else if area.width < 40 || area.height < 8 {
-        "Esc back • enlarge terminal"
+        "Esc back  ↑↓ scroll  Enlarge to confirm"
+    } else if max_scroll > 0 {
+        "Esc back  ↑↓ scroll"
     } else {
         "Esc back"
     };
@@ -479,19 +552,4 @@ pub(super) fn render_clone(
     if panel.job.is_none() && area.height >= 8 {
         confirmation(frame, footer, mouse, "clone and open", app.armed);
     }
-    let mut lines = vec![
-        title,
-        Line::from(format!("Into  {}", safe(&target.to_string_lossy()))).cyan(),
-    ];
-    if let Some(job) = &panel.job {
-        lines.push(if job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
-            "Cancelling…".yellow().into()
-        } else {
-            Line::from(format!("Cloning • current phase {}%", job.shown)).green()
-        });
-    } else {
-        lines.push("Create a new folder and open the default branch.".into());
-        lines.push("Only clone repositories you trust.".yellow().into());
-    }
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }

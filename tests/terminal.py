@@ -452,6 +452,16 @@ esac
                  (b"\x19", b"enterprise-default")], cwd=outside)
         assert (checkout / ".git").is_dir()
         env.pop("GH_ENTERPRISE_TOKEN")
+        # Scroll both ends of a long review. Confirming after a resize to
+        # 34 columns is disabled, and backing out must leave no destination.
+        long_url = b"file:///tmp/" + b"long/" * 630 + b"kit.git"
+        session([(b"", b"No repository"), (b"l2", b"Repository URL"),
+                 (b"\x1b[200~" + long_url + b"\x1b[201~\r", b"Clone destination"),
+                 (b"cancelled copy\r", b"Ctrl-Y clone"), (b"\x1b[F", b"cancelled copy"),
+                 (b"\x1b[H", b"file:///tmp"), (b"resize", b"Enlarge"),
+                 (b"\x19\x1b", b"Clone destination"), (b"\x1b", b"Repository URL"),
+                 (b"\x1b", b"GitHub Enterprise"), (b"\x1b", b"No repository")], cwd=outside)
+        assert not (Path(outside) / "cancelled copy").exists()
         env["GH_TOKEN"] = "synthetic-override"
         session([(b"", b"No repository"), (b"A", b"demo-user"), (b"\r", b"Ctrl-Y"),
                  (b"\x19", b"Account updated"), (b"\x1b", b"No repository")], cwd=outside, handoffs=1)

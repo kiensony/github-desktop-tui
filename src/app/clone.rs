@@ -36,6 +36,8 @@ pub struct CloneDialog {
     /// A suggested name starts selected, ready to replace by typing or pasting.
     pub replace_destination: bool,
     pub target: Option<PathBuf>,
+    /// The renderer clamps this view offset to the wrapped height after resize.
+    pub review_scroll: std::cell::Cell<u16>,
     pub job: Option<CloneJob>,
     pub notice: String,
 }
