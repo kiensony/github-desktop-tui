@@ -8,6 +8,11 @@ or `cargo run --locked -- PATH`. See the [README](README.md),
 opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
+- Click **Summary** or **Description** in Changes or press **c**. Enter
+  moves to Description and adds lines there. Shift-Tab always switches
+  fields. Tab switches fields unless completing a trailing prefix. Ctrl-U
+  clears the focused field, Esc keeps the draft and Ctrl-S reviews it.
+  The optional description follows a blank line in a new Git message.
 - Press **z** or click the switch under a patch to change between the
   default **Git diff** and **Color**. Color fills additions with green and
   removals with red in Changes, History and commit review. The setting
@@ -95,6 +100,7 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
+The [commit editor changes](#commit-editor-changes) follow `4c5610e`.
 The [diff and partial commit changes](#diff-and-partial-commit-changes)
 follow `779c91d` on main. These, the [History changes](#history-commits),
 the [clone changes](#clone-commits) and the [startup changes](#startup-commits)
@@ -102,12 +108,17 @@ are local. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
-- On 2026-12-27, all 216 Rust tests (147 library, 1 binary, 2 CLI and 66
+- On 2026-12-27, all 225 Rust tests (156 library, 1 binary, 2 CLI and 66
   repository) passed in debug and release with Rust 1.97.1 and Git 2.53.0.
   Formatting, Clippy with warnings denied, the debug build, locked offline
   release build, Markdown link checks and whitespace checks also passed.
 - The full terminal suite passed with normal and 7-byte reads in debug
-  and with normal reads in release. The new scenario checks terminal colors,
+  and with normal reads in release. Keyboard and mouse commits in
+  disposable repositories produced the expected summary, blank line and
+  description. Cancelling an amend preserved the original message.
+  A release tmux run at 110×24 and 34×10 checked focus, shortcuts, caret
+  scrolling and sidebar previews. Esc kept the draft and staged tree.
+- The partial commit scenario checks terminal colors,
   selects a hunk by mouse, excludes one line, cancels a review and commits
   a replacement by keyboard. Git showed only the replacement in HEAD, a
   separate file still staged and the extra line still in the worktree.
@@ -197,6 +208,9 @@ are local. Future pushes require a new explicit request.
 
 ## Open decisions and next step
 
+- The editor has no pending design decision. Repeat the [commit field
+  checks](TECHSTACK.md#development-checks) on a second Unix terminal,
+  including Shift-Tab, a pasted multiline message and a narrow window.
 - Git diff remains the startup default. Whether to persist the style across
   launches is open. Repeat the [partial commit and color checks](TECHSTACK.md#development-checks)
   on a second Unix terminal, including plain appearance and a narrow split.
@@ -231,6 +245,19 @@ are local. Future pushes require a new explicit request.
   input and a multi-step operation can stop after earlier steps succeeded.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
+
+## Commit editor changes
+
+```text
+ff357e1 refactor(commit): share summary and description boundaries with review
+45e2f1a feat(commit): restore field focus when opening a draft
+2b530ab feat(commit): keep pasted messages in their summary and description fields
+6cd347b feat(commit): navigate and edit each message field independently
+d0320db feat(commit): focus the clicked draft field even when both are empty
+9a99c23 feat(ui): split the commit editor into Summary and Description boxes
+1b15cc9 feat(ui): show both commit fields as clickable sidebar previews
+d8f0a90 feat(ui): show field navigation and Enter actions in commit shortcuts
+```
 
 ## Diff and partial commit changes
 

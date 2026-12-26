@@ -30,7 +30,8 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [src/ui.rs](src/ui.rs) | Ratatui layout, interactive regions, escaping, numbered and paired patches |
 | [Welcome](src/ui/welcome.rs) and [Changes](src/ui/files.rs) | Recent paths, file rows, checkboxes and list scrolling |
 | [History](src/ui/history.rs) and [navigation](src/input/history.rs) | Commit selection, changed files and scrollable per-file diffs |
-| [Editor](src/ui/editor.rs) and [reviews](src/ui/review.rs) | Grapheme-aware draft caret, wrapped review and repository rows |
+| [Editor](src/ui/editor.rs) and [draft keys](src/input/editor.rs) | Summary and Description boxes, field navigation and grapheme-aware click targets |
+| [Reviews](src/ui/review.rs) | Wrapped review and repository rows |
 | [src/git/mod.rs](src/git/mod.rs) | Git process boundary and worktree discovery |
 | [src/git/status.rs](src/git/status.rs) | NUL-delimited porcelain v2 parser |
 | [src/git/diff.rs](src/git/diff.rs) | File patches and line or hunk selection |
@@ -117,6 +118,13 @@ keeps at least 28 columns on each side. A temporary window resize preserves
 both preferences. See the [control guide](COMMANDS.md#mouse-and-pane-sizes).
 
 ## Checked commits and message generation
+
+The editor, sidebar and review share one message in `App::draft`.
+`App::draft_fields` reads its single-line summary and multiline description.
+Focus is separate from the byte offset so users can switch between two
+empty fields without editing the message. Typing the first description
+text adds a blank line after the summary. Keyboard edits stay inside the
+active field. A click carries both the field and the absolute byte offset.
 
 Space checks a whole working file. The line and hunk controls restrict a
 checked path to specific rows in its original patch. `App::partial` keeps

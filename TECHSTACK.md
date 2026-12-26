@@ -149,6 +149,13 @@ x and X, split view and 34×10. Cancel the first review and compare the
 index and worktree to their originals. Confirm the second review at a
 larger size. Verify the committed content, remaining index and working file.
 
+Open Summary and Description from the Changes sidebar. Switch fields with
+Tab and Shift-Tab, then try Enter in each. Check that Backspace at the
+start of Description keeps the summary intact. Resize to 34×10 and verify
+the focus marker and caret. Escape keeps the draft. Reopen it, review and
+confirm in a larger window. Check `git log -1 --format=%B` for a blank
+line between the summary and body. Open an amend and cancel it.
+
 In a disposable repository with several commits, press h or click History.
 Move between commits and files and verify the selected diff against the
 committed versions. Press Enter on a file and Home for details. At 34×10

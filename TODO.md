@@ -70,7 +70,7 @@ References include the [Changes sidebar][changes], [diff viewers][diff], and
 
 ### Commit editor
 
-- [x] Enter a summary and optional multiline description, preserving the draft on failure.
+- [x] Edit the summary and optional multiline description in separate fields, preserving the draft on failure.
 - [x] Display the active author and let the user add or remove co-authors.
 - [x] Suggest issue references, usernames, and emoji while composing a message.
 - [x] Warn about oversized files and branch restrictions before committing.
