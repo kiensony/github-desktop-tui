@@ -714,27 +714,22 @@ fn diff_switch(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     if app.plain || area.is_empty() {
         return;
     }
-    let labels = [
-        (" z ", false),
-        (" Git diff ", app.diff_style == DiffStyle::Git),
-        (" Color ", app.diff_style == DiffStyle::Color),
-    ];
-    let full = area.width >= 20;
-    let width = if full {
-        20
-    } else if app.diff_style == DiffStyle::Git {
-        10
-    } else {
-        13
+    let git = app.diff_style == DiffStyle::Git;
+    let labels: &[(&str, bool)] = match (area.width, git) {
+        (20.., _) => &[(" z ", false), (" Git diff ", git), (" Color ", !git)],
+        (10.., true) => &[(" z  Color ", false)],
+        (13.., false) => &[(" z  Git diff ", false)],
+        (10.., false) => &[("z Git diff", false)],
+        (7.., true) => &[("z Color", false)],
+        (7.., false) => &[("z Git", false)],
+        _ => return,
     };
-    if area.width < width {
-        return;
-    }
+    let width = labels
+        .iter()
+        .map(|(label, _)| label.len() as u16)
+        .sum::<u16>();
     let mut x = area.right() - width;
-    for (label, selected) in labels {
-        if selected && !full {
-            continue;
-        }
+    for &(label, selected) in labels {
         let cell = Rect::new(x, area.bottom() - 1, label.len() as u16, 1);
         let style = if selected {
             Style::new().black().on_cyan().bold()
@@ -847,7 +842,12 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     } else if top.is_empty() && bottom.width >= 17 {
         buttons("q quit  h History  ? help  Tab focus  Space check  c commit  g AI  / filter")
     } else if app.focus_patch && app.line_patch.is_some() && sidebar.is_none() {
-        buttons("x Line  X Hunk  c commit  Tab files")
+        buttons(match bottom.width {
+            34.. => "x Line  X Hunk  c commit  Tab back",
+            24.. => "x Line  X Hunk  c commit",
+            14.. => "x Line  X Hunk",
+            _ => "x Line",
+        })
     } else {
         buttons(HINTS)
     };
@@ -1147,7 +1147,7 @@ fn visible_diff_switch_is_clickable_in_both_layouts_and_respects_prompts() {
             .collect();
         (row, m.regions)
     };
-    for (width, split) in [(112, false), (120, true), (34, false)] {
+    for (width, split) in [(112, false), (120, true), (34, false), (30, false)] {
         app.split = split;
         for (mode, action) in [(DiffStyle::Git, "Color"), (DiffStyle::Color, "Git diff")] {
             app.diff_style = mode;
