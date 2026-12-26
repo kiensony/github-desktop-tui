@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SHOW: &[&str] = &[
+pub(crate) const SHOW: &[&str] = &[
     "show",
     "--root",
     "--diff-merges=first-parent",

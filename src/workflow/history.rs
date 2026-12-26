@@ -135,15 +135,21 @@ pub(super) fn browse(app: &App, command: &str) -> Result<Review, String> {
             let log = read(&[
                 "log",
                 "--no-color",
+                "--no-show-signature",
+                "--no-notes",
                 "--decorate=short",
                 "--max-count=500",
                 &format!("--skip={skip}"),
-                "--format=%h %as %an • %s %d",
+                "--format=%H %as %an • %s%d",
+                "HEAD",
+                "--",
             ])?;
             let local = read(&[
                 "log",
                 "--no-color",
-                "--format=%h",
+                "--no-show-signature",
+                "--no-notes",
+                "--format=%H",
                 "--max-count=500",
                 &format!("--skip={skip}"),
                 "HEAD",
@@ -164,17 +170,8 @@ pub(super) fn browse(app: &App, command: &str) -> Result<Review, String> {
         "show" => {
             let (id, path) = arg.split_once(' ').unwrap_or((arg, ""));
             let oid = resolve(if id.is_empty() { "HEAD" } else { id })?;
-            let mut args = vec![
-                "show",
-                "--no-color",
-                "--no-textconv",
-                "--no-ext-diff",
-                "--stat",
-                "--patch",
-                "--format=fuller",
-                &oid,
-                "--",
-            ];
+            let mut args = crate::git::history::SHOW.to_vec();
+            args.extend(["--stat", "--patch", "--format=fuller", &oid, "--"]);
             if !path.is_empty() {
                 args.push(path)
             }

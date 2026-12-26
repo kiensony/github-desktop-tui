@@ -290,6 +290,10 @@ fn history_lists_exact_paths_and_first_parent_changes_without_local_edits() {
     assert_eq!(merged.files[0].path, Path::new("new path"));
     let moved = patch(p, &merged.oid, &merged.files[0]).unwrap();
     assert!(moved.contains("rename from") && moved.contains("rename to new path"));
+    let mut app = github_desktop_tui::app::App::default();
+    app.root = p.into();
+    let shown = github_desktop_tui::workflow::review(&app, "show HEAD").unwrap();
+    assert!(shown.body.contains("rename to new path"));
     assert!(commit(p, "--all").is_err());
     assert!(commit(p, &"0".repeat(40)).is_err());
     assert_eq!(fs::read(p.join(".git/index")).unwrap(), index);
@@ -344,6 +348,12 @@ fn history_details_range_and_refs_are_read_only() {
     for part in ["v2", "Test", "second", "first", "unpushed"] {
         assert!(log.contains(part));
     }
+    for (page, name) in [("history", "HEAD"), ("history 1", "HEAD~")] {
+        let oid = String::from_utf8(git(p, &["rev-parse", name])).unwrap();
+        assert!(view(page).starts_with(oid.trim()));
+    }
+    assert!(view("history 2").contains("No matches"));
+    assert!(review(&app, "history invalid").is_err());
     assert!(view("show HEAD a b").contains("description"));
     assert!(view("range side HEAD").contains("+second"));
     assert!(view("compare side").contains("second"));
