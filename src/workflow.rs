@@ -189,10 +189,11 @@ pub fn execute(app: &App, shown: &Review) -> Result<Option<String>, String> {
                 crate::github::gh(&plan.root, &args)?;
             }
             Step::Checked { entries, message } => {
-                crate::git::selection::commit(
+                crate::git::selection::commit_with_lines(
                     &plan.root,
                     &plan.status,
                     &app.marked,
+                    &app.partial,
                     &entries,
                     &message,
                 )?;

@@ -235,11 +235,29 @@ pub fn commit(
     expected: &[u8],
     message: &[u8],
 ) -> Result<(), String> {
+    commit_with_lines(
+        root,
+        status,
+        checked,
+        &LineSelections::new(),
+        expected,
+        message,
+    )
+}
+
+pub(crate) fn commit_with_lines(
+    root: &Path,
+    status: &Status,
+    checked: &BTreeSet<PathBuf>,
+    partial: &LineSelections,
+    expected: &[u8],
+    message: &[u8],
+) -> Result<(), String> {
     let read_index = || run_git(root, &["ls-files", "--stage", "-z"], None, 32 << 20);
     let read_ref = || run_git(root, &["symbolic-ref", "HEAD"], None, 65536);
     let original_ref = read_ref()?;
     let original = read_index()?;
-    let selected = prepare(root, status, checked, false)?;
+    let selected = prepare_with_lines(root, status, checked, partial, false)?;
     let (current, fresh) = super::inspect(root)?;
     if current != root
         || fresh != *status
@@ -276,6 +294,11 @@ pub fn commit(
         || read_index().map_err(|_| RECOVER)? != original
     {
         return Err(RECOVER.into());
+    }
+    if selected.paths.is_empty() {
+        // Only staged lines were chosen. The real index already has the
+        // desired contents, including any lines left for a later commit.
+        return Ok(());
     }
     run_git(
         root,

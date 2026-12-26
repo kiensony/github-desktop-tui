@@ -1523,13 +1523,69 @@ fn partial_review_matches_only_picked_lines_and_rejects_stale_or_empty_picks() {
     assert_eq!(objects, git(p, &["count-objects", "-v"]));
     fs::write(&file, "one\nDIFFERENT\nlater\n").unwrap();
     assert!(review(&app, "commit").is_err());
+    assert!(github_desktop_tui::workflow::execute(&app, &plan).is_err());
+    assert_eq!(index, fs::read(p.join(".git/index")).unwrap());
     fs::write(&file, "one\nTWO\nlater\n").unwrap();
-    app.partial
-        .get_mut(Path::new("notes"))
-        .unwrap()
-        .rows
-        .clear();
+    let rows = std::mem::take(&mut app.partial.get_mut(Path::new("notes")).unwrap().rows);
     assert!(review(&app, "commit").is_err());
+    app.partial.get_mut(Path::new("notes")).unwrap().rows = rows;
+    github_desktop_tui::workflow::execute(&app, &plan).unwrap();
+    assert_eq!(git(p, &["show", "HEAD:notes"]), b"one\nTWO\n");
+    assert_eq!(git(p, &["show", ":notes"]), b"one\nTWO\n");
+    assert_eq!(git(p, &["show", "HEAD:other"]), b"whole\n");
+    assert_eq!(fs::read(&file).unwrap(), b"one\nTWO\nlater\n");
+}
+
+#[test]
+fn partial_commit_leaves_the_rest_of_the_same_staged_file_and_other_paths_in_the_index() {
+    use github_desktop_tui::{
+        app::App,
+        workflow::{execute, review},
+    };
+    let d = repo();
+    let p = d.path();
+    fs::write(p.join("data"), "one\ntwo\n").unwrap();
+    git(p, &["add", "data"]);
+    git(p, &["commit", "-m", "base"]);
+    fs::write(p.join("data"), "one\ntwo\nthree\nfour\n").unwrap();
+    fs::write(p.join("untouched"), "other\n").unwrap();
+    git(p, &["add", "--all"]);
+    fs::write(p.join("data"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+    let mut app = App::default();
+    let file = app.open_repository(p).unwrap().unwrap().file;
+    app.draft = "third".into();
+    app.marked.insert(file.path.clone());
+    app.checked = true;
+    let kind = diff::Kind::Staged;
+    let patch = diff::patch(p, &file, kind, Default::default()).unwrap();
+    let row = patch.lines().position(|l| l == "+three").unwrap();
+    app.partial.insert(
+        file.path,
+        selection::SelectedLines {
+            kind,
+            patch,
+            rows: [row].into(),
+        },
+    );
+    let plan = review(&app, "commit").unwrap();
+    assert!(
+        plan.body.contains("+three")
+            && !plan.body.contains("+four")
+            && !plan.body.contains("+five")
+    );
+    let index = fs::read(p.join(".git/index")).unwrap();
+    execute(&app, &plan).unwrap();
+    assert_eq!(git(p, &["show", "HEAD:data"]), b"one\ntwo\nthree\n");
+    assert_eq!(index, fs::read(p.join(".git/index")).unwrap());
+    assert_eq!(git(p, &["show", ":data"]), b"one\ntwo\nthree\nfour\n");
+    assert_eq!(
+        git(p, &["diff", "--cached", "--name-only"]),
+        b"data\nuntouched\n"
+    );
+    assert_eq!(
+        fs::read(p.join("data")).unwrap(),
+        b"one\ntwo\nthree\nfour\nfive\n"
+    );
 }
 #[test]
 fn review_commits_only_checked_files_and_detects_changed_worktree() {
