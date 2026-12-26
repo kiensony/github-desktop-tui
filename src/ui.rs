@@ -846,6 +846,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         format!("{}  {}", buttons("q quit"), safe(&app.notice))
     } else if top.is_empty() && bottom.width >= 17 {
         buttons("q quit  h History  ? help  Tab focus  Space check  c commit  g AI  / filter")
+    } else if app.focus_patch && app.line_patch.is_some() && sidebar.is_none() {
+        buttons("x Line  X Hunk  c commit  Tab files")
     } else {
         buttons(HINTS)
     };
@@ -1033,6 +1035,29 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             }
         }
         frame.render_widget(Paragraph::new(lines).block(patch), right);
+        if wide {
+            let actions = if app.line_patch.is_some() {
+                "x Line  X Hunk"
+            } else if app.kind == crate::git::diff::Kind::Unstaged
+                && app
+                    .visible
+                    .get(app.selected)
+                    .is_some_and(|file| file.xy[0] != b'.' && !file.conflict)
+            {
+                "s Show staged"
+            } else {
+                ""
+            };
+            let reserve = if app.plain || split.is_some() { 0 } else { 13 };
+            let width = actions.len() as u16;
+            if width > 0 && available.width > width + reserve {
+                let buttons = Rect { width, ..available };
+                mouse.shortcuts(buttons, actions);
+                frame.render_widget(Span::raw(actions).cyan().bold(), buttons);
+                available.x += width + 1;
+                available.width -= width + 1;
+            }
+        }
         if split.is_none() {
             diff_switch(frame, available, app, mouse);
         }
@@ -1538,6 +1563,50 @@ fn long_repository_names_leave_room_for_branch_and_change_count() {
     app.command = Some("show ".to_owned() + &"a".repeat(45) + "last");
     t.draw(|f| render(f, &app)).unwrap();
     assert!(format!("{}", t.backend()).contains("last▏"));
+}
+#[cfg(test)]
+#[test]
+fn line_and_hunk_buttons_follow_the_patch_and_stay_out_of_prompts() {
+    use crate::app::Action;
+    use crossterm::event::KeyCode::Char;
+    let mut app = App::default();
+    let req = app
+        .update(Action::Refresh(
+            crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0? note\0")
+                .unwrap(),
+        ))
+        .unwrap();
+    app.update(Action::Loaded(req, Ok("@@ -0,0 +1 @@\n+one".into())));
+    app.focus_patch = true;
+    for (width, split) in [(110, false), (120, true), (34, false)] {
+        app.split = split;
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 12)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let text = format!("{}", t.backend());
+        for (key, label) in [('x', "x Line"), ('X', "X Hunk")] {
+            assert!(text.contains(label), "{text}");
+            let (rect, _) = mouse
+                .regions
+                .iter()
+                .find(|(_, target)| *target == Target::Key(Char(key)))
+                .unwrap();
+            assert_eq!(
+                t.backend().buffer()[(rect.x, rect.y)].symbol(),
+                key.to_string()
+            );
+        }
+        assert!(text.contains("Color"));
+        app.command = Some("x".into());
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        assert!(
+            !mouse
+                .regions
+                .iter()
+                .any(|(_, t)| matches!(t, Target::Key(Char('x' | 'X'))))
+        );
+        app.command = None;
+    }
 }
 #[cfg(test)]
 #[test]
