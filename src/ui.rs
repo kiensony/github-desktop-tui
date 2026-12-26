@@ -9,7 +9,7 @@ mod preferences;
 mod review;
 mod welcome;
 use crate::{
-    app::App,
+    app::{App, DiffStyle},
     git::status::Branch,
     input::mouse::{Mouse, Target},
     input::{Divider, HELP, HINTS, MOUSE_HINTS},
@@ -68,6 +68,13 @@ pub fn safe(value: &str) -> String {
     out
 }
 
+const ADDED: Style = Style::new()
+    .fg(Color::Rgb(209, 255, 221))
+    .bg(Color::Rgb(18, 72, 44));
+const REMOVED: Style = Style::new()
+    .fg(Color::Rgb(255, 221, 225))
+    .bg(Color::Rgb(98, 33, 46));
+
 /// Rows already start at the visible offset in either Changes or History.
 #[derive(Default)]
 struct PatchView<'a> {
@@ -76,6 +83,7 @@ struct PatchView<'a> {
     query: &'a str,
     tab_width: usize,
     loading: bool,
+    color: bool,
 }
 
 fn patch_lines(
@@ -92,6 +100,11 @@ fn patch_lines(
     let line = |row: &Row, old: bool| {
         let mut spans = vec![];
         let (a, b) = row.numbers;
+        let background = match (patch.color, a, b) {
+            (true, Some(_), None) => Some(REMOVED),
+            (true, None, Some(_)) => Some(ADDED),
+            _ => None,
+        };
         let text = if (a, b) != (None, None) {
             let n = |x: Option<usize>| x.map(|i| i.to_string()).unwrap_or_default();
             let prefix = if split {
@@ -100,7 +113,11 @@ fn patch_lines(
                 format!("{:>4} {:>4} │ ", n(a), n(b))
             };
             if width >= 26 {
-                spans.push(prefix.dark_gray());
+                spans.push(if background.is_some() {
+                    prefix.into()
+                } else {
+                    prefix.dark_gray()
+                });
             }
             let sign = row.text.chars().next().unwrap_or(' ');
             spans.push(sign.to_string().bold());
@@ -146,12 +163,18 @@ fn patch_lines(
                 spans.push(word.to_owned().into())
             }
         }
-        let line = Line::from(spans);
-        let line = match row.text.as_bytes().first() {
-            Some(b'+') => line.green(),
-            Some(b'-') => line.red(),
-            Some(b'@') => line.cyan().bold(),
-            _ => line,
+        let mut line = Line::from(spans);
+        if let Some(style) = background {
+            // Paragraph paints only the text cells. Extend the band to the border.
+            line.push_span(" ".repeat(width.saturating_sub(line.width())));
+            line = line.style(style);
+        } else {
+            line = match row.text.as_bytes().first() {
+                Some(b'+') => line.green(),
+                Some(b'-') => line.red(),
+                Some(b'@') => line.cyan().bold(),
+                _ => line,
+            };
         };
         if !patch.query.is_empty()
             && row
@@ -159,7 +182,11 @@ fn patch_lines(
                 .to_lowercase()
                 .contains(&patch.query.to_lowercase())
         {
-            line.reversed()
+            if background.is_some() {
+                line.underlined().bold()
+            } else {
+                line.reversed()
+            }
         } else {
             line
         }
@@ -806,6 +833,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                 query: &app.query,
                 tab_width: app.tab_width,
                 loading: app.loading,
+                color: app.diff_style == DiffStyle::Color && !app.plain,
             },
             split.is_some(),
             right.width.into(),
@@ -1199,6 +1227,50 @@ fn review_shows_target_and_confirmation() {
     for target in ["topic", "/tmp/work", "file.txt", "Esc", "Ctrl-Y"] {
         assert!(screen.contains(target), "{target}");
     }
+}
+#[cfg(test)]
+#[test]
+fn color_diff_fills_only_changes_including_empty_lines_and_split_replacements() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.rows =
+        numbered("--- a/example\n+++ b/example\n@@ -1,2 +1,3 @@\n-fn old\n+fn new\n+\n same");
+    app.sidebar = Some(32);
+    let draw = |app: &App| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(112, 18)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        t.backend().buffer().clone()
+    };
+    let classic = draw(&app);
+    assert_eq!(classic[(45, 7)].fg, Color::Red);
+    assert_eq!(classic[(45, 8)].fg, Color::Green);
+    assert_eq!(classic[(45, 8)].bg, Color::Reset);
+    app.diff_style = DiffStyle::Color;
+    app.query = "old".into();
+    let colored = draw(&app);
+    let red = colored[(33, 7)].bg;
+    let green = colored[(33, 8)].bg;
+    assert!(matches!(red, Color::Rgb(r,g,b) if r > g && r > b));
+    assert!(matches!(green, Color::Rgb(r,g,b) if g > r && g > b));
+    for x in 33..111 {
+        assert_eq!(colored[(x, 7)].bg, red);
+        assert!(!colored[(x, 7)].modifier.contains(Modifier::REVERSED));
+        assert_eq!(colored[(x, 8)].bg, green);
+        assert_eq!(colored[(x, 9)].bg, green);
+        for y in [4, 5, 6, 10] {
+            assert_eq!(colored[(x, y)].bg, Color::Reset);
+        }
+    }
+    assert!(colored[(45, 7)].modifier.contains(Modifier::UNDERLINED));
+    app.split = true;
+    let split = draw(&app);
+    assert_eq!(split[(70, 7)].bg, red);
+    assert_eq!(split[(110, 7)].bg, green);
+    assert_eq!(split[(70, 8)].bg, Color::Reset);
+    assert_eq!(split[(110, 8)].bg, green);
+    app.plain = true;
+    assert_eq!(draw(&app)[(110, 7)].bg, Color::Reset);
 }
 #[cfg(test)]
 #[test]

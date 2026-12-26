@@ -136,11 +136,11 @@ pub(super) fn render_history(
     }
     if !patch.is_empty() {
         mouse.regions.push((patch, Target::History(Patch, None)));
-        render_patch(frame, patch, view, app.tab_width);
+        render_patch(frame, patch, view, app);
     }
 }
 
-fn render_patch(frame: &mut Frame, area: Rect, view: &History, tab_width: usize) {
+fn render_patch(frame: &mut Frame, area: Rect, view: &History, app: &App) {
     let mut block = Block::bordered().border_style(if view.focus == Patch {
         Style::new().cyan()
     } else {
@@ -198,7 +198,8 @@ fn render_patch(frame: &mut Frame, area: Rect, view: &History, tab_width: usize)
             rows: view.rows.get(offset..).unwrap_or_default(),
             horizontal: pan,
             loading: view.rows.is_empty(),
-            tab_width,
+            tab_width: app.tab_width,
+            color: app.diff_style == DiffStyle::Color && !app.plain,
             ..Default::default()
         };
         let remaining = height.saturating_sub(lines.len());
@@ -263,6 +264,18 @@ mod tests {
         let mut mouse = Mouse::default();
         t.draw(|f| render_with_mouse(f, app, &mut mouse)).unwrap();
         (format!("{}", t.backend()), mouse)
+    }
+
+    #[test]
+    fn history_uses_the_selected_diff_background() {
+        let mut app = browser();
+        app.diff_style = crate::app::DiffStyle::Color;
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
+        t.draw(|f| render(f, &app)).unwrap();
+        let cells = t.backend().buffer();
+        assert_eq!(cells[(108, 8)].bg, Color::Reset);
+        assert!(matches!(cells[(108,9)].bg, Color::Rgb(r,g,_) if r > g));
+        assert!(matches!(cells[(108,10)].bg, Color::Rgb(r,g,_) if g > r));
     }
 
     #[test]
