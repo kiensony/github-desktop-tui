@@ -1519,6 +1519,9 @@ fn partial_review_matches_only_picked_lines_and_rejects_stale_or_empty_picks() {
         plan.body.contains("+TWO") && plan.body.contains("-two") && plan.body.contains("+whole")
     );
     assert!(!plan.body.contains("+later") && !plan.body.contains("all working edits"));
+    let ai = review(&app, "ai copilot").unwrap();
+    assert!(ai.body.contains("+TWO") && ai.body.contains("+whole"));
+    assert!(!ai.body.contains("+later") && !ai.body.contains("full working edits"));
     assert_eq!(index, fs::read(p.join(".git/index")).unwrap());
     assert_eq!(objects, git(p, &["count-objects", "-v"]));
     fs::write(&file, "one\nDIFFERENT\nlater\n").unwrap();

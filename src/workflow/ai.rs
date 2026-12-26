@@ -66,9 +66,20 @@ pub(super) fn plan(app: &App, command: &str) -> Result<Review, String> {
         return Err("Resolve conflicts before generating a message.".into());
     }
     let (scope, diff) = if app.checked {
-        let selected = crate::git::selection::prepare(&root, &status, &app.marked, true)?;
+        let selected = crate::git::selection::prepare_with_lines(
+            &root,
+            &status,
+            &app.marked,
+            &app.partial,
+            true,
+        )?;
+        let scope = if app.partial.is_empty() {
+            "includes full working edits"
+        } else {
+            "includes selected lines"
+        };
         (
-            format!("{} checked • includes full working edits", app.marked.len()),
+            format!("{} checked • {scope}", app.marked.len()),
             selected.diff,
         )
     } else {

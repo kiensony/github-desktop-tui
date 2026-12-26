@@ -33,7 +33,9 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
     };
     mouse.shortcuts(footer, hints);
     frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
-    let scope = if app.checked {
+    let scope = if !app.partial.is_empty() {
+        format!("{} checked • includes selected lines", app.marked.len())
+    } else if app.checked {
         format!("{} checked • full working edits", app.marked.len())
     } else {
         "Staged changes".into()
