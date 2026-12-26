@@ -104,8 +104,12 @@ New text files support line staging. Use whole paths for mode changes,
 renames, deletions and unstaging newly added files.
 
 - ignore [PATTERN] appends to .gitignore. Defaults to this untracked path.
-- c opens a commit draft. C amends staged changes. Enter adds a line. Ctrl-S reviews.
-- Ctrl-A starts a co-author trailer. Backspace edits. Ctrl-U clears.
+- c opens a commit draft. C amends staged changes. Enter moves from Summary
+  to the optional Description. Enter there adds a line. Ctrl-S reviews.
+- Tab and Shift-Tab switch fields. At the end of a draft, Tab can also
+  complete a prefix. Shift-Tab always switches fields.
+- Ctrl-A starts a co-author trailer. Ctrl-U clears the focused field.
+  Backspace and Delete stay inside that field. Esc keeps the draft.
 - undo returns an unpublished first or single-parent commit to the draft.
   The index stays staged. Clear an existing draft first.
 

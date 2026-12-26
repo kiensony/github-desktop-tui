@@ -1,4 +1,5 @@
 mod clone;
+mod editor;
 mod history;
 pub mod menu;
 pub mod mouse;
@@ -477,79 +478,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         return Stay;
     }
     if app.composing {
-        let at = app
-            .draft
-            .floor_char_boundary(app.caret.min(app.draft.len()));
-        let before = &app.draft[..at];
-        let after = &app.draft[at..];
-        let prev = before.char_indices().next_back().map_or(0, |(i, _)| i);
-        let next = at + after.chars().next().map_or(0, char::len_utf8);
-        let start = before.rfind('\n').map_or(0, |i| i + 1);
-        let end = at + after.find('\n').unwrap_or(after.len());
-        let column = app.draft[start..at].chars().count();
-        let column_byte = |line: &str| {
-            line.char_indices()
-                .nth(column)
-                .map_or(line.len(), |(i, _)| i)
-        };
-        app.caret = match code {
-            Tab if after.is_empty() => return Complete,
-            Esc => {
-                app.composing = false;
-                at
-            }
-            Char('g') if ctrl => return Command("ai".into()),
-            Char('s') if ctrl => {
-                app.composing = false;
-                return Command(if app.amend { "amend" } else { "commit" }.into());
-            }
-            Char('z') if ctrl && app.before_ai.is_some() => {
-                app.draft = app.before_ai.take().unwrap_or_default();
-                app.notice = "Previous draft restored.".into();
-                app.draft.len()
-            }
-            Char('u') if ctrl => {
-                app.draft.clear();
-                0
-            }
-            Char('a') if ctrl => {
-                app.draft.push_str("\n\nCo-authored-by: ");
-                app.draft.len()
-            }
-            Char(c) if !ctrl => {
-                app.draft.insert(at, c);
-                at + c.len_utf8()
-            }
-            Backspace => {
-                app.draft.replace_range(prev..at, "");
-                prev
-            }
-            Delete => {
-                app.draft.replace_range(at..next, "");
-                at
-            }
-            Enter => {
-                app.draft.insert(at, '\n');
-                at + 1
-            }
-            Left => prev,
-            Right => next,
-            Home => start,
-            End => end,
-            Up if start > 0 => {
-                let line = app.draft[..start - 1]
-                    .rsplit('\n')
-                    .next()
-                    .unwrap_or_default();
-                start - 1 - line.len() + column_byte(line)
-            }
-            Down if end < app.draft.len() => {
-                let line = app.draft[end + 1..].split('\n').next().unwrap_or_default();
-                end + 1 + column_byte(line)
-            }
-            _ => at,
-        };
-        return Stay;
+        return editor::key(app, code, ctrl);
     }
     if let Some(line) = &mut app.command {
         match code {
@@ -812,7 +741,7 @@ fn only_explicit_confirmation_accepts_writes() {
     assert!(
         matches!(workflow_key(&mut app,KeyEvent::new(Char('s'),KeyModifiers::CONTROL)),Workflow::Command(s) if s=="commit")
     );
-    assert_eq!(app.draft, "q\nb");
+    assert_eq!(app.draft, "q\n\nb");
 }
 
 #[cfg(test)]
@@ -963,11 +892,11 @@ fn compose_edits_unicode_inside_a_draft() {
     ] {
         send(&mut app, k);
     }
-    assert_eq!(app.draft, "雪b\nc");
+    assert_eq!(app.draft, "雪b\n\nc");
     send(&mut app, Esc);
     assert!(!app.composing);
     send(&mut app, Char('c'));
-    assert_eq!(app.draft, "雪b\nc");
+    assert_eq!(app.draft, "雪b\n\nc");
 }
 #[cfg(test)]
 #[test]
