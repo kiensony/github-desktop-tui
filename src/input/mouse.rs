@@ -1,5 +1,5 @@
 use super::Divider;
-use crate::app::App;
+use crate::app::{App, HistoryPane};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -31,6 +31,7 @@ pub(crate) enum Target {
     Picker(usize),
     Recent(usize),
     ReviewRow(usize),
+    History(HistoryPane, Option<usize>),
     Repository(usize),
     Account(usize),
     Provider(usize),
@@ -179,6 +180,23 @@ impl Mouse {
                         app.page = index;
                         return Response::Key(KeyCode::Enter.into());
                     }
+                    Target::History(pane, row) => {
+                        let Some(view) = &mut app.history else {
+                            return Response::Ignore;
+                        };
+                        if pane != view.focus {
+                            view.pan = 0;
+                            view.focus = pane;
+                        }
+                        if let Some(index) = row {
+                            match pane {
+                                HistoryPane::Commits => app.page = index,
+                                HistoryPane::Files => view.file = index,
+                                HistoryPane::Patch => return Response::Ignore,
+                            }
+                            return Response::Key(KeyCode::Enter.into());
+                        }
+                    }
                     Target::Recent(index) => {
                         app.command = Some(format!("open {}", index + 1));
                         return Response::Key(KeyCode::Enter.into());
@@ -298,7 +316,7 @@ impl Mouse {
         // Motion with no button down also recovers from a lost release.
         let released = self.drag.take().is_some();
         let next = match hit {
-            None | Some((_, Target::Patch | Target::Caret(_))) => None,
+            None | Some((_, Target::Patch | Target::Caret(_) | Target::History(_, None))) => None,
             Some((rows, Target::Files(top))) => {
                 let index = top + usize::from(pos.y - rows.y);
                 if index >= app.visible.len() {
@@ -629,12 +647,12 @@ mod tests {
     }
 
     #[test]
-    fn wrapped_history_and_panned_recent_rows_follow_their_source_index() {
+    fn wrapped_and_panned_recent_rows_follow_their_source_index() {
         let mut app = App::default();
         let mut mouse = Mouse::default();
         let status = parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap();
         app.review = Some(crate::workflow::Review {
-            title: "history".into(),
+            title: "repos".into(),
             status,
             root: "/work".into(),
             steps: vec![],
@@ -662,7 +680,6 @@ mod tests {
         assert_eq!(choose(&mut app, &mut mouse, third), 2);
         app.page = 1;
         app.review_pan = 16;
-        app.review.as_mut().unwrap().title = "repos".into();
         assert_eq!(choose(&mut app, &mut mouse, 5), 2);
         app.review.as_mut().unwrap().title = "discard".into();
         assert_eq!(choose(&mut app, &mut mouse, 4), usize::MAX);

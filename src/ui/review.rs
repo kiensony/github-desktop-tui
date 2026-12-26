@@ -44,12 +44,7 @@ pub(super) fn render_review(
     } else {
         "Review"
     };
-    if review.steps.is_empty()
-        && matches!(
-            review.title.split_whitespace().next(),
-            Some("history" | "repos")
-        )
-    {
+    if review.steps.is_empty() && review.title.split_whitespace().next() == Some("repos") {
         let inner = body.inner(Margin::new(1, 1));
         let mut y = inner.y;
         for (offset, line) in rows.iter().enumerate() {

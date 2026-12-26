@@ -48,6 +48,7 @@ pub(super) fn render_history(
         if area.is_empty() {
             continue;
         }
+        mouse.regions.push((area, Target::History(pane, None)));
         let active = pane == view.focus;
         let border = if active {
             Style::new().cyan()
@@ -94,7 +95,7 @@ pub(super) fn render_history(
             for (i, entry) in view.entries.iter().enumerate().skip(start).take(capacity) {
                 let (mark, style) = selection(i);
                 let row = Rect::new(inner.x, inner.y + lines.len() as u16, inner.width, step);
-                mouse.regions.push((row, Target::ReviewRow(i)));
+                mouse.regions.push((row, Target::History(pane, Some(i))));
                 lines.push(Line::from(format!("{mark} {}", clip(&entry.subject))).style(style));
                 if step == 2 {
                     let state = if entry.unpushed { "↑" } else { " " };
@@ -110,6 +111,8 @@ pub(super) fn render_history(
         } else {
             for (i, file) in changed.iter().enumerate().skip(start).take(capacity) {
                 let (mark, style) = selection(i);
+                let row = Rect::new(inner.x, inner.y + lines.len() as u16, inner.width, step);
+                mouse.regions.push((row, Target::History(pane, Some(i))));
                 let old = file
                     .old
                     .as_ref()
@@ -131,6 +134,7 @@ pub(super) fn render_history(
         frame.render_widget(Paragraph::new(lines).block(block), area);
     }
     if !patch.is_empty() {
+        mouse.regions.push((patch, Target::History(Patch, None)));
         render_patch(frame, patch, view, app.tab_width);
     }
 }
@@ -258,6 +262,51 @@ mod tests {
         let mut mouse = Mouse::default();
         t.draw(|f| render_with_mouse(f, app, &mut mouse)).unwrap();
         (format!("{}", t.backend()), mouse)
+    }
+
+    #[test]
+    fn history_clicks_follow_scrolled_rows_and_the_commit_metadata_line() {
+        use crate::input::{mouse::Response, workflow_key};
+        use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+        let mut app = browser();
+        app.page = 19;
+        let view = app.history.as_mut().unwrap();
+        view.focus = Patch;
+        view.file = 11;
+        app.selected = 5;
+        let click = |app: &mut App, marker: &str, dy, column| {
+            let (screen, mut mouse) = draw(app, 110, 24);
+            let row = screen
+                .lines()
+                .position(|line| line.contains(marker))
+                .unwrap() as u16;
+            match mouse.event(
+                app,
+                MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    modifiers: crossterm::event::KeyModifiers::NONE,
+                    column,
+                    row: row + dy,
+                },
+            ) {
+                Response::Key(k) => {
+                    workflow_key(app, k);
+                }
+                Response::Redraw => {}
+                _ => panic!("missed {marker}"),
+            }
+        };
+        click(&mut app, "Commit 17", 1, 6);
+        assert_eq!(app.page, 17);
+        assert_eq!(app.history.as_ref().unwrap().focus, Files);
+        click(&mut app, "file-9.rs", 0, 5);
+        let view = app.history.as_ref().unwrap();
+        assert_eq!((view.focus, view.file), (Patch, 9));
+        assert_eq!(app.selected, 5);
+        app.history.as_mut().unwrap().focus = Commits;
+        click(&mut app, "+new line", 0, 80);
+        assert_eq!(app.history.as_ref().unwrap().focus, Patch);
+        assert!(!app.focus_patch);
     }
 
     #[test]
