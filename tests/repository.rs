@@ -243,6 +243,55 @@ fn confirmed_changes_preserve_partial_edits_and_reject_stale_content() {
     assert_eq!(fs::read(p.join(".gitignore")).unwrap(), b"*.local\n");
 }
 #[test]
+fn history_lists_exact_paths_and_first_parent_changes_without_local_edits() {
+    use github_desktop_tui::git::history::commit;
+    use std::os::unix::ffi::OsStrExt;
+    let d = repo();
+    let p = d.path();
+    let head = || {
+        String::from_utf8(git(p, &["rev-parse", "HEAD"]))
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let old = std::ffi::OsStr::from_bytes(b"-*\n\xff");
+    fs::write(p.join(old), "one\n").unwrap();
+    git(p, &["add", "--all"]);
+    git(p, &["commit", "-m", "first", "-m", "details"]);
+    let first = head();
+    git(p, &["switch", "-qc", "topic"]);
+    fs::rename(p.join(old), p.join("new path")).unwrap();
+    git(p, &["add", "--all"]);
+    git(p, &["commit", "-m", "move"]);
+    git(p, &["switch", "-q", "main"]);
+    git(p, &["commit", "--allow-empty", "-m", "empty"]);
+    let empty = head();
+    git(p, &["merge", "-m", "merged", "topic"]);
+    fs::write(p.join("local"), "staged").unwrap();
+    git(p, &["add", "local"]);
+    fs::write(p.join("new path"), "worktree").unwrap();
+    let index = fs::read(p.join(".git/index")).unwrap();
+
+    let root = commit(p, &first).unwrap();
+    assert_eq!(root.oid, first);
+    assert!(root.author.contains("Test"));
+    assert_eq!(root.message, "first\n\ndetails");
+    assert!(!root.merge);
+    assert_eq!(root.files.len(), 1);
+    assert_eq!(root.files[0].kind, 'A');
+    assert_eq!(root.files[0].path, Path::new(old));
+    assert!(commit(p, &empty).unwrap().files.is_empty());
+    let merged = commit(p, &head()).unwrap();
+    assert!(merged.merge);
+    assert_eq!(merged.files.len(), 1);
+    assert_eq!(merged.files[0].kind, 'R');
+    assert_eq!(merged.files[0].old.as_deref(), Some(Path::new(old)));
+    assert_eq!(merged.files[0].path, Path::new("new path"));
+    assert!(commit(p, "--all").is_err());
+    assert!(commit(p, &"0".repeat(40)).is_err());
+    assert_eq!(fs::read(p.join(".git/index")).unwrap(), index);
+}
+#[test]
 fn history_details_range_and_refs_are_read_only() {
     let d = repo();
     let p = d.path();
