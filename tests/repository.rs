@@ -1829,21 +1829,34 @@ fn repository_switch_restores_checks_only_for_the_same_head() {
     use github_desktop_tui::app::App;
     let other = repo();
     let mut app = App::default();
-    fs::write(p.join("work"), "new").unwrap();
-    app.open_repository(p).unwrap();
+    fs::write(p.join("work"), "new\nlater\n").unwrap();
+    let req = app.open_repository(p).unwrap().unwrap();
+    let patch = diff::patch(p, &req.file, req.kind, req.opts).unwrap();
+    let row = patch.lines().position(|l| l == "+new").unwrap();
     app.checked = true;
     app.marked.insert("work".into());
+    app.partial.insert(
+        "work".into(),
+        selection::SelectedLines {
+            kind: req.kind,
+            patch,
+            rows: [row].into(),
+        },
+    );
     app.draft = "AI draft".into();
     app.before_ai = Some("prior".into());
     app.open_repository(other.path()).unwrap();
     assert!(app.marked.is_empty() && !app.checked && app.before_ai.is_none());
     app.open_repository(p).unwrap();
     assert!(app.checked && app.marked.contains(Path::new("work")));
+    let plan = github_desktop_tui::workflow::review(&app, "commit").unwrap();
+    assert!(plan.body.contains("+new") && !plan.body.contains("+later"));
     assert_eq!(app.before_ai.as_deref(), Some("prior"));
     app.open_repository(other.path()).unwrap();
     git(p, &["commit", "--allow-empty", "-m", "moved"]);
     app.open_repository(p).unwrap();
     assert!(app.checked && app.marked.is_empty() && app.draft == "AI draft");
+    assert!(app.partial.is_empty());
 }
 #[test]
 fn empty_checkbox_selection_never_falls_back_to_highlight_for_writes() {

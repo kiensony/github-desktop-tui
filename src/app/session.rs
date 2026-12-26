@@ -42,6 +42,7 @@ pub struct Saved {
     pub checks: Option<Checks>,
 }
 pub struct Checks {
+    lines: crate::git::selection::LineSelections,
     branch: crate::git::status::Branch,
     oid: Option<String>,
     paths: std::collections::BTreeSet<PathBuf>,
@@ -73,6 +74,7 @@ impl App {
                     branch: s.branch.clone(),
                     oid: s.oid.clone(),
                     paths: std::mem::take(&mut self.marked),
+                    lines: std::mem::take(&mut self.partial),
                 })
             } else {
                 None
@@ -90,9 +92,9 @@ impl App {
         let before_ai = entry.before_ai.take();
         let checked = entry.checks.is_some();
         let mut notice = String::new();
-        let marked = match entry.checks.take() {
+        let (marked, partial) = match entry.checks.take() {
             Some(checks) if checks.branch == status.branch && checks.oid == status.oid => {
-                checks.paths
+                (checks.paths, checks.lines)
             }
             Some(_) => {
                 notice =
@@ -112,6 +114,7 @@ impl App {
             before_ai,
             checked,
             marked,
+            partial,
             notice,
             recent,
             watches: std::mem::take(&mut self.watches),
