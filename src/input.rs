@@ -1,4 +1,5 @@
 mod clone;
+mod history;
 pub mod menu;
 pub mod mouse;
 mod preferences;
@@ -310,6 +311,17 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     if let Some(plan) = &app.review {
         let armed = std::mem::take(&mut app.armed);
+        if let Some(view) = &mut app.history {
+            if history::close_requested(view, &mut app.page, code) {
+                if plan.title == "history" {
+                    app.history_page = app.page;
+                }
+                app.page = 0;
+                app.history = None;
+                app.review = None;
+            }
+            return Stay;
+        }
         if matches!(code, Esc | Home | Enter | Char('q')) || (ctrl && code == Char('y')) {
             app.review_pan = 0;
         }
@@ -318,16 +330,8 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
             Right => app.review_pan = app.review_pan.saturating_add(16),
             Left => app.review_pan = app.review_pan.saturating_sub(16),
             Esc | Char('q') => {
-                if plan.title == "history" {
-                    app.history_page = app.page
-                }
-                if let Some((view, page)) = app.back.take() {
-                    app.review = Some(view);
-                    app.page = page
-                } else {
-                    app.review = None;
-                    app.page = 0
-                }
+                app.review = None;
+                app.page = 0
             }
             Enter if plan.title.split_whitespace().next() == Some("repos") => {
                 if let Some(saved) = plan
@@ -342,18 +346,6 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
                     app.review = None;
                     app.page = 0;
                     return Open(saved.path.clone());
-                }
-            }
-            Enter if plan.title.starts_with("history") => {
-                if let Some(id) = plan
-                    .body
-                    .lines()
-                    .nth(app.page)
-                    .and_then(|l| l.split_whitespace().next())
-                    .filter(|id| id.chars().all(|c| c.is_ascii_hexdigit()))
-                {
-                    app.back = Some((plan.clone(), app.page));
-                    return Command(format!("show {id}"));
                 }
             }
             Char('y') if ctrl && !plan.steps.is_empty() => {
@@ -725,8 +717,15 @@ fn only_explicit_confirmation_accepts_writes() {
 
 #[cfg(test)]
 #[test]
-fn history_selects_top_commit_and_restores_position() {
-    use crate::{git::status::parse_status, workflow::Review};
+fn history_moves_between_commits_files_and_patch_without_editing_changes() {
+    use crate::{
+        app::{History, HistoryEntry, HistoryPane::*},
+        git::{
+            history::{Commit, File},
+            status::parse_status,
+        },
+        workflow::Review,
+    };
     let mut app = App::default();
     app.status =
         Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
@@ -740,14 +739,83 @@ fn history_selects_top_commit_and_restores_position() {
         steps: vec![],
         guard: vec![],
     });
+    let mut history = History::default();
+    history.entries = ["a", "b"]
+        .map(|s| HistoryEntry {
+            oid: s.repeat(40),
+            author_date: "Test".into(),
+            subject: s.into(),
+            unpushed: false,
+        })
+        .into();
+    history.detail = Some(Commit {
+        oid: "b".repeat(40),
+        author: "Test".into(),
+        message: "subject".into(),
+        merge: false,
+        files: ["a", "b"]
+            .map(|p| File {
+                kind: 'M',
+                path: p.into(),
+                old: None,
+            })
+            .into(),
+    });
+    history.rows = crate::ui::numbered("-old\n+new");
+    app.history = Some(history);
+    app.draft = "keep".into();
+    app.scroll = 12;
+    let focus = |app: &App| app.history.as_ref().unwrap().focus;
     send(&mut app, Down);
-    assert!(matches!(send(&mut app,Enter),Workflow::Command(c) if c=="show bbb2222"));
-    app.review.as_mut().unwrap().title = "show bbb2222".into();
+    assert!(matches!(send(&mut app, Enter), Workflow::Stay));
+    assert_eq!(focus(&app), Files);
+    send(&mut app, End);
+    assert_eq!(app.history.as_ref().unwrap().file, 1);
+    send(&mut app, Tab);
+    assert_eq!(focus(&app), Patch);
+    send(&mut app, PageDown);
+    send(&mut app, Right);
+    let view = app.history.as_ref().unwrap();
+    assert!(view.pan > 0 && view.scroll > 0);
+    for c in ['a', 'c', 'd', 'u', ' '] {
+        assert!(matches!(send(&mut app, Char(c)), Workflow::Stay));
+    }
     send(&mut app, Esc);
+    assert_eq!(focus(&app), Files);
+    send(&mut app, Esc);
+    assert_eq!(focus(&app), Commits);
     assert_eq!(app.page, 1);
     assert_eq!(app.review.as_ref().unwrap().title, "history");
     send(&mut app, Esc);
-    assert!(app.review.is_none());
+    assert!(app.review.is_none() && app.history.is_none());
+    assert_eq!(app.history_page, 1);
+    assert_eq!((app.draft.as_str(), app.scroll), ("keep", 12));
+}
+#[cfg(test)]
+#[test]
+fn empty_history_stays_on_commits_and_h_returns_to_changes() {
+    use crate::{
+        app::{History, HistoryPane},
+        git::status::parse_status,
+        workflow::Review,
+    };
+    let mut app = App::default();
+    app.review = Some(Review {
+        root: "/tmp".into(),
+        status: parse_status(b"# branch.head main\0# branch.oid (initial)\0").unwrap(),
+        title: "history".into(),
+        body: "No commits yet.".into(),
+        steps: vec![],
+        guard: vec![],
+    });
+    app.history = Some(History::default());
+    for k in [Enter, Tab, Down, End] {
+        workflow_key(&mut app, k.into());
+        assert_eq!(app.history.as_ref().unwrap().focus, HistoryPane::Commits);
+        assert_eq!(app.page, 0);
+    }
+    workflow_key(&mut app, Char('h').into());
+    assert!(app.review.is_none() && app.history.is_none());
 }
 #[cfg(test)]
 #[test]

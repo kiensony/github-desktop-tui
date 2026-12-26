@@ -2,7 +2,7 @@ mod clone;
 pub use clone::{CloneDialog, CloneJob, ClonePage, CloneSelection, CloneUpdate};
 mod fetch;
 mod history;
-pub use history::{History, HistoryPane};
+pub use history::{Entry as HistoryEntry, History, HistoryPane};
 mod image;
 mod models;
 pub use models::{ModelChange, ModelForm, ModelPreferences};
@@ -58,7 +58,6 @@ pub struct App {
     pub searching: bool,
     pub query: String,
     pub recent: Vec<Saved>,
-    pub back: Option<(crate::workflow::Review, usize)>,
     pub history_page: usize,
     pub history: Option<History>,
     pub review: Option<crate::workflow::Review>,
