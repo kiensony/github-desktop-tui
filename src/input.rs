@@ -33,7 +33,7 @@ pub const HELP: &str = "m or F10 menu • o open repository • l clone • A ac
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
-f find • n/N next/previous • v split patch on wide screens\nw ignore whitespace • e full context • t tab width
+f find • n/N next/previous • v split patch • z Color / Git diff\nw ignore whitespace • e full context • t tab width
 Space check file • Ctrl-A toggle visible • i return to staged changes
 a stage • u unstage • d discard unstaged • Esc clear
 :stage / :unstage / :discard + optional all, hunk or line (top row)
@@ -309,6 +309,27 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
     }
     if app.accounts.is_some() {
         return account_key(app, event);
+    }
+    if code == Char('z')
+        && !ctrl
+        && app.status.is_some()
+        && !app.composing
+        && app.command.is_none()
+        && app.editing.is_none()
+        && !app.help
+    {
+        use crate::app::DiffStyle;
+        app.armed = false;
+        if app.plain {
+            app.notice = "Plain appearance disables color backgrounds.".into();
+        } else {
+            app.notice.clear();
+            app.diff_style = match app.diff_style {
+                DiffStyle::Git => DiffStyle::Color,
+                DiffStyle::Color => DiffStyle::Git,
+            };
+        }
+        return Stay;
     }
     if let Some(plan) = &app.review {
         let armed = std::mem::take(&mut app.armed);
@@ -776,6 +797,8 @@ fn history_moves_between_commits_files_and_patch_without_editing_changes() {
     assert_eq!(focus(&app), Patch);
     send(&mut app, PageDown);
     send(&mut app, Right);
+    send(&mut app, Char('z'));
+    assert_eq!(app.diff_style, crate::app::DiffStyle::Color);
     let view = app.history.as_ref().unwrap();
     assert!(view.pan > 0 && view.scroll > 0);
     for c in ['a', 'c', 'd', 'u', ' '] {
@@ -885,6 +908,35 @@ fn pasting_control_keys_never_dispatches_a_write() {
     paste(&mut app, "Title\r\n\r\nBody \u{19}");
     assert_eq!(app.draft, "Title\n\nBody X");
     assert_eq!(app.caret, 12);
+}
+#[cfg(test)]
+#[test]
+fn diff_style_switch_keeps_patch_position_and_leaves_text_input_alone() {
+    use crate::app::DiffStyle;
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.scroll = 12;
+    app.split = true;
+    assert_eq!(app.diff_style, DiffStyle::Git);
+    let press = |app: &mut App| workflow_key(app, Char('z').into());
+    assert!(matches!(press(&mut app), Workflow::Stay));
+    assert_eq!(app.diff_style, DiffStyle::Color);
+    assert!(app.split && app.scroll == 12);
+    app.composing = true;
+    press(&mut app);
+    assert_eq!(app.draft, "z");
+    app.composing = false;
+    app.command = Some(String::new());
+    press(&mut app);
+    assert_eq!(app.command.take().as_deref(), Some("z"));
+    assert_eq!(app.diff_style, DiffStyle::Color);
+    press(&mut app);
+    assert_eq!(app.diff_style, DiffStyle::Git);
+    app.plain = true;
+    press(&mut app);
+    assert_eq!(app.diff_style, DiffStyle::Git);
+    assert!(app.notice.contains("Plain"));
 }
 #[cfg(test)]
 #[test]

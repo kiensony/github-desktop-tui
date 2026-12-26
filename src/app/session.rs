@@ -105,6 +105,7 @@ impl App {
         *self = Self {
             sidebar: self.sidebar,
             old_width: self.old_width,
+            diff_style: self.diff_style,
             models_file: std::mem::take(&mut self.models_file),
             root,
             draft,

@@ -30,6 +30,13 @@ pub struct Request {
     pub opts: Options,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DiffStyle {
+    #[default]
+    Git,
+    Color,
+}
+
 #[derive(Default)]
 pub struct App {
     /// Preferred Changes sidebar width in terminal columns for this session.
@@ -55,6 +62,7 @@ pub struct App {
     pub twice: bool,
     pub armed: bool,
     pub split: bool,
+    pub diff_style: DiffStyle,
     pub searching: bool,
     pub query: String,
     pub recent: Vec<Saved>,

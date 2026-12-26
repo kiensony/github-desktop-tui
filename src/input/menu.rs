@@ -42,6 +42,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
             ("Ignore whitespace", "w", Shortcut('w')),
             ("Full context", "e", Shortcut('e')),
             ("Reset pane widths", "\\", Shortcut('\\')),
+            ("Color / Git diff", "z", Shortcut('z')),
         ],
     ),
     (
