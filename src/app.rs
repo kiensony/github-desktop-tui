@@ -113,7 +113,42 @@ pub enum Action {
     Loaded(Request, Result<String, String>),
 }
 
+#[cfg(test)]
+#[test]
+fn draft_fields_keep_multiline_descriptions_and_accept_existing_messages() {
+    let mut app = App::default();
+    for (message, summary, description) in [
+        ("", "", ""),
+        ("Summary", "Summary", ""),
+        ("\n\nBody only", "", "Body only"),
+        ("Résumé\nBody", "Résumé", "Body"),
+        ("雪\r\n\r\nFirst\nSecond", "雪", "First\nSecond"),
+        (
+            "Title\n\n\nDetails\n\nTrailer",
+            "Title",
+            "\nDetails\n\nTrailer",
+        ),
+    ] {
+        app.draft = message.into();
+        assert_eq!(app.draft_fields(), (summary, description));
+        assert_eq!(app.draft, message);
+    }
+}
+
 impl App {
+    /// Borrow the subject and body without changing a pasted or amended message.
+    /// Only the first blank line separates fields. Later ones belong to the body.
+    pub(crate) fn draft_fields(&self) -> (&str, &str) {
+        let Some((summary, rest)) = self.draft.split_once('\n') else {
+            return (&self.draft, "");
+        };
+        let description = rest
+            .strip_prefix("\r\n")
+            .or_else(|| rest.strip_prefix('\n'))
+            .unwrap_or(rest);
+        (summary.strip_suffix('\r').unwrap_or(summary), description)
+    }
+
     pub fn revision_width(&self, columns: u16) -> Option<u16> {
         if !self.split || columns < 74 {
             return None;

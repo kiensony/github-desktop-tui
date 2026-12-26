@@ -80,7 +80,7 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
         }
     }
     if !undo {
-        if app.draft.lines().next().is_none_or(|s| s.trim().is_empty()) {
+        if app.draft_fields().0.trim().is_empty() {
             return Err("Enter a summary first.".into());
         }
         let author = git(&["var", "GIT_AUTHOR_IDENT"])?;
