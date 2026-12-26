@@ -219,6 +219,41 @@ with tempfile.TemporaryDirectory() as directory:
                  (b"h", b"working edit")], cwd=work)
         assert browsing_state() == before
         env.pop("GDT_NO_RECENTS")
+    # A partial commit can include a replacement without its neighboring
+    # insertion or a different, already staged file. Both styles use the
+    # same checks. Cancelling a review must leave the selection intact.
+    with tempfile.TemporaryDirectory() as pick_root:
+        work = Path(pick_root)
+        env["GDT_NO_RECENTS"] = "1"
+        no_color = env.pop("NO_COLOR", None)
+        git("-C", work, "init", "-q", "-b", "main")
+        git("-C", work, "config", "user.name", "Test")
+        git("-C", work, "config", "user.email", "test@example.invalid")
+        note = work / "note"
+        note.write_text("start\nold text\ntail\n")
+        git("-C", work, "add", "note")
+        git("-C", work, "commit", "-qm", "base")
+        note.write_text("start\nnew text\nextra line\ntail\n")
+        (work / "other").write_text("keep staged\n")
+        git("-C", work, "add", "other")
+        index = (work / ".git/index").read_bytes()
+        session([(b"", b"+extra line"), (click(104, 22), b"48;2;98;33;46"),
+                 (click(41, 8), b"3 lines"), (click(41, 12), b"2 lines"),
+                 (b"c", b"Commit \xe2\x80\xa2 2 lines"), (b"selected\x13", b"Selected lines only"),
+                 (b"\x1b", b"2 lines"), (b"resize", b"x Line"),
+                 (b"z", b"z  Color"), (b"X", b"[x]"), (b"X", b"[ ]")], cwd=work)
+        assert index == (work / ".git/index").read_bytes()
+        assert git("-C", work, "log", "-1", "--format=%s") == b"base\n"
+        session([(b"", b"+extra line"), (b"x", b"1 line"), (b"jx", b"2 lines"),
+                 (b"z", b"48;2;18;72;44"), (b"c", b"summary"),
+                 (b"only replacement\x13", b"Selected lines only"), (b"\x19", b"Completed"),
+                 (b"h", b"+new text"), (b"h", b"+extra line")], cwd=work)
+        assert git("-C", work, "show", "HEAD:note") == b"start\nnew text\ntail\n"
+        assert git("-C", work, "diff", "--cached", "--name-only") == b"other\n"
+        assert note.read_text() == "start\nnew text\nextra line\ntail\n"
+        if no_color is not None:
+            env["NO_COLOR"] = no_color
+        env.pop("GDT_NO_RECENTS")
     file.write_text("index-only\n")
     git("add", "partial")
     file.write_text("work-only\n")
