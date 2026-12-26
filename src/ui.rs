@@ -67,15 +67,25 @@ pub fn safe(value: &str) -> String {
     out
 }
 
+/// Rows already start at the visible offset in either Changes or History.
+#[derive(Default)]
+struct PatchView<'a> {
+    rows: &'a [Row],
+    horizontal: usize,
+    query: &'a str,
+    tab_width: usize,
+    loading: bool,
+}
+
 fn patch_lines(
-    app: &App,
+    patch: PatchView<'_>,
     split: bool,
     width: usize,
     height: usize,
 ) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
     let mut left = vec![];
     let mut right = vec![];
-    if app.loading {
+    if patch.loading {
         left.push(Line::from("Loading…"))
     }
     let line = |row: &Row, old: bool| {
@@ -88,18 +98,24 @@ fn patch_lines(
             } else {
                 format!("{:>4} {:>4} │ ", n(a), n(b))
             };
-            spans.push(prefix.dark_gray());
+            if width >= 26 {
+                spans.push(prefix.dark_gray());
+            }
             let sign = row.text.chars().next().unwrap_or(' ');
             spans.push(sign.to_string().bold());
             row.text
                 .chars()
-                .skip(1 + app.horizontal.min(row.text.len()))
+                .skip(1 + patch.horizontal.min(row.text.len()))
                 .take(width)
                 .collect::<String>()
         } else {
-            row.text.chars().skip(app.horizontal).take(width).collect()
+            row.text
+                .chars()
+                .skip(patch.horizontal)
+                .take(width)
+                .collect()
         };
-        let text = safe(&text.replace('\t', &" ".repeat(app.tab_width.max(2))));
+        let text = safe(&text.replace('\t', &" ".repeat(patch.tab_width.max(2))));
         for word in text.split_inclusive(char::is_whitespace) {
             let token = word.trim_end();
             if matches!(
@@ -136,15 +152,20 @@ fn patch_lines(
             Some(b'@') => line.cyan().bold(),
             _ => line,
         };
-        if !app.query.is_empty() && row.text.to_lowercase().contains(&app.query.to_lowercase()) {
+        if !patch.query.is_empty()
+            && row
+                .text
+                .to_lowercase()
+                .contains(&patch.query.to_lowercase())
+        {
             line.reversed()
         } else {
             line
         }
     };
-    let mut at = app.scroll;
-    while at < app.rows.len() && left.len() < height {
-        let row = &app.rows[at];
+    let mut at = 0;
+    while at < patch.rows.len() && left.len() < height {
+        let row = &patch.rows[at];
         if !split {
             left.push(line(row, true));
             at += 1;
@@ -157,15 +178,15 @@ fn patch_lines(
             continue;
         }
         let start = at;
-        while at < app.rows.len() && matches!(app.rows[at].numbers, (Some(_), None)) {
+        while at < patch.rows.len() && matches!(patch.rows[at].numbers, (Some(_), None)) {
             at += 1
         }
         let middle = at;
-        while at < app.rows.len() && matches!(app.rows[at].numbers, (None, Some(_))) {
+        while at < patch.rows.len() && matches!(patch.rows[at].numbers, (None, Some(_))) {
             at += 1
         }
-        let deletions = &app.rows[start..middle];
-        let additions = &app.rows[middle..at];
+        let deletions = &patch.rows[start..middle];
+        let additions = &patch.rows[middle..at];
         for i in 0..deletions
             .len()
             .max(additions.len())
@@ -742,7 +763,13 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         mouse.regions.push((right, Target::Patch));
         let split = app.revision_width(right.width);
         let (lines, new) = patch_lines(
-            app,
+            PatchView {
+                rows: app.rows.get(app.scroll..).unwrap_or_default(),
+                horizontal: app.horizontal,
+                query: &app.query,
+                tab_width: app.tab_width,
+                loading: app.loading,
+            },
             split.is_some(),
             right.width.into(),
             right.height.into(),
@@ -1095,11 +1122,25 @@ fn review_shows_target_and_confirmation() {
 }
 #[cfg(test)]
 #[test]
+fn compact_patch_keeps_added_text_and_sign_visible_when_panned() {
+    let rows = numbered("@@ -1 +1 @@\n-old\n+12345678new");
+    let patch = PatchView {
+        rows: &rows[2..],
+        horizontal: 8,
+        ..Default::default()
+    };
+    let (lines, _) = patch_lines(patch, false, 12, 1);
+    assert!(lines[0].to_string().starts_with("+new"));
+}
+#[cfg(test)]
+#[test]
 fn split_pairs_replacements_and_keeps_color_independent_signs() {
-    let mut app = App::default();
-    app.rows = numbered("@@ -1 +1 @@\n-fn old()\n+fn new()\n+extra");
-    app.scroll = 1;
-    let (old, new) = patch_lines(&app, true, 50, 10);
+    let rows = numbered("@@ -1 +1 @@\n-fn old()\n+fn new()\n+extra");
+    let patch = PatchView {
+        rows: &rows[1..],
+        ..Default::default()
+    };
+    let (old, new) = patch_lines(patch, true, 50, 10);
     assert!(old[0].to_string().contains("-fn old"));
     assert!(new[0].to_string().contains("+fn new"));
     assert!(new[1].to_string().contains("+extra"));
