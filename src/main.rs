@@ -483,7 +483,7 @@ fn main() -> Result<(), String> {
                         },
                         Workflow::Complete => {
                             app.notice = app.complete().err().unwrap_or_default();
-                            app.caret = app.draft.len();
+                            app.focus_draft_end();
                         }
                         Workflow::LoadAmend => match github_desktop_tui::git::run_git(
                             &app.root,
@@ -493,7 +493,7 @@ fn main() -> Result<(), String> {
                         ) {
                             Ok(bytes) => {
                                 app.draft = String::from_utf8_lossy(&bytes).trim_end().to_string();
-                                app.caret = app.draft.len();
+                                app.focus_draft_end();
                                 app.composing = true;
                             }
                             Err(e) => app.notice = e,

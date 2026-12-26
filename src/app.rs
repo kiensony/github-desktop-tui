@@ -37,6 +37,13 @@ pub enum DiffStyle {
     Color,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DraftField {
+    #[default]
+    Summary,
+    Description,
+}
+
 #[derive(Default)]
 pub struct App {
     /// Preferred Changes sidebar width in terminal columns for this session.
@@ -53,7 +60,6 @@ pub struct App {
     pub menu: Option<crate::input::menu::Menu>,
     pub accounts: Option<crate::github::accounts::Accounts>,
     pub picker: Option<Picker>,
-    pub caret: usize,
     pub images: [Vec<ratatui::text::Line<'static>>; 2],
     pub watches: Vec<Watch>,
     pub plain: bool,
@@ -75,6 +81,9 @@ pub struct App {
     pub composing: bool,
     pub amend: bool,
     pub draft: String,
+    /// Both fields can be empty at the same byte offset.
+    pub draft_field: DraftField,
+    pub caret: usize,
     /// In checked mode even an empty selection must never fall back to the index.
     pub checked: bool,
     pub marked: std::collections::BTreeSet<PathBuf>,
@@ -115,6 +124,22 @@ pub enum Action {
 
 #[cfg(test)]
 #[test]
+fn reopening_a_draft_focuses_the_end_of_its_last_field() {
+    let mut app = App::default();
+    for (message, field) in [
+        ("Summary", DraftField::Summary),
+        ("Summary\n\nMore 雪", DraftField::Description),
+        ("Existing\nBody", DraftField::Description),
+        ("", DraftField::Summary),
+    ] {
+        app.applied("undo", Some(message.into()));
+        assert_eq!(app.draft_field, field);
+        assert_eq!(app.caret, message.len());
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn draft_fields_keep_multiline_descriptions_and_accept_existing_messages() {
     let mut app = App::default();
     for (message, summary, description) in [
@@ -136,6 +161,15 @@ fn draft_fields_keep_multiline_descriptions_and_accept_existing_messages() {
 }
 
 impl App {
+    pub fn focus_draft_end(&mut self) {
+        self.draft_field = if self.draft.contains('\n') {
+            DraftField::Description
+        } else {
+            DraftField::Summary
+        };
+        self.caret = self.draft.len();
+    }
+
     /// Borrow the subject and body without changing a pasted or amended message.
     /// Only the first blank line separates fields. Later ones belong to the body.
     pub(crate) fn draft_fields(&self) -> (&str, &str) {
@@ -184,7 +218,7 @@ impl App {
         if let Some(draft) = draft {
             self.before_ai = None;
             self.draft = draft;
-            self.caret = self.draft.len();
+            self.focus_draft_end();
         }
     }
     pub fn update(&mut self, action: Action) -> Option<Request> {

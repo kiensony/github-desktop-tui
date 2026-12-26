@@ -616,7 +616,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         }
         Char('c' | 'C') if !ctrl => {
             app.amend = code == Char('C');
-            app.caret = app.draft.len();
+            app.focus_draft_end();
             app.notice.clear();
             if app.amend && app.draft.is_empty() {
                 return LoadAmend;

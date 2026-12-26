@@ -39,7 +39,7 @@ impl App {
             } else {
                 format!("Update {} files including {name}", included.len())
             };
-            self.caret = self.draft.len();
+            self.focus_draft_end();
             self.composing = true;
             self.amend = false;
             return Ok(());
@@ -169,7 +169,7 @@ impl App {
             }
             Ok(message) => {
                 self.before_ai = Some(std::mem::replace(&mut self.draft, message));
-                self.caret = self.draft.len();
+                self.focus_draft_end();
                 self.amend = false;
                 self.composing = true;
                 self.notice = "AI draft • Ctrl-Z restore previous draft".into();
