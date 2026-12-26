@@ -606,6 +606,10 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         Constraint::Length(1),
     ])
     .areas(area);
+    if let (Some(view), Some(log)) = (&app.history, &app.review) {
+        render_header(frame, top, &log.root, &log.status, mouse, false, true);
+        return history::render_history(frame, body, bottom, app, view, mouse);
+    }
     let dragging = mouse.drag;
     let mut buttons = |keys: &'static str| {
         mouse.shortcuts(bottom, keys);
@@ -636,8 +640,6 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         if plan.steps.is_empty() {
             if plan.title == "settings" {
                 buttons("Esc back  p AI models  j/k scroll")
-            } else if plan.title.starts_with("history") {
-                buttons("Esc back  j/k select top  Enter details")
             } else if plan.title.split_whitespace().next() == Some("repos") {
                 buttons("Esc back  j/k select top  Enter open repository")
             } else {
@@ -696,21 +698,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         && app.menu.is_none()
         && app.editing.is_none()
         && app.command.is_none();
-    let branch = render_header(
-        frame,
-        top,
-        root,
-        status,
-        mouse,
-        active,
-        app.history.is_some(),
-    );
+    let branch = render_header(frame, top, root, status, mouse, active, false);
     if let Some(review) = &app.review {
-        if let Some(view) = &app.history
-            && view.focus == crate::app::HistoryPane::Patch
-        {
-            return history::render_patch(frame, body, view, app.tab_width);
-        }
         if !review.steps.is_empty() && height >= 8 {
             let label = if matches!(
                 review.steps.as_slice(),

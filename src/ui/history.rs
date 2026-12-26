@@ -1,7 +1,141 @@
 use super::*;
 use crate::app::{History, HistoryPane::*};
 
-pub(super) fn render_patch(frame: &mut Frame, area: Rect, view: &History, tab_width: usize) {
+pub(super) fn render_history(
+    frame: &mut Frame,
+    body: Rect,
+    footer: Rect,
+    app: &App,
+    view: &History,
+    mouse: &mut Mouse,
+) {
+    if view.entries.is_empty() {
+        let message = app.review.as_ref().map_or("", |log| log.body.as_str());
+        frame.render_widget(
+            Paragraph::new(safe(message)).block(Block::bordered().title(" History ")),
+            body,
+        );
+        return navigation_footer(frame, footer, mouse, "Esc Changes");
+    }
+    let hints = match (view.focus, footer.width < 24) {
+        (Commits, true) => "Esc  Enter files",
+        (Files, true) => "Esc  Enter diff",
+        (Commits, _) => "Esc Changes  Enter files  ↑↓ select  Tab focus  ←→ pan  ↑ unpushed",
+        (Files, _) => "Esc commits  Enter diff  ↑↓ select  Tab focus  ←→ pan",
+        (Patch, _) => "Esc files  ↑↓ scroll  ←→ pan  Tab commits  Home top",
+    };
+    navigation_footer(frame, footer, mouse, hints);
+
+    let (commits, files, patch) = match app.sidebar_width(body.width) {
+        Some(width) if body.height >= 8 => {
+            let [left, patch] =
+                Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(body);
+            let [commits, files] =
+                Layout::vertical([Constraint::Percentage(55), Constraint::Min(0)]).areas(left);
+            (commits, files, patch)
+        }
+        _ => match view.focus {
+            Commits => (body, Rect::ZERO, Rect::ZERO),
+            Files => (Rect::ZERO, body, Rect::ZERO),
+            Patch => (Rect::ZERO, Rect::ZERO, body),
+        },
+    };
+    let changed = view.detail.as_ref().map_or(&[][..], |c| c.files.as_slice());
+    for (area, pane, label, selected, total) in [
+        (commits, Commits, "History", app.page, view.entries.len()),
+        (files, Files, "Changed files", view.file, changed.len()),
+    ] {
+        if area.is_empty() {
+            continue;
+        }
+        let active = pane == view.focus;
+        let border = if active {
+            Style::new().cyan()
+        } else {
+            Style::new().dark_gray()
+        };
+        let count = if total == 0 {
+            String::new()
+        } else {
+            format!(" • {}/{total}", selected + 1)
+        };
+        let block = Block::bordered()
+            .border_style(border)
+            .title(format!(" {label}{count} "));
+        let inner = block.inner(area);
+        let step = if pane == Commits && inner.height >= 2 {
+            2
+        } else {
+            1
+        };
+        let capacity = usize::from(inner.height / step);
+        let start = selected
+            .saturating_sub(capacity / 2)
+            .min(total.saturating_sub(capacity));
+        let pan = if active { usize::from(view.pan) } else { 0 };
+        let clip = |s: &str| {
+            safe(s)
+                .chars()
+                .skip(pan)
+                .take(inner.width.into())
+                .collect::<String>()
+        };
+        let selection = |i: usize| {
+            if i != selected {
+                (" ", Style::new())
+            } else if active {
+                ("›", Style::new().black().on_cyan().bold())
+            } else {
+                ("•", Style::new().cyan().bold())
+            }
+        };
+        let mut lines = Vec::new();
+        if pane == Commits {
+            for (i, entry) in view.entries.iter().enumerate().skip(start).take(capacity) {
+                let (mark, style) = selection(i);
+                let row = Rect::new(inner.x, inner.y + lines.len() as u16, inner.width, step);
+                mouse.regions.push((row, Target::ReviewRow(i)));
+                lines.push(Line::from(format!("{mark} {}", clip(&entry.subject))).style(style));
+                if step == 2 {
+                    let state = if entry.unpushed { "↑" } else { " " };
+                    let short = entry.oid.chars().take(8).collect::<String>();
+                    let text = format!("{state} {short}  {}", entry.author_date);
+                    lines.push(Line::from(clip(&text)).style(if i == selected {
+                        style
+                    } else {
+                        style.dark_gray()
+                    }));
+                }
+            }
+        } else {
+            for (i, file) in changed.iter().enumerate().skip(start).take(capacity) {
+                let (mark, style) = selection(i);
+                let old = file
+                    .old
+                    .as_ref()
+                    .map(|p| format!("{} → ", p.to_string_lossy()))
+                    .unwrap_or_default();
+                let path = clip(&format!("{old}{}", file.path.to_string_lossy()));
+                lines.push(Line::from(format!("{mark} {} {path}", file.kind)).style(style));
+            }
+        }
+        if total == 0 {
+            lines.push(if !view.error.is_empty() {
+                Line::from(safe(&view.error)).red()
+            } else if view.detail.is_none() {
+                Line::from("Loading…")
+            } else {
+                Line::from("No files changed.")
+            });
+        }
+        frame.render_widget(Paragraph::new(lines).block(block), area);
+    }
+    if !patch.is_empty() {
+        render_patch(frame, patch, view, app.tab_width);
+    }
+}
+
+fn render_patch(frame: &mut Frame, area: Rect, view: &History, tab_width: usize) {
     let mut block = Block::bordered().border_style(if view.focus == Patch {
         Style::new().cyan()
     } else {
@@ -124,6 +258,63 @@ mod tests {
         let mut mouse = Mouse::default();
         t.draw(|f| render_with_mouse(f, app, &mut mouse)).unwrap();
         (format!("{}", t.backend()), mouse)
+    }
+
+    #[test]
+    fn wide_history_shows_commits_files_and_the_selected_patch_together() {
+        let mut app = browser();
+        let (screen, _) = draw(&app, 110, 24);
+        for s in [
+            "› Commit 0",
+            "2026-01-01 Pat",
+            "00aaaaa",
+            "unpushed",
+            "Changed files",
+            "R old\\nfile → file-0.rs",
+            "-old line",
+            "+new line",
+            "Enter files",
+        ] {
+            assert!(screen.contains(s), "{s} in {screen}");
+        }
+        assert!(!screen.contains("Ctrl-Y"));
+        app.page = 19;
+        let view = app.history.as_mut().unwrap();
+        view.file = 11;
+        view.focus = Files;
+        let (screen, _) = draw(&app, 90, 16);
+        for s in ["Commit 19", "› M file-11.rs", "Enter diff", "+new line"] {
+            assert!(screen.contains(s), "{s} in {screen}");
+        }
+        assert!(!screen.contains("Commit 0"));
+    }
+
+    #[test]
+    fn compact_history_shows_the_focused_pane_and_empty_history_has_no_file_actions() {
+        let mut app = browser();
+        for (w, h) in [(34, 10), (20, 6), (92, 18)] {
+            app.accessible = w > 80;
+            app.history.as_mut().unwrap().focus = Commits;
+            let (commits, _) = draw(&app, w, h);
+            assert!(
+                commits.contains("Commit 0") && commits.contains("Enter files"),
+                "{commits}"
+            );
+            assert!(!commits.contains("file-0.rs"));
+            app.history.as_mut().unwrap().focus = Files;
+            let (files, _) = draw(&app, w, h);
+            assert!(
+                files.contains("old\\nfile")
+                    && files.contains("Enter diff")
+                    && files.contains("Esc"),
+                "{files}"
+            );
+            assert!(!files.contains("Commit 0"));
+        }
+        app.history = Some(History::default());
+        let (screen, _) = draw(&app, 110, 24);
+        assert!(screen.contains("No commits yet.") && !screen.contains("Enter files"));
+        assert!(draw(&app, 8, 1).0.contains("Esc"));
     }
 
     #[test]
