@@ -36,6 +36,8 @@ letter of a menu when your terminal passes that combination through.
 | `A` | **GitHub accounts** for browser sign-in, switching and local sign-out. |
 | `l` | **Clone repository** from a GitHub account, URL or GitHub Enterprise. |
 | Space / Ctrl-A | Check one changed file / toggle all files visible in the filter. |
+| `x` / `X` | Check a [line or hunk for a partial commit](#commit-part-of-a-file). |
+| `z` | Switch between **Git diff** and **Color** backgrounds. |
 | `i` | Return to committing the staged versions in the Git index. |
 | `c` / `g` | Write a commit message / generate an editable AI draft. |
 | `p` | Open **Preferences → AI models** to add a model or choose the default. |
@@ -81,9 +83,9 @@ to refresh.
 
 **Git diff** uses colored text by default. **Color** highlights added lines
 with a green background and removed lines with red. Both show + and − signs.
-Your choice and pane widths last for the session. Below 78 columns, or in accessible mode, use
-Tab to switch panes or click a file and **← Files** to go back. A split
-diff appears once the patch has at least 74 columns.
+Your choice and pane widths last for the session. Below 78 columns, or in
+accessible mode, use Tab to switch panes or click a file and **← Files** to
+go back. A split diff appears once the patch has at least 74 columns.
 
 Mouse reporting is on by default in supporting terminals. To keep native
 text selection, launch with `GDT_NO_MOUSE=1 cargo run --locked`.
@@ -122,6 +124,24 @@ arrows or mouse wheel. **Ctrl-Y** starts the clone and opens the new worktree
 on success. Escape goes back or cancels an active transfer. Check for a
 partial folder before retrying. In Accounts, uppercase `L` goes straight to
 the active account's repositories on the selected host.
+
+## Commit part of a file
+
+1. Open **Changes** and select a text file. Click the boxes beside the
+   lines you want, or the box next to `@@` for the whole hunk. To replace
+   a line, include both the red deletion and the green addition.
+2. With the keyboard, press **Tab** to focus the diff. Scroll with ↑/↓ or
+   j/k. **x** toggles the first changed line in view, marked **›**.
+   **X** toggles its hunk. You can also check whole files with Space.
+3. **[-]** marks a file included by line. Check the count above **Files**.
+   Press **c**, write a message, then **Ctrl-S** to review the exact patch.
+   **Ctrl-Y** commits the selection. Esc cancels the review and keeps the
+   draft. Unchecked changes stay in the working tree or index.
+
+Use the default context and whitespace settings for line checks. If the file
+has both staged and working edits, press **s** to pick staged lines. To pick
+working lines in that file, review unstaging it first. Use whole files for
+binary data, deletions of entire files, renames and mode changes.
 
 ## Commit selected files
 

@@ -857,7 +857,20 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     } else {
         return welcome::render_welcome(frame, top.union(body), app, mouse);
     };
-    let scope = if app.checked {
+    let scope = if !app.partial.is_empty() {
+        let lines: usize = app.partial.values().map(|pick| pick.rows.len()).sum();
+        let files = app.marked.len().saturating_sub(app.partial.len());
+        let mut scope = match files {
+            0 => String::new(),
+            1 => "1 file + ".into(),
+            n => format!("{n} files + "),
+        };
+        scope.push_str(&format!(
+            "{lines} line{}",
+            if lines == 1 { "" } else { "s" }
+        ));
+        scope
+    } else if app.checked {
         format!("{} checked", app.marked.len())
     } else {
         format!(
@@ -1528,6 +1541,39 @@ fn long_repository_names_leave_room_for_branch_and_change_count() {
 }
 #[cfg(test)]
 #[test]
+fn partial_file_and_draft_show_line_scope_instead_of_full_files() {
+    use crate::{app::Action, input::workflow_key};
+    let mut app = App::default();
+    let req = app
+        .update(Action::Refresh(
+            crate::git::status::parse_status(
+                b"# branch.head main\0# branch.oid abc\0? note\0? full\0",
+            )
+            .unwrap(),
+        ))
+        .unwrap();
+    app.update(Action::Loaded(
+        req,
+        Ok("@@ -0,0 +1,2 @@\n+one\n+two".into()),
+    ));
+    workflow_key(&mut app, crossterm::event::KeyCode::Char('x').into());
+    let draw = |a: &App| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
+        t.draw(|f| render(f, a)).unwrap();
+        format!("{}", t.backend())
+    };
+    let screen = draw(&app);
+    assert!(
+        screen.contains("[-] . ?  note") && screen.contains("Files • 1 line"),
+        "{screen}"
+    );
+    assert!(!screen.contains("Full files"));
+    app.marked.insert("full".into());
+    app.composing = true;
+    assert!(draw(&app).contains("Commit • 1 file + 1 line"));
+}
+#[cfg(test)]
+#[test]
 fn file_list_and_editor_show_checked_scope() {
     let mut app = App::default();
     app.update(crate::app::Action::Refresh(
@@ -1895,7 +1941,12 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
     } else {
         format!(" Commit to {} ", safe(branch))
     };
-    let mode = if app.checked {
+    let mode = if !app.partial.is_empty() {
+        Line::from(vec![
+            " [-] Selection".green().bold(),
+            "  i Staged".dark_gray(),
+        ])
+    } else if app.checked {
         Line::from(vec![
             " [x] Full files".green().bold(),
             "  i Staged".dark_gray(),

@@ -26,7 +26,13 @@ pub(super) fn render_files(
                 .regions
                 .push((Rect::new(left.x + 2, left.y, 3, 1), Target::Control('a')));
         }
-        if app.visible.iter().all(|f| app.marked.contains(&f.path)) {
+        if app
+            .visible
+            .iter()
+            .any(|f| app.partial.contains_key(&f.path))
+        {
+            "[-] "
+        } else if app.visible.iter().all(|f| app.marked.contains(&f.path)) {
             "[x] "
         } else {
             "[ ] "
@@ -42,7 +48,9 @@ pub(super) fn render_files(
         let label = format!(
             "{}{} {} {}  {rename}{}",
             if selected { "›" } else { " " },
-            if app.marked.contains(&file.path) {
+            if app.partial.contains_key(&file.path) {
+                "[-]"
+            } else if app.marked.contains(&file.path) {
                 "[x]"
             } else if !app.checked && file.xy[0] != b'.' && !file.conflict {
                 "[S]"
