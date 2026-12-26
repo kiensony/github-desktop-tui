@@ -1,10 +1,24 @@
-use super::{GitIndex, run_git, run_indexed, status::Status};
+use super::{
+    GitIndex,
+    diff::{self, Kind},
+    run_git, run_indexed,
+    status::Status,
+};
 use std::{
     collections::BTreeSet,
     ffi::OsStr,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
+
+/// Line numbers are offsets in the exact patch from which they were picked.
+pub struct SelectedLines {
+    pub kind: Kind,
+    pub patch: String,
+    pub rows: BTreeSet<usize>,
+}
+
+pub type LineSelections = std::collections::BTreeMap<PathBuf, SelectedLines>;
 
 pub struct Selection {
     pub directory: tempfile::TempDir,
@@ -20,6 +34,16 @@ pub fn prepare(
     root: &Path,
     status: &Status,
     checked: &BTreeSet<PathBuf>,
+    preview: bool,
+) -> Result<Selection, String> {
+    prepare_with_lines(root, status, checked, &LineSelections::new(), preview)
+}
+
+pub(crate) fn prepare_with_lines(
+    root: &Path,
+    status: &Status,
+    checked: &BTreeSet<PathBuf>,
+    partial: &LineSelections,
     preview: bool,
 ) -> Result<Selection, String> {
     if checked.is_empty() {
@@ -60,15 +84,28 @@ pub fn prepare(
             allowed.insert(old);
         }
     }
-    if checked.iter().any(|p| !allowed.contains(p.as_path())) {
+    if checked.iter().any(|p| !allowed.contains(p.as_path()))
+        || partial.keys().any(|p| !checked.contains(p))
+    {
         return Err("A checked file changed. Refresh and review the selection.".into());
     }
     let mut paths = Vec::new();
+    let mut whole = Vec::new();
     for path in &allowed {
         if root.join(path).symlink_metadata().is_ok_and(|m| m.is_dir()) {
             return Err(
                 "Stage directories and submodules explicitly and use i for the index.".into(),
             );
+        }
+        // A staged selection leaves the original index entry intact. After
+        // the commit its other edits are still staged relative to the new HEAD.
+        if let Some(pick) = partial.get(*path) {
+            if pick.kind == Kind::Staged {
+                continue;
+            }
+        } else {
+            whole.extend_from_slice(path.as_os_str().as_bytes());
+            whole.push(0);
         }
         paths.extend_from_slice(path.as_os_str().as_bytes());
         paths.push(0);
@@ -111,15 +148,37 @@ pub fn prepare(
         &["read-tree", status.oid.as_deref().unwrap_or("--empty")],
         None,
     )?;
-    git(
-        &[
-            "add",
-            "--all",
-            "--pathspec-from-file=-",
-            "--pathspec-file-nul",
-        ],
-        Some(&paths),
-    )?;
+    if !whole.is_empty() {
+        git(
+            &[
+                "add",
+                "--all",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ],
+            Some(&whole),
+        )?;
+    }
+    for file in &status.files {
+        let Some(pick) = partial.get(&file.path) else {
+            continue;
+        };
+        if pick.kind == Kind::Unstaged && file.xy[0] != b'.' {
+            return Err("This file also has staged edits. Use s to select staged lines or unstage the file first.".into());
+        }
+        let raw = diff::patch(root, file, pick.kind, Default::default())?;
+        if raw != pick.patch {
+            return Err(format!(
+                "{:?} changed. Refresh and reselect its lines.",
+                file.path
+            ));
+        }
+        let piece = diff::selected_patch(&raw, &pick.rows, false)?;
+        git(
+            &["apply", "--cached", "--recount", "--whitespace=nowarn"],
+            Some(piece.as_bytes()),
+        )?;
+    }
     let changed = git(
         &["diff", "--cached", "--name-only", "--no-renames", "-z"],
         None,

@@ -1479,6 +1479,59 @@ fn checked_commit_keeps_unselected_index_and_rejects_stale_content() {
     );
 }
 #[test]
+fn partial_review_matches_only_picked_lines_and_rejects_stale_or_empty_picks() {
+    use github_desktop_tui::{
+        app::{Action, App},
+        workflow::review,
+    };
+    let d = repo();
+    let p = d.path();
+    let file = p.join("notes");
+    fs::write(&file, "one\ntwo\n").unwrap();
+    git(p, &["add", "notes"]);
+    git(p, &["commit", "-m", "base"]);
+    fs::write(&file, "one\nTWO\nlater\n").unwrap();
+    fs::write(p.join("other"), "whole\n").unwrap();
+    let mut app = App::default();
+    app.root = p.into();
+    let req = app.update(Action::Refresh(inspect(p).unwrap().1)).unwrap();
+    let patch = diff::patch(p, &req.file, req.kind, req.opts).unwrap();
+    let rows = patch
+        .lines()
+        .enumerate()
+        .filter_map(|(i, l)| matches!(l, "-two" | "+TWO").then_some(i))
+        .collect();
+    app.checked = true;
+    app.draft = "some lines".into();
+    app.marked.extend(["notes".into(), "other".into()]);
+    app.partial.insert(
+        "notes".into(),
+        selection::SelectedLines {
+            kind: req.kind,
+            patch,
+            rows,
+        },
+    );
+    let index = fs::read(p.join(".git/index")).unwrap();
+    let objects = git(p, &["count-objects", "-v"]);
+    let plan = review(&app, "commit").unwrap();
+    assert!(
+        plan.body.contains("+TWO") && plan.body.contains("-two") && plan.body.contains("+whole")
+    );
+    assert!(!plan.body.contains("+later") && !plan.body.contains("all working edits"));
+    assert_eq!(index, fs::read(p.join(".git/index")).unwrap());
+    assert_eq!(objects, git(p, &["count-objects", "-v"]));
+    fs::write(&file, "one\nDIFFERENT\nlater\n").unwrap();
+    assert!(review(&app, "commit").is_err());
+    fs::write(&file, "one\nTWO\nlater\n").unwrap();
+    app.partial
+        .get_mut(Path::new("notes"))
+        .unwrap()
+        .rows
+        .clear();
+    assert!(review(&app, "commit").is_err());
+}
+#[test]
 fn review_commits_only_checked_files_and_detects_changed_worktree() {
     let d = repo();
     let p = d.path();

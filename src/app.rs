@@ -78,6 +78,8 @@ pub struct App {
     /// In checked mode even an empty selection must never fall back to the index.
     pub checked: bool,
     pub marked: std::collections::BTreeSet<PathBuf>,
+    /// A subset of marked paths. Each entry restricts a file to selected edits.
+    pub partial: crate::git::selection::LineSelections,
     pub root: PathBuf,
     pub status: Option<Status>,
     pub visible: Vec<Change>,

@@ -99,15 +99,29 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
             app.draft
         ));
         if app.checked {
-            selected = Some(crate::git::selection::prepare(
+            selected = Some(crate::git::selection::prepare_with_lines(
                 &root,
                 &status,
                 &app.marked,
+                &app.partial,
                 true,
             )?);
             let count = app.marked.len();
             let noun = if count == 1 { "file" } else { "files" };
-            body.push_str(&format!("Commit {count} checked {noun} with all working edits. Other staged changes stay staged.\n"));
+            if app.partial.is_empty() {
+                body.push_str(&format!("Commit {count} checked {noun} with all working edits. Other staged changes stay staged.\n"));
+            } else {
+                body.push_str(&format!(
+                    "Commit {count} checked {noun}. Other staged changes stay staged.\n"
+                ));
+                for (path, pick) in &app.partial {
+                    body.push_str(&format!(
+                        "Selected lines only • {:?} • {} edits • {path:?}\n",
+                        pick.kind,
+                        pick.rows.len()
+                    ));
+                }
+            }
         }
         let staged: Vec<_> = status
             .files
@@ -124,7 +138,10 @@ pub fn commit_review(app: &App, command: &str) -> Result<Review, String> {
             return Err("Stage changes first.".into());
         }
         if app.checked {
-            for file in staged.iter().filter(|f| !f.xy.contains(&b'.')) {
+            for file in staged
+                .iter()
+                .filter(|f| !f.xy.contains(&b'.') && !app.partial.contains_key(&f.path))
+            {
                 body.push_str(&format!("WARNING • {:?} has staged and working edits. Committing the working file replaces the staged version.\n",file.path));
             }
         }
