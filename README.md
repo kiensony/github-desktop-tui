@@ -157,8 +157,11 @@ binary data, deletions of entire files, renames, links and mode changes.
 3. For partial staging, press **i**. **[S]** marks the staged versions that
    will be committed. Use `a` or `u` to review staging or unstaging, or
    scroll a hunk header to the top and run `:stage hunk`.
-4. Click the summary or press **c** to write a message. Click **AI draft**
-   or press **g** to generate one.
+4. Press **c** or click **Summary** or **Description** in the sidebar.
+   Write a one-line summary. Press **Enter** for the optional description
+   and **Enter** again for each new line. **Shift-Tab** switches fields.
+   The editor adds a blank line between the two when you include a description.
+   Click **AI draft** or press **g** in Changes to generate a message.
    Press **Ctrl-S** to review the target branch, message and patch.
    Check warnings for hidden paths or replaced staged versions.
 5. Press **Ctrl-Y** or click the yellow confirmation button to create the

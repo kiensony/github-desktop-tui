@@ -289,8 +289,8 @@ with tempfile.TemporaryDirectory() as directory:
                  (mouse(16, 6, 64), b"work-only"), (click(16, 5), b"body-00"),
                  (click(3, 6), b"body-01"), (click(3, 6), b"0 checked"),
                  (click(4, 3), b"25 checked"), (click(2, 3), b"0 checked"),
-                 (b"\x1b[F", b"body-23"), (click(18, 4), b"body-11"),
-                 (click(3, 5), b"body-12"), (click(3, 5), b"0 checked"),
+                 (b"\x1b[F", b"body-23"), (click(18, 4), b"body-12"),
+                 (click(3, 5), b"body-13"), (click(3, 5), b"0 checked"),
                  (b"resize", b"Changes"), (click(14, 4), b"Unstaged"),
                  (click(4, 8), b"Files")])
     assert snapshot() == original
@@ -481,9 +481,10 @@ esac
              (click(11, 5), b"Ctrl-Y send"), (click(101, 23), b"Generating AI"),
              (click(2, 23), b"cancelled")])
     assert before_ai == snapshot()
-    session([(b"", b"Write message"), (click(22, 19), b"Full files"),
-             (click(21, 19), b"Staged only"), (click(5, 20), b"Ctrl-S"),
-             (b"example title\x1b", b"Edit draft"), (click(10, 21), b"Ctrl-S"),
+    session([(b"", b"Write message"), (click(22, 18), b"Full files"),
+             (click(21, 18), b"Staged only"), (click(5, 20), "› Description".encode()),
+             (b"example body\x1b", b"Edit draft"), (click(5, 19), "› Summary".encode()),
+             (b"example title\x1b", b"example body"), (click(10, 21), b"Ctrl-S"),
              (b"\x1b", b"Edit draft"), (click(19, 21), b"demo:1b"),
              (b"\x1b", b"Edit draft")])
     session([(b"", b"Changes"), (mouse(38, 7) + mouse(26, 7, 32), b"Files 27"),
@@ -616,9 +617,11 @@ esac
 
     git("config", "desktop.confirm", "twice")
     (repo / "by-mouse").write_text("controlled change\n")
-    session([(b"", b"Changes"), (click(3, 5), b"1 checked"), (click(6, 21), b"Ctrl-S"),
-             (b"mouse commit", b"mouse commit"), (click(18, 23), b"Checked changes"),
+    session([(b"", b"Changes"), (click(3, 5), b"1 checked"), (click(6, 19), b"Ctrl-S"),
+             (b"mouse commit", b"mouse commit"), (click(5, 7) + b"details", b"details"),
+             (click(18, 23), b"Checked changes"),
              (click(18, 23) + click(103, 23), b"again to confirm"),
              (click(103, 23), b"Completed")])
+    assert git("log", "-1", "--format=%B").rstrip() == b"mouse commit\n\ndetails"
     assert git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == b"by-mouse\n"
     assert git("diff", "--cached", "--name-only") == b"partial\n"

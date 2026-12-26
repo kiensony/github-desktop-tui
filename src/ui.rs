@@ -942,7 +942,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     if wide || !app.focus_patch {
         let left = if left.height >= 12 && left.width >= 27 {
             let [files, commit] =
-                Layout::vertical([Constraint::Min(0), Constraint::Length(5)]).areas(left);
+                Layout::vertical([Constraint::Min(0), Constraint::Length(6)]).areas(left);
             commit_panel(frame, commit, app, &branch, mouse);
             files
         } else {
@@ -1952,7 +1952,9 @@ fn shrinking_the_sidebar_keeps_complete_shortcut_labels_and_the_last_ai_cell_liv
                     .map(|x| t.backend().buffer()[(x, y)].symbol())
                     .collect::<String>()
             };
-            assert!(row(15).contains("i Staged"), "{}", row(15));
+            assert!(row(14).contains("i Staged"), "{}", row(14));
+            assert!(row(15).contains("Summary"), "{}", row(15));
+            assert!(row(16).contains("Description"), "{}", row(16));
             assert!(row(17).contains("AI draft"), "{}", row(17));
             let end = row(17).split_once("AI draft").unwrap().0.chars().count() as u16 + 7;
             assert!(
@@ -1984,6 +1986,8 @@ fn changes_sidebar_keeps_commit_actions_and_existing_draft_visible() {
         "Commit to topic",
         "[S]",
         "Staged only",
+        "Summary",
+        "Description",
         "AI draft",
         "Write message",
     ] {
@@ -1991,15 +1995,16 @@ fn changes_sidebar_keeps_commit_actions_and_existing_draft_visible() {
     }
     app.checked = true;
     app.marked.insert("new".into());
-    app.draft = "Summarize receipts\n\nMore detail".into();
+    app.draft = "Summarize receipts\n\nMore detail\nLast line".into();
     let text = draw(&app);
     assert!(
         text.contains("Full files") && text.contains("Summarize receipts") && text.contains("[x]")
     );
-    assert!(!text.contains("More detail"));
+    assert!(text.contains("More detail") && !text.contains("Last line"));
 }
 
 fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &mut Mouse) {
+    use crate::app::DraftField::{Description, Summary};
     use crossterm::event::KeyCode::Char;
     let detached = app
         .status
@@ -2026,10 +2031,14 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
             "   Space".dark_gray(),
         ])
     };
-    let summary = if let Some(first) = app.draft.lines().next() {
-        Line::from(format!(" {}", safe(first)))
-    } else {
-        Line::from(" Summary").dark_gray()
+    let (summary, description) = app.draft_fields();
+    let preview = |label: &str, value: &str, placeholder: &'static str| {
+        let first = value.lines().find(|line| !line.trim().is_empty());
+        Line::from(vec![
+            format!(" {label:<11} ").bold(),
+            "│ ".dark_gray(),
+            first.map_or_else(|| placeholder.dark_gray(), |line| Span::raw(safe(line))),
+        ])
     };
     let write = match (app.draft.is_empty(), area.width) {
         (false, 30..) => " Edit draft  ",
@@ -2061,14 +2070,23 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         mode.width(),
         if app.checked { 'i' } else { ' ' },
     );
-    bind(2, 0, inside.width.into(), 'c');
     let ai_start = actions.spans[0].width() + actions.spans[1].width();
-    bind(3, 0, ai_start, 'c');
-    bind(3, ai_start, actions.width(), 'g');
-    frame.render_widget(
-        Paragraph::new(vec![mode, summary, actions]).block(block),
-        area,
-    );
+    bind(4, 0, ai_start, 'c');
+    bind(4, ai_start, actions.width(), 'g');
+    for (row, field, end) in [
+        (2, Summary, summary.len()),
+        (3, Description, app.draft.len()),
+    ] {
+        let rect = Rect::new(inside.x, area.y + row, inside.width, 1);
+        mouse.regions.push((rect, Target::Caret(field, end)));
+    }
+    let lines = vec![
+        mode,
+        preview("Summary", summary, "Required"),
+        preview("Description", description, "Optional"),
+        actions,
+    ];
+    frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 #[cfg(test)]
 #[test]

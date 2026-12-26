@@ -564,11 +564,11 @@ mod tests {
             parse_status(b"# branch.head main\0# branch.oid abc\0? a\0? b\0").unwrap(),
         ));
         let left = Down(MouseButton::Left);
-        let response = send(&mut app, &mut mouse, left, 6, 11);
+        let response = send(&mut app, &mut mouse, left, 6, 10);
         assert!(matches!(response,Response::Key(k) if k.code==KeyCode::Char(' ')));
         super::super::workflow_key(&mut app, KeyCode::Char(' ').into());
         app.update(Action::Filter("b".into()));
-        assert!(matches!(send(&mut app,&mut mouse,left,6,11),
+        assert!(matches!(send(&mut app,&mut mouse,left,6,10),
                          Response::Key(k) if k.code==KeyCode::Esc));
         assert_eq!(app.marked, ["a".into()].into());
     }
@@ -614,6 +614,26 @@ mod tests {
         send(&mut app, &mut mouse, Moved, 72, 4);
         send(&mut app, &mut mouse, Drag(MouseButton::Left), 73, 5);
         assert_eq!(app.sidebar, None);
+    }
+
+    #[test]
+    fn sidebar_commit_previews_open_the_selected_field() {
+        let mut app = App::default();
+        app.status = Some(parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+        let mut mouse = Mouse::default();
+        for draft in ["", "Summary only", "Title\n\nBody"] {
+            app.draft = draft.into();
+            for (y, field, end) in [
+                (13, DraftField::Summary, app.draft_fields().0.len()),
+                (14, DraftField::Description, draft.len()),
+            ] {
+                send(&mut app, &mut mouse, Down(MouseButton::Left), 4, y);
+                assert!(app.composing);
+                assert_eq!((app.draft_field, app.caret), (field, end));
+                super::super::workflow_key(&mut app, KeyCode::Esc.into());
+                assert_eq!(app.draft, draft);
+            }
+        }
     }
 
     #[test]

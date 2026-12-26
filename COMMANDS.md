@@ -23,7 +23,7 @@ Left and Right pan long lines. Home resets the view.
   74 columns. Drag the second divider or use { and } to move it.
   Choose View → Reset pane widths or press \ to restore both defaults.
   Widths stay in memory across repository switches until you quit.
-- Click the summary to edit a draft, then click in its text to move the caret.
+- Click Summary or Description to edit that field. Click text to move the caret.
   Review the displayed target before pressing and releasing on a yellow
   confirmation button. Drag off to cancel the click. Escape cancels the review.
 - Launch with GDT_NO_MOUSE=1 to keep native terminal text selection.
