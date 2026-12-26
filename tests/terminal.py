@@ -181,6 +181,44 @@ with tempfile.TemporaryDirectory() as directory:
     with tempfile.TemporaryDirectory() as outside:
         session([(b"", b"main"), (b"o", b"Recent"), (b"\r", b"main")], cwd=outside, args=())
         session([(b"", b"No repository"), (b"o", b"Open repository"), (b"\x1b", b"No repository")], cwd=outside)
+    # History stays independent of the draft, checked paths, index and worktree.
+    with tempfile.TemporaryDirectory() as history_root:
+        env["GDT_NO_RECENTS"] = "1"
+        work = Path(history_root)
+        git("-C", work, "init", "-q", "-b", "main")
+        session([(b"", b"h History"), (b"h", b"No commits yet"), (b"\x1b", b"clean")], cwd=work)
+        for version in ("old", "new"):
+            for name in ("alpha", "beta"):
+                (work / name).write_text(f"{version} {name}\n")
+            git("-C", work, "add", "--all")
+            git("-C", work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "-qm", f"{version} revision", "-m", "Detailed explanation")
+        (work / "alpha").write_text("in index\n")
+        git("-C", work, "add", "alpha")
+        (work / "alpha").write_text("working edit\n")
+        def browsing_state():
+            return (git("-C", work, "rev-parse", "HEAD"), (work / ".git/index").read_bytes(),
+                    (work / "alpha").read_bytes(), (work / "beta").read_bytes())
+
+        before = browsing_state()
+        session([(b"", b"working edit"), (b" ", b"1 checked"), (b"c", b"Ctrl-S"),
+                 (b"keep this draft\x1b", b"1 checked"), (click(103, 2), b"+new alpha"),
+                 (b"\r", b"Enter diff"), (b"j", b"+new beta"), (b"\r", b"Home details"),
+                 (b"\x1b[H", b"Detailed explanation"), (b"\x1b", b"Enter diff"),
+                 (b"\x1b", b"Enter files"), (b"j", b"+old alpha"), (b"h", b"working edit"),
+                 (b"h", b"+old alpha"), (b"k", b"+new alpha"), (click(92, 2), b"1 checked"),
+                 (b"c", b"keep this draft"), (b"\x1b", b"working edit")], cwd=work)
+        session([(b"", b"working edit"), (b"h", b"+new alpha"), (mouse(8, 15, 65), b"+new beta"),
+                 (click(8, 7), b"+old alpha"), (click(7, 16), b"+old beta"),
+                 (b"resize", b"Home details"), (b"\x1b", b"Enter diff"),
+                 (b"k", b"alpha"), (b"\r", b"+old alpha"), (click(4, 2), b"h History"),
+                 (click(15, 2), b"Enter files"), (b"\r", b"A alpha"),
+                 (b"\r", b"+old alpha"), (b"h", b"1 staged")], cwd=work)
+        session([(b"", b"working edit"), (b":history 1\r", b"+old alpha"),
+                 (b"\x1b", b"working edit"), (b":history 2\r", b"No matches"),
+                 (b"h", b"working edit")], cwd=work)
+        assert browsing_state() == before
+        env.pop("GDT_NO_RECENTS")
     file.write_text("index-only\n")
     git("add", "partial")
     file.write_text("work-only\n")
