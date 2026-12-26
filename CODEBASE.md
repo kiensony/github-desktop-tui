@@ -87,6 +87,10 @@ A worker skips queued obsolete requests. The app ignores responses that no
 longer match. Rendering never runs Git. Per-repository session settings are
 independent of the Git index.
 
+The **Changes** and **History** tabs sit above the left pane. In a two-pane
+layout, `render_header` uses the sidebar width to size both tabs and their
+clickable areas. The worktree path begins above the diff.
+
 History keeps Changes intact. Its read-only review holds a page of up to
 500 commits with NUL-separated fields. The log cursor selects a full object
 ID. `App::poll_history` loads the commit message and changed paths, then the

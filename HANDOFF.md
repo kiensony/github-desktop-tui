@@ -8,8 +8,12 @@ or `cargo run --locked -- PATH`. See the [README](README.md),
 opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
-- Press **h** or click **History** in Changes. The selected commit's short
-  ID appears beside the branch. Select a commit with ↑/↓ or j/k. Enter opens
+- The **Changes** and **History** tabs sit side by side above the left
+  pane. Click a tab or press **h** to switch between **Files** and **Commits**.
+  Resizing the pane keeps the tabs aligned with the list and the worktree
+  path above the diff.
+- The selected commit's short ID appears beside the branch in History.
+  Select a commit with ↑/↓ or j/k. Enter opens
   the file list. Select a file and press Enter to jump to the first edit.
   Home shows the author and message. Esc returns one pane and h returns
   directly to Changes. Clicking rows and scrolling panes also work. See
@@ -87,6 +91,11 @@ are local. Future pushes require a new explicit request.
   repository) passed in debug and release with Rust 1.97.1 and Git 2.53.0.
   Formatting, Clippy with warnings denied, the debug build, locked offline
   release build, Markdown link checks and whitespace checks also passed.
+- Tab tests cover 18 to 100 columns, custom sidebar widths, long paths
+  and inactive controls under dialogs. A release tmux check at 110×24
+  widened the list twice, switched to History, resized to 34×10 and
+  returned to Changes. HEAD, the branch ref, the index and both working
+  files kept their original checksums.
 - The History tests cover unborn branches, initial and empty commits,
   first-parent merges, names with unusual bytes, renames, deletions,
   binary files, tracking markers, rapid selection changes, narrow layouts
@@ -164,7 +173,7 @@ are local. Future pushes require a new explicit request.
   currently open by command from Changes. Whether to add page controls
   inside History remains open. The next platform check is to repeat the
   [History terminal scenarios](TECHSTACK.md#development-checks) on a
-  second Unix platform.
+  second Unix platform, including clicking both tabs after resizing.
 - The clone browser chooses a parent and keeps the final directory name.
   The new directory must be unused. For the next hosted check, use authorized
   test accounts to verify GitHub.com and Enterprise listing, authentication
@@ -194,7 +203,15 @@ are local. Future pushes require a new explicit request.
 
 ## History commits
 
-These 16 local commits follow `cb409d5` and precede this handoff.
+These three local commits moved the tabs above the list after `5c75514`.
+
+```text
+20c3643 feat(ui): place Changes and History tabs side by side above the file list
+0af05a4 fix(ui): label the file list beneath the Changes tab
+86784d8 fix(ui): label the commit list beneath the History tab
+```
+
+These 16 local commits follow `cb409d5` and precede `5c75514`.
 
 ```text
 f6bf878 feat(history): read commit details and literal first-parent file changes
