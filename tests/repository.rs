@@ -433,6 +433,34 @@ fn history_worker_discards_old_commit_and_file_previews() {
     assert!(app.history.as_ref().unwrap().entries.is_empty());
 }
 #[test]
+fn history_separates_author_and_subject_text_from_publication_status() {
+    use github_desktop_tui::{app::App, workflow::review};
+    let d = repo();
+    let p = d.path();
+    git(p, &["config", "user.name", "First • Last"]);
+    git(
+        p,
+        &[
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "Keep the label • unpushed",
+        ],
+    );
+    git(p, &["commit", "--allow-empty", "-qm", "published"]);
+    git(p, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(p, &["commit", "--allow-empty", "-qm", "next"]);
+    let mut app = App::default();
+    app.root = p.into();
+    app.review = Some(review(&app, "history").unwrap());
+    app.poll_history();
+    let entries = &app.history.as_ref().unwrap().entries;
+    assert!(entries[0].unpushed);
+    assert!(!entries[2].unpushed);
+    assert!(entries[2].author_date.ends_with("First • Last"));
+    assert_eq!(entries[2].subject, "Keep the label • unpushed");
+}
+#[test]
 fn history_details_range_and_refs_are_read_only() {
     let d = repo();
     let p = d.path();

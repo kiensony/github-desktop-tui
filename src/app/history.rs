@@ -59,14 +59,12 @@ impl App {
                 .body
                 .lines()
                 .filter_map(|line| {
-                    let (oid, label) = line.split_once(' ')?;
-                    let (author_date, subject) = label.split_once(" • ")?;
-                    let suffix = " • unpushed";
+                    let mut fields = line.split('\0');
                     Some(Entry {
-                        oid: oid.into(),
-                        author_date: author_date.into(),
-                        subject: subject.strip_suffix(suffix).unwrap_or(subject).into(),
-                        unpushed: subject.ends_with(suffix),
+                        oid: fields.next()?.into(),
+                        author_date: fields.next()?.into(),
+                        subject: fields.next()?.into(),
+                        unpushed: fields.next()? == "unpushed",
                     })
                 })
                 .collect();

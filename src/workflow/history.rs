@@ -140,7 +140,7 @@ pub(super) fn browse(app: &App, command: &str) -> Result<Review, String> {
                 "--decorate=short",
                 "--max-count=500",
                 &format!("--skip={skip}"),
-                "--format=%H %as %an • %s%d",
+                "--format=%H%x00%as %an%x00%s%d",
                 "HEAD",
                 "--",
             ])?;
@@ -157,13 +157,13 @@ pub(super) fn browse(app: &App, command: &str) -> Result<Review, String> {
                 "--remotes",
             ])?;
             let ids: std::collections::HashSet<_> = local.lines().collect();
+            // The browser indexes one record per line. NUL keeps names and
+            // subjects separate from the object ID and local tracking state.
             log.lines()
                 .map(|line| {
-                    if ids.contains(line.split_whitespace().next().unwrap_or_default()) {
-                        format!("{line} • unpushed\n")
-                    } else {
-                        format!("{line}\n")
-                    }
+                    let oid = line.split('\0').next().unwrap_or_default();
+                    let state = if ids.contains(oid) { "unpushed" } else { "" };
+                    format!("{line}\0{state}\n")
                 })
                 .collect()
         }
