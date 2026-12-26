@@ -73,6 +73,17 @@ pub fn patch(root: &Path, file: &Change, kind: Kind, opts: Options) -> Result<St
 
 #[cfg(test)]
 #[test]
+fn line_checks_exclude_link_targets_and_submodule_revisions() {
+    for mode in ["120000", "160000"] {
+        let raw = format!(
+            "diff --git a/link b/link\nindex 1111111..2222222 {mode}\n--- a/link\n+++ b/link\n@@ -1 +1 @@\n-before\n+after\n"
+        );
+        assert!(fragment(&raw, 6, false, false).is_err());
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn selected_lines_span_hunks_and_never_include_an_unchecked_edit() {
     let raw = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n-a\n+b\n+skip\n c\n@@ -9 +10 @@\n-ignore\n+other\n@@ -24 +25,2 @@\n tail\n+last\n\\ No newline at end of file\n";
     let selected = [4, 5, 13].into();
@@ -105,6 +116,29 @@ pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<S
     selected_patch(raw, &selected, reverse)
 }
 
+/// Check the file header without building a speculative patch on every
+/// preview. The picker and the Git write path must agree on eligible files.
+pub(crate) fn first_text_hunk(raw: &str, reverse: bool) -> Result<usize, &'static str> {
+    if raw.contains('\u{fffd}') {
+        return Err("Use whole-file actions for non-UTF-8 files.");
+    }
+    for (i, row) in raw.lines().enumerate() {
+        if row.starts_with("@@ ") {
+            return Ok(i);
+        }
+        if row.starts_with("rename ")
+            || row.starts_with("deleted file")
+            || row.starts_with("old mode")
+            || (row.starts_with("new file") && (reverse || !row.starts_with("new file mode 100")))
+            || (row.starts_with("index ")
+                && matches!(row.split_whitespace().last(), Some("120000" | "160000")))
+        {
+            return Err("Use whole-file actions for this file type or mode change.");
+        }
+    }
+    Err("Select a text hunk.")
+}
+
 /// Produce a single-file patch for git apply --recount. In reverse mode
 /// omitted insertions are already in the target and must become context.
 pub fn selected_patch(
@@ -112,22 +146,8 @@ pub fn selected_patch(
     selected: &BTreeSet<usize>,
     reverse: bool,
 ) -> Result<String, String> {
+    let first = first_text_hunk(raw, reverse)?;
     let rows: Vec<_> = raw.split_inclusive('\n').collect();
-    let header = |s: &&str| s.starts_with("@@ ");
-    let first = rows.iter().position(header).ok_or("Select a text hunk.")?;
-    if raw.contains('\u{fffd}')
-        || rows[..first].iter().any(|s| {
-            s.starts_with("rename ")
-                || (s.starts_with("new file") && (reverse || !s.starts_with("new file mode 100")))
-                || s.starts_with("deleted file")
-                || s.starts_with("old mode")
-        })
-    {
-        return Err(
-            "Use whole-file actions for renames, mode changes, new, deleted or non-UTF8 files."
-                .into(),
-        );
-    }
     let mut output = rows[..first].concat();
     let mut found = 0;
     let mut offset = first;

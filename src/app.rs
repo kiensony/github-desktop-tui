@@ -177,11 +177,7 @@ impl App {
                         // cannot be applied directly to HEAD. Offer the staged side.
                         if (req.kind == Kind::Staged || req.file.xy[0] == b'.')
                             && req.file.old.is_none()
-                            && let Some(row) = self
-                                .rows
-                                .iter()
-                                .position(|r| r.numbers.0.is_some() != r.numbers.1.is_some())
-                            && crate::git::diff::fragment(&raw, row, false, false).is_ok()
+                            && crate::git::diff::first_text_hunk(&raw, false).is_ok()
                         {
                             self.line_patch = Some(raw);
                         }
