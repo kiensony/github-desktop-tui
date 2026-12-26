@@ -265,6 +265,43 @@ mod tests {
     }
 
     #[test]
+    fn wheel_only_moves_the_pointed_history_pane() {
+        use crate::input::{mouse::Response, workflow_key};
+        use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind::*};
+        let mut app = browser();
+        let wheel = |app: &mut App, kind, column, row| {
+            let (_, mut mouse) = draw(app, 110, 24);
+            if let Response::Key(k) = mouse.event(
+                app,
+                MouseEvent {
+                    kind,
+                    modifiers: KeyModifiers::NONE,
+                    column,
+                    row,
+                },
+            ) {
+                workflow_key(app, k);
+            }
+        };
+        wheel(&mut app, ScrollDown, 80, 10);
+        let view = app.history.as_ref().unwrap();
+        assert_eq!((view.focus, view.scroll, app.page), (Patch, 1, 0));
+        wheel(&mut app, ScrollRight, 80, 10);
+        assert!(app.history.as_ref().unwrap().pan > 0);
+        wheel(&mut app, ScrollDown, 4, 18);
+        let view = app.history.as_ref().unwrap();
+        assert_eq!(
+            (view.focus, view.file, view.pan, app.page),
+            (Files, 1, 0, 0)
+        );
+        wheel(&mut app, ScrollDown, 4, 5);
+        assert_eq!(app.history.as_ref().unwrap().focus, Commits);
+        assert_eq!(app.page, 1);
+        wheel(&mut app, ScrollUp, 4, 1);
+        assert_eq!(app.page, 1);
+    }
+
+    #[test]
     fn history_clicks_follow_scrolled_rows_and_the_commit_metadata_line() {
         use crate::input::{mouse::Response, workflow_key};
         use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};

@@ -351,6 +351,15 @@ impl Mouse {
             }
             return Response::Key(if back { KeyCode::Up } else { KeyCode::Down }.into());
         }
+        if let Some(view) = &mut app.history {
+            let Some((_, Target::History(pane, _))) = hit else {
+                return Response::Ignore;
+            };
+            if view.focus != pane {
+                view.focus = pane;
+                view.pan = 0;
+            }
+        }
         if app.review.is_some() || matches!(hit, Some((_, Target::Patch))) {
             if app.review.is_none() {
                 app.focus_patch = true;
