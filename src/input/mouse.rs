@@ -655,12 +655,13 @@ mod tests {
             (4, 4, 4), // Base and combining mark share a single cell.
             (5, 4, 7),
             (75, 4, 8),
-            (1, 5, 9),
-            (2, 6, 11),
-            (6, 6, 14), // Tab displayed as the two printable characters "\\t".
+            (1, 5, 8), // Summary's bottom border.
+            (2, 7, 11),
+            (6, 7, 14), // Tab displayed as the two printable characters "\\t".
         ] {
             send(&mut app, &mut mouse, Down(MouseButton::Left), x, y);
             assert_eq!(app.caret, expected, "{x}, {y}");
+            assert_eq!(app.draft_field == DraftField::Summary, y < 6);
         }
         app.draft = format!("{}{}", "previous\n".repeat(26), "a".repeat(110));
         app.caret = app.draft.len();

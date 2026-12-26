@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as directory:
              (b"\r", b"initial"), (b"\x1b", b"Changes")])
     with tempfile.TemporaryDirectory(prefix="open folder ") as other:
         subprocess.run(["git", "init", "-q", "-b", "another-branch"], cwd=other, env=env, check=True)
-        session([(b"", b"clean"), (b"c", b"summary"), (b"keep draft\x1b", b"Changes"),
+        session([(b"", b"clean"), (b"c", "› Summary".encode()), (b"keep draft\x1b", b"Changes"),
                  (b"\x0f", b"Open repository"),
                  (b"\x1b[200~" + os.fsencode(other) + b"\x1b[201~\r", b"another-branch"),
                  (b"o", b"Recent"), (b"\x1b[B\r", b"main"), (b"c", b"keep draft"),
@@ -245,7 +245,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert index == (work / ".git/index").read_bytes()
         assert git("-C", work, "log", "-1", "--format=%s") == b"base\n"
         session([(b"", b"+extra line"), (b"x", b"1 line"), (b"jx", b"2 lines"),
-                 (b"z", b"48;2;18;72;44"), (b"c", b"summary"),
+                 (b"z", b"48;2;18;72;44"), (b"c", "› Summary".encode()),
                  (b"only replacement\x13", b"Selected lines only"), (b"\x19", b"Completed"),
                  (b"h", b"+new text"), (b"h", b"+extra line")], cwd=work)
         assert git("-C", work, "show", "HEAD:note") == b"start\nnew text\ntail\n"
@@ -309,7 +309,7 @@ with tempfile.TemporaryDirectory() as directory:
              (b"]", b"Files 59"), (click(8, 0), b"Reset pane widths"),
              (click(11, 9), b"Files 39")])
     assert snapshot() == original
-    session([(b"", b"work-only"), (b"c", b"summary"),
+    session([(b"", b"work-only"), (b"c", "› Summary".encode()),
              (b"\x1b[200~title\r\n\r\npastebody\x19\x1b[201~", b"pastebody"),
              (b"\x1b", b"Unstaged")])
     session([(b"", b"work-only"), (b"s", b"base"), (b"r", b"Loading"), (b"resize", b"Changes")])
@@ -326,9 +326,14 @@ with tempfile.TemporaryDirectory() as directory:
     assert snapshot() == original
     session([(b"", b"work-only"), (b"a", b"Ctrl-Y"), (b"\x19", b"Completed")])
     assert git("show", ":partial") == b"work-only\n"
-    session([(b"", b"work-only"), (b"c", b"summary"), (b"saved\x13", b"confirm"), (b"\x19", b"Completed")])
-    assert git("log", "-1", "--format=%s") == b"saved\n"
-    session([(b"",b"clean"),(b"C",b"saved"),(b"\x1b",b"clean")])
+    session([(b"", b"work-only"), (b"c", "› Summary".encode()),
+             (b"save\t", "› Description".encode()), (b"First\rSecond", b"Second"),
+             (b"\x1b[Zd", b"saved"), (b"\x13", b"confirm"), (b"\x19", b"Completed")])
+    assert git("log", "-1", "--format=%B").rstrip() == b"saved\n\nFirst\nSecond"
+    session([(b"", b"clean"), (b"C", b"Second"), (click(10, 4), "› Summary".encode()),
+             (click(1, 7) + b"New ", b"New First"), (b"resize", b"Description"),
+             (b"\x1b", b"clean")])
+    assert git("log", "-1", "--format=%B").rstrip() == b"saved\n\nFirst\nSecond"
     git("config", "desktop.editor", "/bin/true")
     file.write_text("editor-test\n")
     session([(b"", b"editor-test"), (b":edit\r", b"Ctrl-Y"), (b"\x19", b"Completed")], handoffs=1)
@@ -341,7 +346,7 @@ with tempfile.TemporaryDirectory() as directory:
     hook = repo / ".git/hooks/pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n")
     hook.chmod(0o755)
-    session([(b"", b"editor-test"), (b"c", b"summary"), (b"retry\x13", b"confirm"), (b"\x19", b"failed"), (b"c", b"retry"), (b"\x1b", b"Staged")])
+    session([(b"", b"editor-test"), (b"c", "› Summary".encode()), (b"retry\x13", b"confirm"), (b"\x19", b"failed"), (b"c", b"retry"), (b"\x1b", b"Staged")])
     assert git("log", "-1", "--format=%s") == b"saved\n"
 
     # Exercise rendering and review flows offline. No real accounts, web
@@ -604,7 +609,7 @@ esac
     git("add", "partial")
     (repo / "chosen").write_text("only this\n")
     session([(b"", b"Changes"), (b"/chosen\r", b"only this"), (b" ", b"1 checked"),
-             (b"c", b"summary"), (b"checked commit\x13", b"Checked changes"),
+             (b"c", "› Summary".encode()), (b"checked commit\x13", b"Checked changes"),
              (b"\x19", b"Completed")])
     assert git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == b"chosen\n"
     assert git("diff", "--cached", "--name-only") == b"partial\n"
