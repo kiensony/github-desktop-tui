@@ -38,6 +38,7 @@ pub(crate) enum Target {
     ModelRow(usize),
     ModelField(usize, usize),
     Patch,
+    CheckLine(usize, bool),
     Menu(usize),
     MenuItem(usize),
 }
@@ -176,6 +177,7 @@ impl Mouse {
                         }
                     }
                     Target::Patch => app.focus_patch = true,
+                    Target::CheckLine(index, hunk) => super::toggle_lines(app, Some(index), hunk),
                     Target::ReviewRow(index) => {
                         app.page = index;
                         return Response::Key(KeyCode::Enter.into());
@@ -360,7 +362,7 @@ impl Mouse {
                 view.pan = 0;
             }
         }
-        if app.review.is_some() || matches!(hit, Some((_, Target::Patch))) {
+        if app.review.is_some() || matches!(hit, Some((_, Target::Patch | Target::CheckLine(..)))) {
             if app.review.is_none() {
                 app.focus_patch = true;
                 if !horizontal {
@@ -914,6 +916,47 @@ mod tests {
         app.composing = false;
         app.command = Some("Ctrl-Y confirm".into());
         assert_eq!(click(&mut app, &mut mouse, 4), None);
+    }
+
+    #[test]
+    fn patch_checkboxes_target_original_rows_in_both_diff_styles_and_split_panes() {
+        use crate::app::DiffStyle;
+        use std::path::Path;
+        let mut app = App::default();
+        let req = app
+            .update(Action::Refresh(
+                parse_status(b"# branch.head main\0# branch.oid abc\0? file\0").unwrap(),
+            ))
+            .unwrap();
+        let patch = "--- a/file\n+++ b/file\n@@ -1 +1,2 @@\n-old\n+new\n+extra\n same\n";
+        app.update(Action::Loaded(req, Ok(patch.into())));
+        let mut mouse = Mouse::default();
+        let path = Path::new("file");
+        let click = Down(MouseButton::Left);
+        send(&mut app, &mut mouse, click, 37, 5);
+        assert!(!app.checked);
+        send(&mut app, &mut mouse, click, 37, 7);
+        assert!(app.checked && app.focus_patch);
+        assert_eq!(app.partial[path].rows, [3].into());
+        assert_eq!(app.scroll, 0);
+        app.diff_style = DiffStyle::Color;
+        app.split = true;
+        app.accessible = true;
+        send(&mut app, &mut mouse, click, 52, 7);
+        assert_eq!(app.partial[path].rows, [3, 4].into());
+        send(&mut app, &mut mouse, click, 2, 8);
+        assert_eq!(app.partial[path].rows, [3, 4].into());
+        send(&mut app, &mut mouse, click, 2, 6);
+        assert_eq!(app.partial[path].rows, [3, 4, 5].into());
+        send(&mut app, &mut mouse, click, 52, 6);
+        assert!(app.partial.is_empty() && app.marked.is_empty());
+        send(&mut app, &mut mouse, ScrollDown, 52, 7);
+        assert_eq!(app.scroll, 3);
+        send(&mut app, &mut mouse, click, 52, 5);
+        assert_eq!(app.partial[path].rows, [5].into());
+        app.command = Some(String::new());
+        send(&mut app, &mut mouse, click, 52, 5);
+        assert_eq!(app.partial[path].rows, [5].into());
     }
 
     #[test]

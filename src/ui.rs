@@ -84,10 +84,68 @@ struct PatchView<'a> {
     tab_width: usize,
     loading: bool,
     color: bool,
+    checks: Option<PatchChecks<'a>>,
+}
+
+struct PatchChecks<'a> {
+    app: &'a App,
+    mouse: &'a mut Mouse,
+    area: Rect,
+    split: u16,
+    cursor: bool,
+}
+
+impl PatchChecks<'_> {
+    /// Called in display order. Paired deletions and additions have different
+    /// source offsets even when drawn on the same terminal row.
+    fn checkbox(&mut self, offset: usize, old: bool, y: usize) -> Span<'static> {
+        let app = self.app;
+        let index = app.scroll + offset;
+        let row = &app.rows[index];
+        let hunk = row.text.starts_with("@@ ");
+        if !hunk && row.numbers.0.is_some() == row.numbers.1.is_some() {
+            return "    ".into();
+        }
+        let Some(file) = app.visible.get(app.selected) else {
+            return "    ".into();
+        };
+        let x = self.area.x + 1 + if old { 0 } else { self.split };
+        let rect = Rect::new(x, self.area.y + 1 + y as u16, 3, 1);
+        self.mouse
+            .regions
+            .push((rect, Target::CheckLine(index, hunk)));
+        let mark = match app.partial.get(&file.path) {
+            Some(pick) if hunk => {
+                let edits = app.rows[index + 1..]
+                    .iter()
+                    .enumerate()
+                    .take_while(|(_, r)| !r.text.starts_with("@@ "))
+                    .filter(|(_, r)| r.numbers.0.is_some() != r.numbers.1.is_some())
+                    .map(|(i, _)| pick.rows.contains(&(index + 1 + i)));
+                if edits.clone().all(|picked| picked) {
+                    "x"
+                } else if edits.into_iter().any(|picked| picked) {
+                    "-"
+                } else {
+                    " "
+                }
+            }
+            Some(pick) if pick.rows.contains(&index) => "x",
+            None if app.marked.contains(&file.path) => "x",
+            _ => " ",
+        };
+        let cursor = !hunk && std::mem::take(&mut self.cursor);
+        let label = format!("[{mark}]{}", if cursor { "›" } else { " " });
+        if cursor {
+            label.bold().underlined()
+        } else {
+            label.bold()
+        }
+    }
 }
 
 fn patch_lines(
-    patch: PatchView<'_>,
+    mut patch: PatchView<'_>,
     split: bool,
     width: usize,
     height: usize,
@@ -97,8 +155,12 @@ fn patch_lines(
     if patch.loading {
         left.push(Line::from("Loading…"))
     }
-    let line = |row: &Row, old: bool| {
+    let mut line = |offset: usize, old: bool, y: usize| {
+        let row = &patch.rows[offset];
         let mut spans = vec![];
+        if let Some(checks) = &mut patch.checks {
+            spans.push(checks.checkbox(offset, old, y));
+        }
         let (a, b) = row.numbers;
         let background = match (patch.color, a, b) {
             (true, Some(_), None) => Some(REMOVED),
@@ -194,14 +256,15 @@ fn patch_lines(
     let mut at = 0;
     while at < patch.rows.len() && left.len() < height {
         let row = &patch.rows[at];
+        let y = left.len();
         if !split {
-            left.push(line(row, true));
+            left.push(line(at, true, y));
             at += 1;
             continue;
         }
         if row.numbers.0.is_some() == row.numbers.1.is_some() {
-            left.push(line(row, true));
-            right.push(line(row, false));
+            left.push(line(at, true, y));
+            right.push(line(at, false, y));
             at += 1;
             continue;
         }
@@ -220,8 +283,18 @@ fn patch_lines(
             .max(additions.len())
             .min(height - left.len())
         {
-            left.push(deletions.get(i).map(|r| line(r, true)).unwrap_or_default());
-            right.push(additions.get(i).map(|r| line(r, false)).unwrap_or_default());
+            left.push(
+                deletions
+                    .get(i)
+                    .map(|_| line(start + i, true, y + i))
+                    .unwrap_or_default(),
+            );
+            right.push(
+                additions
+                    .get(i)
+                    .map(|_| line(middle + i, false, y + i))
+                    .unwrap_or_default(),
+            );
         }
     }
     (left, right)
@@ -873,10 +946,17 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                 tab_width: app.tab_width,
                 loading: app.loading,
                 color: app.diff_style == DiffStyle::Color && !app.plain,
+                checks: (app.line_patch.is_some() && right.width >= 12).then_some(PatchChecks {
+                    app,
+                    mouse,
+                    area: right,
+                    split: split.unwrap_or_default(),
+                    cursor: app.focus_patch,
+                }),
             },
             split.is_some(),
             right.width.into(),
-            right.height.into(),
+            right.height.saturating_sub(2).into(),
         );
         let right = if let Some(width) = split {
             let [old, after] =
