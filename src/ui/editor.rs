@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::DraftField::{Description, Summary};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Use a real terminal caret so moving it never shifts the clicked text.
@@ -53,19 +54,30 @@ pub(super) fn render_editor(
         .partition_point(|row| row.start <= cursor)
         .saturating_sub(1);
     let first = (current + 1).saturating_sub(inner.height.into());
-    mouse.regions.push((inner, Target::Caret(text.len())));
+    let summary_end = app.draft_fields().0.len();
+    let caret = |byte| {
+        Target::Caret(
+            if byte <= summary_end {
+                Summary
+            } else {
+                Description
+            },
+            byte,
+        )
+    };
+    mouse.regions.push((inner, caret(text.len())));
     for (row, y) in rows[first..].iter().zip(inner.y..inner.bottom()) {
         let value = &text[row.clone()];
         let line = Rect::new(inner.x, y, inner.width, 1);
         frame.render_widget(Line::from(safe(value)), line);
-        mouse.regions.push((line, Target::Caret(row.end)));
+        mouse.regions.push((line, caret(row.end)));
         let mut x = inner.x;
         for (i, g) in value.grapheme_indices(true) {
             let width = cells(g).min((inner.right() - x).into()) as u16;
             if width > 0 {
                 mouse
                     .regions
-                    .push((Rect::new(x, y, width, 1), Target::Caret(row.start + i)));
+                    .push((Rect::new(x, y, width, 1), caret(row.start + i)));
                 x += width;
             }
         }

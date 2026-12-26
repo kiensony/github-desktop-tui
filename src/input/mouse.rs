@@ -1,5 +1,5 @@
 use super::Divider;
-use crate::app::{App, HistoryPane};
+use crate::app::{App, DraftField, HistoryPane};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -26,7 +26,7 @@ pub(crate) enum Target {
     Divider(Divider, Rect),
     Key(KeyCode),
     Control(char),
-    Caret(usize),
+    Caret(DraftField, usize),
     Files(usize),
     Picker(usize),
     Recent(usize),
@@ -149,7 +149,13 @@ impl Mouse {
                         app.notice.clear();
                     }
                     Target::Key(code) => return Response::Key(code.into()),
-                    Target::Caret(byte) => {
+                    Target::Caret(field, byte) => {
+                        if !app.composing {
+                            app.composing = true;
+                            app.amend = false;
+                            app.notice.clear();
+                        }
+                        app.draft_field = field;
                         app.caret = app.draft.floor_char_boundary(byte.min(app.draft.len()));
                     }
                     Target::Control('y') => self.pressed = Some(area),
@@ -318,7 +324,8 @@ impl Mouse {
         // Motion with no button down also recovers from a lost release.
         let released = self.drag.take().is_some();
         let next = match hit {
-            None | Some((_, Target::Patch | Target::Caret(_) | Target::History(_, None))) => None,
+            None | Some((_, Target::Patch | Target::History(_, None))) => None,
+            Some((_, Target::Caret(..))) if app.composing => None,
             Some((rows, Target::Files(top))) => {
                 let index = top + usize::from(pos.y - rows.y);
                 if index >= app.visible.len() {
@@ -607,6 +614,32 @@ mod tests {
         send(&mut app, &mut mouse, Moved, 72, 4);
         send(&mut app, &mut mouse, Drag(MouseButton::Left), 73, 5);
         assert_eq!(app.sidebar, None);
+    }
+
+    #[test]
+    fn a_commit_click_can_focus_either_empty_field_and_preserves_an_open_amend() {
+        use crate::app::DraftField::{Description, Summary};
+        let mut app = App::default();
+        let mut mouse = Mouse::default();
+        app.amend = true;
+        for (field, amend) in [(Description, false), (Summary, true)] {
+            mouse
+                .regions
+                .push((Rect::new(0, 4, 30, 1), Target::Caret(field, 0)));
+            let response = mouse.event(
+                &mut app,
+                MouseEvent {
+                    kind: Down(MouseButton::Left),
+                    column: 1,
+                    row: 4,
+                    modifiers: KeyModifiers::NONE,
+                },
+            );
+            assert!(matches!(response, Response::Redraw));
+            assert!(app.composing && app.draft.is_empty());
+            assert_eq!((app.draft_field, app.caret, app.amend), (field, 0, amend));
+            app.amend = true;
+        }
     }
 
     #[test]
