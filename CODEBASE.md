@@ -99,6 +99,11 @@ obsolete results and drops the handle on exit. Both sides of a rename stay
 as raw paths. History and Changes share the numbered patch renderer and keep
 separate scroll positions.
 
+`App::diff_style` controls the session's Git diff or Color presentation
+independently of layout. Only changed text rows get a red or green
+background. The review view follows the same choice when wrapping a patch.
+Plain appearance keeps the signs and checkboxes.
+
 `render_with_mouse` records clickable rectangles as it draws each frame.
 The last matching rectangle wins. Menus and prompts block the controls
 under them. Clicks use the same actions as keyboard shortcuts. Approval
@@ -113,16 +118,23 @@ both preferences. See the [control guide](COMMANDS.md#mouse-and-pane-sizes).
 
 ## Checked commits and message generation
 
-Space starts explicit file selection. The normal index mode preserves staged
-hunks. Checked mode uses full working files. An empty checked set blocks
-writes until the user makes a selection or switches modes.
+Space checks a whole working file. The line and hunk controls restrict a
+checked path to specific rows in its original patch. `App::partial` keeps
+the patch, side and offsets for those paths in memory. Both halves of a
+split diff map to the original rows. An empty checked set blocks a commit
+until the user makes a selection or switches to the index.
 
 A checked preview starts from HEAD in a temporary index with a private object
-directory. Confirmation rebuilds and compares the selection. Git commits
-through a separate index and runs configured hooks. Before reconciling just
-the approved paths, the app compares the branch, parent, committed tree and
-original index entries. A mismatch after a commit asks the user to inspect
-the resulting state.
+directory. Whole files use Git add. For a partial file the app compares
+the current patch with the original, rebuilds only selected hunks and applies
+them to this index. Hunk positions account for skipped changes. The AI
+draft review uses the same selection. Confirmation rebuilds and compares
+the selection. Git commits through a separate index and runs configured
+hooks. Before updating the approved paths, the app checks the branch,
+parent, committed tree and original index entries. When the user selects
+staged lines, the app keeps the original index entry so the rest of that
+file stays staged. If a check fails after a commit, the app asks the user
+to inspect the resulting state.
 
 The AI picker combines Copilot, user preferences and discovered local Ollama
 models. Saved choices live in a user configuration file outside Git settings.

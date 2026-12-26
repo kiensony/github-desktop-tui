@@ -8,6 +8,20 @@ or `cargo run --locked -- PATH`. See the [README](README.md),
 opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
+- Press **z** or click the switch under a patch to change between the
+  default **Git diff** and **Color**. Color fills additions with green and
+  removals with red in Changes, History and commit review. The setting
+  lasts for the session. Plain appearance disables the color switch.
+- To [commit part of a file](README.md#commit-part-of-a-file), click the
+  checkboxes beside +, - or @@. **x** checks the first changed line at or
+  below the top of the diff and **X** checks its hunk. Both also uncheck.
+  **[-]** marks a path checked by line. Check both sides of a replacement.
+  Use c, Ctrl-S and Ctrl-Y to write, review and confirm the commit.
+  The draft and AI reviews use the same selected edits.
+- For a file with staged and working edits, press **s** to check staged
+  lines. The other lines stay staged. Review unstaging the file first to
+  pick working lines instead. Use default context and whitespace settings
+  for line selection. A changed patch requires a fresh selection.
 - The **Changes** and **History** tabs sit side by side above the left
   pane. Click a tab or press **h** to switch between **Files** and **Commits**.
   Resizing the pane keeps the tabs aligned with the list and the worktree
@@ -81,16 +95,30 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
-The [History changes](#history-commits) follow `cb409d5` on main. These,
+The [diff and partial commit changes](#diff-and-partial-commit-changes)
+follow `779c91d` on main. These, the [History changes](#history-commits),
 the [clone changes](#clone-commits) and the [startup changes](#startup-commits)
 are local. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
-- On 2026-12-27, all 200 Rust tests (134 library, 1 binary, 2 CLI and 63
+- On 2026-12-27, all 216 Rust tests (147 library, 1 binary, 2 CLI and 66
   repository) passed in debug and release with Rust 1.97.1 and Git 2.53.0.
   Formatting, Clippy with warnings denied, the debug build, locked offline
   release build, Markdown link checks and whitespace checks also passed.
+- The full terminal suite passed with normal and 7-byte reads in debug
+  and with normal reads in release. The new scenario checks terminal colors,
+  selects a hunk by mouse, excludes one line, cancels a review and commits
+  a replacement by keyboard. Git showed only the replacement in HEAD, a
+  separate file still staged and the extra line still in the worktree.
+- Manual tmux checks covered plain appearance and color at 110×24, a split
+  release diff at 120×24, the colored commit review and resizing to 34×10
+  and 30×10. Cancelling preserved HEAD, branch ref, index and working file
+  checksums. All Git writes for tests used disposable repositories.
+- Repository tests cover stale checks, patch changes, staged and working
+  lines, unrelated staged files, mixed whole-file and line picks, repository
+  switches and repeated context after a skipped insertion. TestBackend
+  covers empty lines, split pairing, hit targets, History, wrapping and pan.
 - Tab tests cover 18 to 100 columns, custom sidebar widths, long paths
   and inactive controls under dialogs. A release tmux check at 110×24
   widened the list twice, switched to History, resized to 34×10 and
@@ -169,6 +197,9 @@ are local. Future pushes require a new explicit request.
 
 ## Open decisions and next step
 
+- Git diff remains the startup default. Whether to persist the style across
+  launches is open. Repeat the [partial commit and color checks](TECHSTACK.md#development-checks)
+  on a second Unix terminal, including plain appearance and a narrow split.
 - History loads the log synchronously in 500-commit pages. Older pages
   currently open by command from Changes. Whether to add page controls
   inside History remains open. The next platform check is to repeat the
@@ -200,6 +231,33 @@ are local. Future pushes require a new explicit request.
   input and a multi-step operation can stop after earlier steps succeeded.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
+
+## Diff and partial commit changes
+
+These 20 local commits follow `779c91d` and precede this handoff.
+
+```text
+418a72d feat(input): switch between Git diff and Color with z or View
+edd915d feat(ui): fill added and removed rows across Changes and History in Color mode
+52aff21 feat(ui): add a clickable diff style switch beneath each patch
+3ad75ff feat(git): build a single patch from selected lines across hunks
+7e72fc8 feat(git): preview selected lines and whole files in an isolated index
+66e93c9 feat(git): commit reviewed lines while preserving the remaining index and working edits
+a452a51 fix(ai): limit draft previews to the selected edits
+5d2e838 fix(index): block implicit whole-file actions on partial selections
+2bb4210 feat(app): bind line checks to their original patch and expire stale selections
+6ed4e67 fix(session): restore partial checks without widening them to whole files
+cddf376 feat(input): check individual lines with x and whole hunks with X
+a882d7f feat(ui): check lines and hunks by mouse in unified and split diffs
+d7eb6d5 feat(ui): show partial checks and count the selected lines in the draft
+7e643a8 feat(ui): expose line and hunk controls alongside the active patch
+a036dd2 feat(ui): carry diff backgrounds through wrapped and panned commit reviews
+0f3d42f fix(git): recompute partial hunk positions after skipped edits
+46aed05 test(terminal): verify background colors and commit only a checked replacement
+c21a002 fix(app): drop line checks when staging removes their source patch
+260e3e5 fix(diff): limit line controls to text patches without building a preview edit
+1cc9dd4 fix(ui): keep both diff styles reachable in narrow patch panes
+```
 
 ## History commits
 

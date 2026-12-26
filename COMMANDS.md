@@ -80,8 +80,10 @@ Escape clears a filter first, then clears checks. Press i to use staged changes.
 [x] includes the full working file, replacing any partially staged version on
 success. Unchecked files keep their staged edits. [S] marks staged versions in
 index mode. An empty checked selection never falls back to the index.
+
 For a partial commit, x toggles the first + or - line at or below the
-top row and X toggles its hunk. Use j/k or the arrows to scroll. A
+top row and X toggles its hunk. Click a box beside + or - for a line or
+beside @@ for the hunk. Use j/k or the arrows to scroll. A
 replacement has a deletion and an addition. Check both to replace the
 line. Press c to write the message, Ctrl-S to review and Ctrl-Y to commit.
 The checks leave the index alone until confirmation.
@@ -164,7 +166,7 @@ and inspect its state. Earlier steps can remain applied. Never retry blindly.
 
 ## Patch tools and local suggestions
 
-- Press z in Changes or History to switch between Git diff and Color.
+- Press z in Changes, History or commit review to switch between Git diff and Color.
   Git diff uses colored text. Color fills added lines with a green background
   and removed lines with red. Both keep the + and - signs. Plain appearance
   disables color backgrounds.

@@ -41,7 +41,7 @@ limitations.
 
 ### Second checkpoint — review a patch
 
-- [x] Select a file to see a scrollable unified diff with line numbers and hunk headers.
+- [x] Select a file to see a scrollable diff with line numbers and hunk headers. Switch between Git diff and Color backgrounds.
 - [x] **TUI** Switch between the staged and unstaged patches for a partially staged file.
 - [x] Preview new files and explain why a binary, conflicted, or oversized file has no ordinary patch.
 - [x] Show both the old and new paths of a rename.
@@ -61,7 +61,7 @@ References include the [Changes sidebar][changes], [diff viewers][diff], and
 
 - [x] Include or exclude one file, multiple selected files, or the entire change list.
 - [x] Commit checked working files directly while preserving other staged paths.
-- [x] Include or exclude individual hunks and lines in a text diff.
+- [x] Check individual hunks and lines in a text diff and commit them alongside whole files.
 - [x] **TUI** Stage and unstage selections without losing existing partial changes.
 - [x] Filter by inclusion status and warn when a filter hides changes about to be committed.
 - [x] Preview the exact patch that will be committed and show its destination branch.

@@ -141,6 +141,14 @@ the patch and drag both dividers. Try a wide split diff, narrow the window
 below 78 columns, then widen it again. Check that a press on Confirm followed
 by dragging away or resizing cannot approve a review.
 
+With color enabled, press z in Changes, History and commit review. Check
+that Color fills only added and removed rows and Git diff restores text
+colors. Check a replacement in a disposable text file, leaving one more
+line unchecked and a separate file staged. Try the line and hunk boxes,
+x and X, split view and 34×10. Cancel the first review and compare the
+index and worktree to their originals. Confirm the second review at a
+larger size. Verify the committed content, remaining index and working file.
+
 In a disposable repository with several commits, press h or click History.
 Move between commits and files and verify the selected diff against the
 committed versions. Press Enter on a file and Home for details. At 34×10

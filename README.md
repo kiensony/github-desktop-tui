@@ -82,7 +82,10 @@ to refresh.
 | Restore both defaults | **View → Reset pane widths** | `\` |
 
 **Git diff** uses colored text by default. **Color** highlights added lines
-with a green background and removed lines with red. Both show + and − signs.
+with a green background and removed lines with red. Both show + and - signs.
+The commit review follows the same setting. If your shell sets `NO_COLOR`,
+run `env -u NO_COLOR cargo run --locked -- .` for one color session. A
+configured `desktop.appearance` setting takes priority.
 Your choice and pane widths last for the session. Below 78 columns, or in
 accessible mode, use Tab to switch panes or click a file and **← Files** to
 go back. A split diff appears once the patch has at least 74 columns.
@@ -141,7 +144,7 @@ the active account's repositories on the selected host.
 Use the default context and whitespace settings for line checks. If the file
 has both staged and working edits, press **s** to pick staged lines. To pick
 working lines in that file, review unstaging it first. Use whole files for
-binary data, deletions of entire files, renames and mode changes.
+binary data, deletions of entire files, renames, links and mode changes.
 
 ## Commit selected files
 
