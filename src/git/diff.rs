@@ -1,5 +1,5 @@
 use super::{run_git, status::Change};
-use std::{ffi::OsStr, path::Path};
+use std::{collections::BTreeSet, ffi::OsStr, path::Path};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -71,9 +71,47 @@ pub fn patch(root: &Path, file: &Change, kind: Kind, opts: Options) -> Result<St
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+#[cfg(test)]
+#[test]
+fn selected_lines_span_hunks_and_never_include_an_unchecked_edit() {
+    let raw = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n-a\n+b\n+skip\n c\n@@ -9 +10 @@\n-ignore\n+other\n@@ -24 +25,2 @@\n tail\n+last\n\\ No newline at end of file\n";
+    let selected = [4, 5, 13].into();
+    let kept = selected_patch(raw, &selected, false).unwrap();
+    assert!(kept.contains("-a\n+b\n c\n"));
+    assert!(kept.ends_with(" tail\n+last\n\\ No newline at end of file\n"));
+    assert!(!kept.contains("skip") && !kept.contains("ignore") && !kept.contains("other"));
+    assert!(selected_patch(raw, &[1, 5].into(), false).is_err());
+    assert!(selected_patch(raw, &[5, 7].into(), false).is_err());
+    assert!(selected_patch(raw, &[5, 99].into(), false).is_err());
+    assert!(selected_patch(raw, &BTreeSet::new(), false).is_err());
+}
+
+pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<String, String> {
+    if !hunk {
+        return selected_patch(raw, &[cursor].into(), reverse);
+    }
+    let rows: Vec<_> = raw.lines().collect();
+    let start = rows
+        .get(..=cursor)
+        .and_then(|r| r.iter().rposition(|row| row.starts_with("@@ ")))
+        .ok_or("Move the desired hunk to the top of the patch.")?;
+    let selected = rows
+        .iter()
+        .enumerate()
+        .skip(start + 1)
+        .take_while(|(_, row)| !row.starts_with("@@ "))
+        .filter_map(|(i, row)| row.starts_with(['+', '-']).then_some(i))
+        .collect();
+    selected_patch(raw, &selected, reverse)
+}
+
 /// Produce a single-file patch for git apply --recount. In reverse mode
 /// omitted insertions are already in the target and must become context.
-pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<String, String> {
+pub fn selected_patch(
+    raw: &str,
+    selected: &BTreeSet<usize>,
+    reverse: bool,
+) -> Result<String, String> {
     let rows: Vec<_> = raw.split_inclusive('\n').collect();
     let header = |s: &&str| s.starts_with("@@ ");
     let first = rows.iter().position(header).ok_or("Select a text hunk.")?;
@@ -90,17 +128,23 @@ pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<S
                 .into(),
         );
     }
-    let start = rows
-        .get(..=cursor)
-        .and_then(|r| r.iter().rposition(header))
-        .ok_or("Move the desired hunk to the top of the patch.")?;
     let mut output = rows[..first].concat();
-    output.push_str(rows[start]);
-    let mut found = false;
+    let mut found = 0;
+    let mut included = false;
     let mut keep = true;
-    for (i, &row) in rows.iter().enumerate().skip(start + 1) {
-        if row.starts_with("@@ ") || row.starts_with("diff --git ") {
-            break;
+    for (i, &row) in rows.iter().enumerate().skip(first) {
+        if row.starts_with("diff --git ") {
+            return Err("Select lines from a single text file.".into());
+        }
+        if row.starts_with("@@ ") {
+            let end = rows[i + 1..]
+                .iter()
+                .position(header)
+                .map_or(rows.len(), |n| i + 1 + n);
+            included = selected.range(i + 1..end).next().is_some();
+        }
+        if !included {
+            continue;
         }
         if row.starts_with('\\') {
             if keep {
@@ -110,8 +154,8 @@ pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<S
         }
         keep = true;
         if row.starts_with(['+', '-']) {
-            if hunk || cursor == i {
-                found = true
+            if selected.contains(&i) {
+                found += 1
             } else if row.starts_with(if reverse { '+' } else { '-' }) {
                 output.push(' ');
                 output.push_str(&row[1..]);
@@ -123,8 +167,8 @@ pub fn fragment(raw: &str, cursor: usize, hunk: bool, reverse: bool) -> Result<S
         }
         output.push_str(row);
     }
-    if !found {
-        return Err("Move a + or - line to the top of the patch.".into());
+    if found == 0 || found != selected.len() {
+        return Err("Select a + or - line in a text hunk.".into());
     }
     Ok(output)
 }
@@ -149,5 +193,6 @@ fn partial_patch_keeps_opposite_side_as_context() {
             .ends_with("-a\n+b\n")
     );
     assert!(fragment(patch, 2, true, false).is_err());
+    assert!(fragment(patch, 99, true, false).is_err());
     assert!(fragment(patch, 7, false, false).is_err());
 }
