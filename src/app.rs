@@ -91,6 +91,8 @@ pub struct App {
     pub opts: Options,
     pub loading: bool,
     pub rows: Vec<Row>,
+    /// Original bytes (including line endings) for a selectable text diff.
+    pub line_patch: Option<String>,
     pub scroll: usize,
     pub horizontal: usize,
     pub focus_patch: bool,
@@ -141,6 +143,7 @@ impl App {
             Some("stage" | "unstage" | "discard" | "commit" | "amend" | "undo")
         ) {
             self.marked.clear();
+            self.partial.clear();
             self.checked = false;
         }
         if let Some(draft) = draft {
@@ -156,7 +159,33 @@ impl App {
                 if self.pending.as_ref() == Some(&req) {
                     self.pending = None;
                     self.loading = false;
-                    self.rows = numbered(&result.unwrap_or_else(|e| e));
+                    let valid = result.is_ok();
+                    let raw = result.unwrap_or_else(|e| e);
+                    self.rows = numbered(&raw);
+                    if valid && req.opts == Options::default() {
+                        let path = &req.file.path;
+                        if self
+                            .partial
+                            .get(path)
+                            .is_some_and(|p| p.kind == req.kind && p.patch != raw)
+                        {
+                            self.partial.remove(path);
+                            self.marked.remove(path);
+                            self.notice = "Patch changed. Select lines again.".into();
+                        }
+                        // Unstaged changes on top of an existing index entry
+                        // cannot be applied directly to HEAD. Offer the staged side.
+                        if (req.kind == Kind::Staged || req.file.xy[0] == b'.')
+                            && req.file.old.is_none()
+                            && let Some(row) = self
+                                .rows
+                                .iter()
+                                .position(|r| r.numbers.0.is_some() != r.numbers.1.is_some())
+                            && crate::git::diff::fragment(&raw, row, false, false).is_ok()
+                        {
+                            self.line_patch = Some(raw);
+                        }
+                    }
                 }
                 return None;
             }
@@ -195,6 +224,7 @@ impl App {
                                 }
                             }
                         }
+                        self.partial.retain(|path, _| self.marked.contains(path));
                         self.status = Some(s);
                     }
                     Action::Filter(q) => self.filter = q,
@@ -231,6 +261,7 @@ impl App {
         self.scroll = 0;
         self.horizontal = 0;
         self.rows.clear();
+        self.line_patch = None;
         self.pending = None;
         self.loading = false;
         let file = self.visible.get(self.selected)?.clone();
@@ -277,6 +308,47 @@ fn reselects_paths_and_ignores_late_patches() {
     assert!(app.update(Action::Filter("missing".into())).is_none());
     assert!(app.visible.is_empty());
     assert!(app.update(Action::Filter(":staged".into())).is_some());
+}
+#[cfg(test)]
+#[test]
+fn partial_checks_expire_when_their_patch_or_base_changes() {
+    use crate::git::{selection::SelectedLines, status::parse_status};
+    let mut app = App::default();
+    let mut status = parse_status(b"# branch.head main\0# branch.oid abc\0? f\0").unwrap();
+    let patch = "diff --git a/f b/f\nnew file mode 100644\n@@ -0,0 +1 @@\n+original\r\n";
+    let request = app.update(Action::Refresh(status.clone())).unwrap();
+    app.update(Action::Loaded(request, Ok(patch.into())));
+    assert_eq!(app.line_patch.as_deref(), Some(patch));
+    let pick = |app: &mut App| {
+        app.checked = true;
+        app.marked.insert("f".into());
+        app.partial.insert(
+            "f".into(),
+            SelectedLines {
+                kind: Kind::Unstaged,
+                patch: patch.into(),
+                rows: [3].into(),
+            },
+        );
+    };
+    pick(&mut app);
+    let request = app.update(Action::Reload).unwrap();
+    assert!(app.line_patch.is_none());
+    app.update(Action::Loaded(request, Ok(patch.into())));
+    assert_eq!(app.partial.len(), 1);
+    let request = app.update(Action::Reload).unwrap();
+    app.update(Action::Loaded(
+        request,
+        Ok(patch.replace("original", "different")),
+    ));
+    assert!(app.partial.is_empty() && app.marked.is_empty() && app.checked);
+    pick(&mut app);
+    status.oid = Some("new-base".into());
+    app.update(Action::Refresh(status));
+    assert!(app.partial.is_empty() && app.marked.is_empty() && app.checked);
+    pick(&mut app);
+    app.applied("commit", Some(String::new()));
+    assert!(app.partial.is_empty() && app.marked.is_empty() && !app.checked);
 }
 #[cfg(test)]
 #[test]
