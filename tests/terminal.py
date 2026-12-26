@@ -202,17 +202,17 @@ with tempfile.TemporaryDirectory() as directory:
 
         before = browsing_state()
         session([(b"", b"working edit"), (b" ", b"1 checked"), (b"c", b"Ctrl-S"),
-                 (b"keep this draft\x1b", b"1 checked"), (click(103, 2), b"+new alpha"),
+                 (b"keep this draft\x1b", b"1 checked"), (click(28, 2), b"+new alpha"),
                  (b"\r", b"Enter diff"), (b"j", b"+new beta"), (b"\r", b"Home details"),
                  (b"\x1b[H", b"Detailed explanation"), (b"\x1b", b"Enter diff"),
                  (b"\x1b", b"Enter files"), (b"j", b"+old alpha"), (b"h", b"working edit"),
-                 (b"h", b"+old alpha"), (b"k", b"+new alpha"), (click(92, 2), b"1 checked"),
+                 (b"h", b"+old alpha"), (b"k", b"+new alpha"), (click(8, 2), b"1 checked"),
                  (b"c", b"keep this draft"), (b"\x1b", b"working edit")], cwd=work)
         session([(b"", b"working edit"), (b"h", b"+new alpha"), (mouse(8, 15, 65), b"+new beta"),
                  (click(8, 7), b"+old alpha"), (click(7, 16), b"+old beta"),
                  (b"resize", b"Home details"), (b"\x1b", b"Enter diff"),
                  (b"k", b"alpha"), (b"\r", b"+old alpha"), (click(4, 2), b"h History"),
-                 (click(15, 2), b"Enter files"), (b"\r", b"A alpha"),
+                 (click(25, 2), b"Enter files"), (b"\r", b"A alpha"),
                  (b"\r", b"+old alpha"), (b"h", b"1 staged")], cwd=work)
         session([(b"", b"working edit"), (b":history 1\r", b"+old alpha"),
                  (b"\x1b", b"working edit"), (b":history 2\r", b"No matches"),

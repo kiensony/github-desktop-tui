@@ -467,6 +467,7 @@ fn render_header(
     status: &crate::git::status::Status,
     mouse: &mut Mouse,
     mode: Header<'_>,
+    sidebar: Option<u16>,
 ) -> String {
     let active = matches!(mode, Header::Changes);
     let history = matches!(mode, Header::History(_));
@@ -502,28 +503,47 @@ fn render_header(
     }
     .bold();
     let path = Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray();
-    let mut path_width = top.width;
-    if top.height > 1 && top.width >= 9 && (active || history) {
-        let tabs: &[(&str, bool)] = match (history, top.width >= 22) {
-            (false, true) => &[(" [Changes] ", false), (" h History ", true)],
-            (true, true) => &[(" h Changes ", true), (" [History] ", false)],
-            (false, false) => &[("h History", true)],
-            (true, false) => &[("h Changes", true)],
+    let mut path_area = Rect::new(
+        top.x,
+        top.y.saturating_add(1),
+        top.width,
+        top.height.saturating_sub(1),
+    );
+    if !path_area.is_empty() && top.width >= 9 && (active || history) {
+        // Keep the tabs over the sidebar as its divider moves. A single
+        // pane leaves room for the path only when both labels fit easily.
+        let width = sidebar.unwrap_or(if top.width >= 44 { 28 } else { top.width });
+        let split = width / 2;
+        let tabs = if history {
+            [
+                ("h Changes", true, split),
+                ("[History]", false, width - split),
+            ]
+        } else {
+            [
+                ("[Changes]", false, split),
+                ("h History", true, width - split),
+            ]
         };
-        path_width = if top.width >= 44 { top.width - 22 } else { 0 };
-        let mut x = top.x + path_width;
-        for &(label, switch) in tabs {
-            let region = Rect::new(x, top.y + 1, label.len() as u16, 1);
-            let tab = if switch {
+        for (label, switch, columns) in tabs {
+            if width < 18 && !switch {
+                continue;
+            }
+            let region = Rect {
+                width: if width < 18 { width } else { columns },
+                ..path_area
+            };
+            let style = if switch {
                 mouse
                     .regions
                     .push((region, Target::Key(crossterm::event::KeyCode::Char('h'))));
-                label.cyan().on_dark_gray()
+                Style::new().cyan().on_dark_gray()
             } else {
-                label.black().on_cyan().bold()
+                Style::new().black().on_cyan().bold()
             };
-            frame.render_widget(tab, region);
-            x = region.right();
+            frame.render_widget(Paragraph::new(label).centered().style(style), region);
+            path_area.x = region.right();
+            path_area.width -= region.width;
         }
     }
     if active && !top.is_empty() {
@@ -536,12 +556,11 @@ fn render_header(
                 .push((Rect::new(x, top.y, width, 1), Target::Key(Char(key))));
             x += width;
         }
-        if top.height > 1 && path_width > 0 {
-            let width = path.width().min(path_width.into()) as u16;
-            mouse.regions.push((
-                Rect::new(top.x, top.y + 1, width, 1),
-                Target::Key(Char('o')),
-            ));
+        if !path_area.is_empty() {
+            let width = path.width().min(path_area.width.into()) as u16;
+            mouse
+                .regions
+                .push((Rect { width, ..path_area }, Target::Key(Char('o'))));
         }
     }
     frame.render_widget(
@@ -553,8 +572,8 @@ fn render_header(
         ]),
         top,
     );
-    if top.height > 1 && path_width > 0 {
-        frame.render_widget(path, Rect::new(top.x, top.y + 1, path_width, 1));
+    if !path_area.is_empty() {
+        frame.render_widget(path, path_area);
     }
     branch
 }
@@ -613,6 +632,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         Constraint::Length(1),
     ])
     .areas(area);
+    let sidebar = app.sidebar_width(body.width);
     if let (Some(view), Some(log)) = (&app.history, &app.review) {
         let oid = view.entries.get(app.page).map(|entry| entry.oid.as_str());
         render_header(
@@ -622,6 +642,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             &log.status,
             mouse,
             Header::History(oid),
+            sidebar,
         );
         return history::render_history(frame, body, bottom, app, view, mouse);
     }
@@ -720,7 +741,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     } else {
         Header::Inactive
     };
-    let branch = render_header(frame, top, root, status, mouse, mode);
+    let branch = render_header(frame, top, root, status, mouse, mode, sidebar);
     if let Some(review) = &app.review {
         if !review.steps.is_empty() && height >= 8 {
             let label = if matches!(
@@ -751,7 +772,6 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         );
         return;
     }
-    let sidebar = app.sidebar_width(body.width);
     let wide = sidebar.is_some();
     let [left, right] = if let Some(width) = sidebar {
         Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(body)
@@ -1049,7 +1069,7 @@ fn short_changes_view_keeps_a_visible_history_shortcut_without_the_header() {
 }
 #[cfg(test)]
 #[test]
-fn worktree_tabs_switch_views_without_binding_clipped_paths_or_dialogs() {
+fn changes_and_history_tabs_share_the_left_pane_and_follow_its_width() {
     use crate::{app::History, git::status::parse_status, workflow::Review};
     use crossterm::event::KeyCode::Char;
     let mut app = App::default();
@@ -1066,21 +1086,37 @@ fn worktree_tabs_switch_views_without_binding_clipped_paths_or_dialogs() {
             .collect();
         (header, mouse)
     };
-    for width in [18, 34, 100] {
+    for (width, preferred, tab_end) in [
+        (18, None, 18),
+        (34, None, 34),
+        (100, None, 35),
+        (100, Some(52), 52),
+        (78, Some(0), 27),
+    ] {
+        app.sidebar = preferred;
         let (header, mouse) = draw(&app, width);
-        let x = header
-            .find("h History")
-            .unwrap_or_else(|| panic!("{header}")) as u16;
-        for col in x..x + 9 {
+        let split = tab_end / 2;
+        assert_eq!(header[..split].trim(), "[Changes]", "{header}");
+        assert_eq!(header[split..tab_end].trim(), "h History", "{header}");
+        for col in 0..width {
             let targets: Vec<_> = mouse
                 .regions
                 .iter()
                 .filter(|(r, _)| r.contains((col, 2).into()))
                 .map(|(_, t)| *t)
                 .collect();
-            assert_eq!(targets, [Target::Key(Char('h'))]);
+            if usize::from(col) < split {
+                assert!(targets.is_empty());
+            } else if usize::from(col) < tab_end {
+                assert_eq!(targets, [Target::Key(Char('h'))]);
+            } else {
+                assert_eq!(targets, [Target::Key(Char('o'))]);
+            }
         }
     }
+    app.sidebar = None;
+    let (header, _) = draw(&app, 100);
+    assert!(header[35..].starts_with(" /tmp/"));
     app.composing = true;
     let (header, _) = draw(&app, 100);
     assert!(!header.contains("h History"));
@@ -1094,14 +1130,16 @@ fn worktree_tabs_switch_views_without_binding_clipped_paths_or_dialogs() {
         guard: vec![],
     });
     app.history = Some(History::default());
-    let (header, mouse) = draw(&app, 34);
-    let x = header.find("h Changes").unwrap() as u16;
-    assert!(
-        mouse
-            .regions
-            .iter()
-            .any(|(r, t)| r.contains((x, 2).into()) && *t == Target::Key(Char('h')))
-    );
+    for (width, end) in [(34, 34), (100, 35)] {
+        let (header, mouse) = draw(&app, width);
+        assert_eq!(header[..end / 2].trim(), "h Changes");
+        assert_eq!(header[end / 2..end].trim(), "[History]");
+        assert!(
+            mouse
+                .regions
+                .contains(&(Rect::new(0, 2, (end / 2) as u16, 1), Target::Key(Char('h'))))
+        );
+    }
 }
 #[cfg(test)]
 #[test]

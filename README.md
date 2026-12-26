@@ -45,11 +45,11 @@ letter of a menu when your terminal passes that combination through.
 
 ### Inspect commit history
 
-Press **h**, click **History** beside **Changes**, or choose **View → Commit
-history**. Select a commit with ↑/↓ or j/k. On wide screens the changed files
-and the first file's diff appear alongside the log. The header shows the
-selected commit ID. An ↑ beside a commit means it is absent from the local
-remote-tracking refs.
+Click the **History** tab next to **Changes** above the file list, press
+**h**, or choose **View → Commit history**. Select a commit with ↑/↓ or j/k.
+On wide screens the changed files and the first file's diff appear alongside
+the log. The header shows the selected commit ID. An ↑ beside a commit means
+it is absent from the local remote-tracking refs.
 
 1. Press **Enter** to focus the changed files. Move up or down to preview a file.
 2. Press **Enter** again to jump to its first edit. Scroll with ↑/↓ or Page Up

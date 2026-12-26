@@ -649,10 +649,12 @@ mod tests {
             };
         assert_eq!(click(&mut app, &mut mouse, 4, 1), Some(KeyCode::Char('o')));
         assert_eq!(click(&mut app, &mut mouse, 11, 1), Some(KeyCode::Char('b')));
-        assert_eq!(click(&mut app, &mut mouse, 4, 2), Some(KeyCode::Char('o')));
+        assert_eq!(click(&mut app, &mut mouse, 39, 2), Some(KeyCode::Char('o')));
+        assert_eq!(click(&mut app, &mut mouse, 24, 2), Some(KeyCode::Char('h')));
         app.composing = true;
         assert_eq!(click(&mut app, &mut mouse, 4, 1), None);
         assert_eq!(click(&mut app, &mut mouse, 11, 1), None);
+        assert_eq!(click(&mut app, &mut mouse, 24, 2), None);
     }
 
     #[test]

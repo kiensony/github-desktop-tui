@@ -99,8 +99,9 @@ renames, deletions and unstaging newly added files.
 
 ## History and branches
 
-- h or the History tab opens the current branch's log. history [SKIP] shows
-  up to 500 commits. Use history 500 from Changes for the next 500.
+- Click History beside Changes above the file list or press h to open the
+  current branch's log. history [SKIP] shows up to 500 commits. Use
+  history 500 from Changes for the next 500.
 - Select a commit with ↑/↓ or j/k. ↑ beside its ID means no local remote-tracking
   ref contains it. Press Enter or click the commit to browse its changed files.
 - Select a file for its patch. Enter or a click jumps to the first edit.
