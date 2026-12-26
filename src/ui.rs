@@ -3,6 +3,7 @@ mod ai;
 mod clone;
 mod editor;
 mod files;
+mod history;
 mod picker;
 mod preferences;
 mod review;
@@ -705,6 +706,11 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         app.history.is_some(),
     );
     if let Some(review) = &app.review {
+        if let Some(view) = &app.history
+            && view.focus == crate::app::HistoryPane::Patch
+        {
+            return history::render_patch(frame, body, view, app.tab_width);
+        }
         if !review.steps.is_empty() && height >= 8 {
             let label = if matches!(
                 review.steps.as_slice(),
