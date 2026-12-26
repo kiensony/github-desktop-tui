@@ -377,6 +377,20 @@ mod tests {
     }
 
     #[test]
+    fn narrow_file_list_identifies_the_commit_instead_of_showing_a_worktree_count() {
+        let mut app = browser();
+        app.page = 7;
+        app.history.as_mut().unwrap().focus = Files;
+        let (screen, _) = draw(&app, 34, 10);
+        let header = screen.lines().nth(1).unwrap();
+        assert!(
+            header.contains("topic") && header.contains("07aaaaaa"),
+            "{header}"
+        );
+        assert!(!header.contains("local changes"));
+    }
+
+    #[test]
     fn compact_history_shows_the_focused_pane_and_empty_history_has_no_file_actions() {
         let mut app = browser();
         for (w, h) in [(34, 10), (20, 6), (92, 18)] {

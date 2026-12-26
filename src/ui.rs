@@ -454,15 +454,22 @@ fn confirmation(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, action: &str
     frame.render_widget(Paragraph::new(label).style(style), button);
 }
 
+enum Header<'a> {
+    Changes,
+    History(Option<&'a str>),
+    Inactive,
+}
+
 fn render_header(
     frame: &mut Frame,
     top: Rect,
     root: &std::path::Path,
     status: &crate::git::status::Status,
     mouse: &mut Mouse,
-    active: bool,
-    history: bool,
+    mode: Header<'_>,
 ) -> String {
+    let active = matches!(mode, Header::Changes);
+    let history = matches!(mode, Header::History(_));
     let branch = match &status.branch {
         Branch::Detached(id) => {
             format!("detached HEAD {}", id.chars().take(10).collect::<String>())
@@ -488,10 +495,10 @@ fn render_header(
     };
     let repository = format!(" {name}{dropdown} ").black().on_green().bold();
     let reference = format!("  {}{dropdown}", safe(&branch)).bold();
-    let count = if history {
-        format!("  •  {} local changes", status.files.len())
-    } else {
-        format!("  •  {} changed", status.files.len())
+    let count = match mode {
+        Header::History(Some(oid)) => format!("  •  {:.8}", safe(oid)),
+        Header::History(None) => String::new(),
+        _ => format!("  •  {} changed", status.files.len()),
     }
     .bold();
     let path = Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray();
@@ -607,7 +614,15 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     ])
     .areas(area);
     if let (Some(view), Some(log)) = (&app.history, &app.review) {
-        render_header(frame, top, &log.root, &log.status, mouse, false, true);
+        let oid = view.entries.get(app.page).map(|entry| entry.oid.as_str());
+        render_header(
+            frame,
+            top,
+            &log.root,
+            &log.status,
+            mouse,
+            Header::History(oid),
+        );
         return history::render_history(frame, body, bottom, app, view, mouse);
     }
     let dragging = mouse.drag;
@@ -698,7 +713,12 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         && app.menu.is_none()
         && app.editing.is_none()
         && app.command.is_none();
-    let branch = render_header(frame, top, root, status, mouse, active, false);
+    let mode = if active {
+        Header::Changes
+    } else {
+        Header::Inactive
+    };
+    let branch = render_header(frame, top, root, status, mouse, mode);
     if let Some(review) = &app.review {
         if !review.steps.is_empty() && height >= 8 {
             let label = if matches!(
