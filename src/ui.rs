@@ -439,6 +439,7 @@ fn render_header(
     status: &crate::git::status::Status,
     mouse: &mut Mouse,
     active: bool,
+    history: bool,
 ) -> String {
     let branch = match &status.branch {
         Branch::Detached(id) => {
@@ -465,8 +466,37 @@ fn render_header(
     };
     let repository = format!(" {name}{dropdown} ").black().on_green().bold();
     let reference = format!("  {}{dropdown}", safe(&branch)).bold();
-    let count = format!("  •  {} changed", status.files.len()).bold();
+    let count = if history {
+        format!("  •  {} local changes", status.files.len())
+    } else {
+        format!("  •  {} changed", status.files.len())
+    }
+    .bold();
     let path = Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray();
+    let mut path_width = top.width;
+    if top.height > 1 && top.width >= 9 && (active || history) {
+        let tabs: &[(&str, bool)] = match (history, top.width >= 22) {
+            (false, true) => &[(" [Changes] ", false), (" h History ", true)],
+            (true, true) => &[(" h Changes ", true), (" [History] ", false)],
+            (false, false) => &[("h History", true)],
+            (true, false) => &[("h Changes", true)],
+        };
+        path_width = if top.width >= 44 { top.width - 22 } else { 0 };
+        let mut x = top.x + path_width;
+        for &(label, switch) in tabs {
+            let region = Rect::new(x, top.y + 1, label.len() as u16, 1);
+            let tab = if switch {
+                mouse
+                    .regions
+                    .push((region, Target::Key(crossterm::event::KeyCode::Char('h'))));
+                label.cyan().on_dark_gray()
+            } else {
+                label.black().on_cyan().bold()
+            };
+            frame.render_widget(tab, region);
+            x = region.right();
+        }
+    }
     if active && !top.is_empty() {
         use crossterm::event::KeyCode::Char;
         let mut x = top.x;
@@ -477,8 +507,8 @@ fn render_header(
                 .push((Rect::new(x, top.y, width, 1), Target::Key(Char(key))));
             x += width;
         }
-        if top.height > 1 {
-            let width = path.width().min(top.width.into()) as u16;
+        if top.height > 1 && path_width > 0 {
+            let width = path.width().min(path_width.into()) as u16;
             mouse.regions.push((
                 Rect::new(top.x, top.y + 1, width, 1),
                 Target::Key(Char('o')),
@@ -486,17 +516,17 @@ fn render_header(
         }
     }
     frame.render_widget(
-        Paragraph::new(vec![
-            Line::from(vec![
-                repository,
-                reference,
-                count,
-                format!("  {}", safe(&status.tracking)).cyan(),
-            ]),
-            path,
+        Line::from(vec![
+            repository,
+            reference,
+            count,
+            format!("  {}", safe(&status.tracking)).cyan(),
         ]),
         top,
     );
+    if top.height > 1 && path_width > 0 {
+        frame.render_widget(path, Rect::new(top.x, top.y + 1, path_width, 1));
+    }
     branch
 }
 
@@ -644,7 +674,15 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         && app.menu.is_none()
         && app.editing.is_none()
         && app.command.is_none();
-    let branch = render_header(frame, top, root, status, mouse, active);
+    let branch = render_header(
+        frame,
+        top,
+        root,
+        status,
+        mouse,
+        active,
+        app.history.is_some(),
+    );
     if let Some(review) = &app.review {
         if !review.steps.is_empty() && height >= 8 {
             let label = if matches!(
@@ -939,6 +977,62 @@ fn changes_respects_requested_width_without_hiding_either_pane() {
     assert_eq!(draw(&app, 77), Some(76));
     app.accessible = true;
     assert_eq!(draw(&app, 100), Some(99));
+}
+#[cfg(test)]
+#[test]
+fn worktree_tabs_switch_views_without_binding_clipped_paths_or_dialogs() {
+    use crate::{app::History, git::status::parse_status, workflow::Review};
+    use crossterm::event::KeyCode::Char;
+    let mut app = App::default();
+    app.root = format!("/tmp/{}", "folder/".repeat(20)).into();
+    let status = parse_status(b"# branch.head topic\0# branch.oid abc\0").unwrap();
+    app.status = Some(status.clone());
+    let draw = |app: &App, width| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 12)).unwrap();
+        let mut mouse = Mouse::default();
+        t.draw(|frame| render_with_mouse(frame, app, &mut mouse))
+            .unwrap();
+        let header: String = (0..width)
+            .map(|x| t.backend().buffer()[(x, 2)].symbol())
+            .collect();
+        (header, mouse)
+    };
+    for width in [18, 34, 100] {
+        let (header, mouse) = draw(&app, width);
+        let x = header
+            .find("h History")
+            .unwrap_or_else(|| panic!("{header}")) as u16;
+        for col in x..x + 9 {
+            let targets: Vec<_> = mouse
+                .regions
+                .iter()
+                .filter(|(r, _)| r.contains((col, 2).into()))
+                .map(|(_, t)| *t)
+                .collect();
+            assert_eq!(targets, [Target::Key(Char('h'))]);
+        }
+    }
+    app.composing = true;
+    let (header, _) = draw(&app, 100);
+    assert!(!header.contains("h History"));
+    app.composing = false;
+    app.review = Some(Review {
+        title: "history".into(),
+        root: app.root.clone(),
+        status,
+        body: "No commits yet.".into(),
+        steps: vec![],
+        guard: vec![],
+    });
+    app.history = Some(History::default());
+    let (header, mouse) = draw(&app, 34);
+    let x = header.find("h Changes").unwrap() as u16;
+    assert!(
+        mouse
+            .regions
+            .iter()
+            .any(|(r, t)| r.contains((x, 2).into()) && *t == Target::Key(Char('h')))
+    );
 }
 #[cfg(test)]
 #[test]
