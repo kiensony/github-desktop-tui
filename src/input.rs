@@ -40,6 +40,7 @@ x toggle next changed line • X toggle its hunk • click [ ] beside +, - or @@
 a stage • u unstage • d discard unstaged • Esc clear
 :stage / :unstage / :discard + optional all, hunk or line (top row)
 :ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
+In a draft, Tab switches fields • Enter moves to Description or adds a line
 h History / Changes • Enter files / diff • Home details • Esc back
 b branches • :range BASE TIP • :compare REF
 Review with j/k • Ctrl-Y confirm • Esc cancel";

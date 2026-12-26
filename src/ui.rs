@@ -798,7 +798,23 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         )
     } else if app.composing && app.review.is_none() {
         if app.notice.is_empty() {
-            buttons("Esc keep  Ctrl-S review  Ctrl-G AI  Ctrl-A co-author  Tab complete")
+            use crate::app::DraftField;
+            let mut keys = match (bottom.width, app.draft_field) {
+                (0..34, _) => "Esc  Ctrl-S  Tab field",
+                (34..54, _) => "Esc keep  Ctrl-S review  Tab field  Ctrl-G AI",
+                (_, DraftField::Summary) => {
+                    "Esc keep  Ctrl-S review  Tab field/complete  Ctrl-G AI  Enter description  Ctrl-A co-author  Ctrl-U clear"
+                }
+                (_, DraftField::Description) => {
+                    "Esc keep  Ctrl-S review  Tab field/complete  Ctrl-G AI  Enter new line  Ctrl-A co-author  Ctrl-U clear"
+                }
+            };
+            while keys.len() > usize::from(bottom.width)
+                && let Some((shorter, _)) = keys.rsplit_once("  ")
+            {
+                keys = shorter;
+            }
+            buttons(keys)
         } else {
             format!(
                 "{}  {}",
@@ -1892,6 +1908,41 @@ fn ai_picker_names_destinations_and_send_is_a_separate_step() {
     }
     assert!(!text.contains("Ctrl-Y"));
 }
+#[cfg(test)]
+#[test]
+fn commit_shortcuts_explain_field_navigation_and_the_current_enter_action() {
+    use crate::app::DraftField;
+    use crossterm::event::KeyCode;
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.composing = true;
+    for (width, field, action) in [
+        (34, DraftField::Summary, "Tab field"),
+        (110, DraftField::Summary, "Enter description"),
+        (110, DraftField::Description, "Enter new line"),
+    ] {
+        app.draft_field = field;
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 16)).unwrap();
+        let mut mouse = Mouse::default();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let footer: String = (0..width)
+            .map(|x| t.backend().buffer()[(x, 15)].symbol())
+            .collect();
+        assert!(footer.contains(action), "{footer}");
+        for (name, code) in [("Tab", KeyCode::Tab), ("Enter", KeyCode::Enter)] {
+            let binding = mouse
+                .regions
+                .iter()
+                .find(|(_, key)| *key == Target::Key(code));
+            assert_eq!(
+                binding.map(|(rect, _)| usize::from(rect.x)),
+                footer.find(name)
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn draft_ai_review_prioritizes_send_consent_over_composer_shortcuts() {
