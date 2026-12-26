@@ -256,8 +256,8 @@ with tempfile.TemporaryDirectory() as directory:
                  (click(4, 3), b"25 checked"), (click(2, 3), b"0 checked"),
                  (b"\x1b[F", b"body-23"), (click(18, 4), b"body-11"),
                  (click(3, 5), b"body-12"), (click(3, 5), b"0 checked"),
-                 (b"resize", b"Changes"), (click(14, 4), b"Files"),
-                 (click(4, 8), b"Changes")])
+                 (b"resize", b"Changes"), (click(14, 4), b"Unstaged"),
+                 (click(4, 8), b"Files")])
     assert snapshot() == original
     session([(b"", b"work-only"), (click(43, 3), b"index-only"),
              (click(41, 3), b"work-only"), (click(2, 0), b"Open repository"),

@@ -66,7 +66,7 @@ from Changes. See the [history commands](COMMANDS.md#history-and-branches).
 ### Mouse and pane sizes
 
 Click a filename to preview its patch. Click its checkbox to include the
-full working file, or the checkbox beside **Changes** to toggle visible
+full working file, or the checkbox beside **Files** to toggle visible
 files. Scroll the pane under the pointer. Click the repository name to
 open another worktree, the branch to list branches or the change count
 to refresh.

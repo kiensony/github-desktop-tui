@@ -12,7 +12,7 @@ Left and Right pan long lines. Home resets the view.
   Click the repository name or path to open another worktree, the branch
   for branches or the count to refresh. Click a history row for details.
 - Click a file for its patch. Click its checkbox to include the full file.
-  The checkbox next to Changes toggles all visible files. Click Staged or
+  The checkbox next to Files toggles all visible files. Click Staged or
   Unstaged above the patch to switch versions of a partially staged file.
 - Scroll files and patches with the wheel. Shift-wheel or horizontal
   scrolling pans patches and reviews when the terminal reports it.

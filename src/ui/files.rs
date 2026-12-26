@@ -92,7 +92,7 @@ pub(super) fn render_files(
     };
     let block = Block::bordered()
         .border_style(border)
-        .title(format!(" {all}Changes • {scope} {} ", safe(&app.filter)))
+        .title(format!(" {all}Files • {scope} {} ", safe(&app.filter)))
         .title_bottom(format!(" {actions}{suffix} "));
     frame.render_widget(Paragraph::new(list).block(block), left);
 }

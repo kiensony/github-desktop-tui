@@ -1295,10 +1295,11 @@ fn file_list_and_editor_show_checked_scope() {
     app.marked.insert("first".into());
     app.checked = true;
     let screen = draw(&app);
+    assert_eq!(screen.matches("Changes").count(), 1);
     assert!(
         screen.contains("[x]")
             && screen.contains("[ ]")
-            && screen.contains("1 checked")
+            && screen.contains("Files • 1 checked")
             && screen.contains("Space")
     );
     app.composing = true;
