@@ -39,8 +39,9 @@ fn main() -> Result<(), String> {
             "github-desktop-tui [WORKTREE]\n  --clone OWNER/NAME NEW_DIR\n  --init NEW_DIR [--readme] [--rust-ignore] [--mit]\n\
              \nWith no path, reopen the last repository or show the welcome screen.\n\
              Use github-desktop-tui . to open the current worktree.\n\
-             Set GDT_NO_RECENTS=1 to disable history and automatic reopening.\n\
+             Set GDT_NO_RECENTS=1 to disable recent paths and automatic reopening.\n\
              m or F10 menu   o open repository   l clone repository   A accounts   p preferences\n\
+             h History   Enter files / diff   Home details   Esc back\n\
              {}\n\
              Ctrl-S reviews a draft. Ctrl-Y confirms the displayed action. Esc cancels.\n\
              \n{}\n\

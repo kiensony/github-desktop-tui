@@ -684,6 +684,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         buttons(keys)
     } else if !app.notice.is_empty() {
         format!("{}  {}", buttons("q quit"), safe(&app.notice))
+    } else if top.is_empty() && bottom.width >= 17 {
+        buttons("q quit  h History  ? help  Tab focus  Space check  c commit  g AI  / filter")
     } else {
         buttons(HINTS)
     };
@@ -1019,6 +1021,31 @@ fn changes_respects_requested_width_without_hiding_either_pane() {
     assert_eq!(draw(&app, 77), Some(76));
     app.accessible = true;
     assert_eq!(draw(&app, 100), Some(99));
+}
+#[cfg(test)]
+#[test]
+fn short_changes_view_keeps_a_visible_history_shortcut_without_the_header() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(20, 6)).unwrap();
+    let mut mouse = Mouse::default();
+    t.draw(|frame| render_with_mouse(frame, &app, &mut mouse))
+        .unwrap();
+    let bottom: String = (0..20)
+        .map(|x| t.backend().buffer()[(x, 5)].symbol())
+        .collect();
+    assert!(
+        bottom.contains("q quit") && bottom.contains("h History"),
+        "{bottom}"
+    );
+    assert!(
+        mouse
+            .regions
+            .iter()
+            .any(|(area, target)| area.contains((10, 5).into())
+                && *target == Target::Key(crossterm::event::KeyCode::Char('h')))
+    );
 }
 #[cfg(test)]
 #[test]

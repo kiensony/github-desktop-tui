@@ -38,7 +38,8 @@ Space check file • Ctrl-A toggle visible • i return to staged changes
 a stage • u unstage • d discard unstaged • Esc clear
 :stage / :unstage / :discard + optional all, hunk or line (top row)
 :ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
-h history • Enter details • b branches • :range BASE TIP • :compare REF
+h History / Changes • Enter files / diff • Home details • Esc back
+b branches • :range BASE TIP • :compare REF
 Review with j/k • Ctrl-Y confirm • Esc cancel";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
