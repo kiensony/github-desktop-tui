@@ -635,6 +635,45 @@ fn prompt(frame: &mut Frame, content: Rect, mouse: &mut Mouse, prefix: &str, val
     frame.render_widget(Paragraph::new(hints).white().on_dark_gray().bold(), actions);
 }
 
+/// Place the mode switch on the free end of the patch's bottom border.
+fn diff_switch(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
+    use crossterm::event::KeyCode::Char;
+    if app.plain || area.is_empty() {
+        return;
+    }
+    let labels = [
+        (" z ", false),
+        (" Git diff ", app.diff_style == DiffStyle::Git),
+        (" Color ", app.diff_style == DiffStyle::Color),
+    ];
+    let full = area.width >= 20;
+    let width = if full {
+        20
+    } else if app.diff_style == DiffStyle::Git {
+        10
+    } else {
+        13
+    };
+    if area.width < width {
+        return;
+    }
+    let mut x = area.right() - width;
+    for (label, selected) in labels {
+        if selected && !full {
+            continue;
+        }
+        let cell = Rect::new(x, area.bottom() - 1, label.len() as u16, 1);
+        let style = if selected {
+            Style::new().black().on_cyan().bold()
+        } else {
+            mouse.regions.push((cell, Target::Key(Char('z'))));
+            Style::new().cyan().on_dark_gray()
+        };
+        frame.render_widget(Span::styled(label, style), cell);
+        x = cell.right();
+    }
+}
+
 fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     use crossterm::event::KeyCode;
     if let Some(panel) = &app.model_preferences {
@@ -846,6 +885,9 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                 Paragraph::new(new).block(block(app.focus_patch, " New ".into())),
                 after,
             );
+            if after.height >= 2 {
+                diff_switch(frame, after.inner(Margin::new(1, 0)), app, mouse);
+            }
             old
         } else {
             right
@@ -858,6 +900,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         let mode = if app.opts.ignore_space { " -w" } else { "" };
         let mode = format!(" {:?}{mode} ", app.kind);
         let mut patch = block(app.focus_patch, format!("{mode}• {label} "));
+        let mut available = Rect::ZERO;
         if right.height > 0 && right.width > 2 {
             let width = (mode.len() as u16).min(right.width - 2);
             mouse.regions.push((
@@ -883,17 +926,23 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                     &[" v Split "]
                 };
                 if let Some(toggle) = labels.iter().find(|s| s.len() <= usize::from(footer.width)) {
-                    footer.width = toggle.len() as u16;
+                    let width = toggle.len() as u16;
                     mouse
                         .regions
-                        .push((footer, Target::Key(KeyCode::Char('v'))));
+                        .push((Rect { width, ..footer }, Target::Key(KeyCode::Char('v'))));
+                    footer.x += width;
+                    footer.width -= width;
                     patch = patch.title_bottom(format!("{back}{toggle}"));
                 } else if !wide {
                     patch = patch.title_bottom(back);
                 }
+                available = footer;
             }
         }
         frame.render_widget(Paragraph::new(lines).block(patch), right);
+        if split.is_none() {
+            diff_switch(frame, available, app, mouse);
+        }
     }
     if active && body.height >= 3 {
         if let Some(width) = sidebar {
@@ -962,6 +1011,55 @@ fn quick_help_explains_both_drag_handles_and_the_keyboard_fallback() {
     ] {
         assert!(screen.contains(hint), "{hint}");
     }
+}
+#[cfg(test)]
+#[test]
+fn visible_diff_switch_is_clickable_in_both_layouts_and_respects_prompts() {
+    use crossterm::event::KeyCode::Char;
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.focus_patch = true;
+    let draw = |app: &App, width| {
+        let mut m = Mouse::default();
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 18)).unwrap();
+        t.draw(|f| render_with_mouse(f, app, &mut m)).unwrap();
+        let row: String = (0..width)
+            .map(|x| t.backend().buffer()[(x, 16)].symbol())
+            .collect();
+        (row, m.regions)
+    };
+    for (width, split) in [(112, false), (120, true), (34, false)] {
+        app.split = split;
+        for (mode, action) in [(DiffStyle::Git, "Color"), (DiffStyle::Color, "Git diff")] {
+            app.diff_style = mode;
+            let (row, targets) = draw(&app, width);
+            let start = row
+                .split_once(action)
+                .unwrap_or_else(|| panic!("{row}"))
+                .0
+                .chars()
+                .count() as u16;
+            for col in start..start + action.len() as u16 {
+                assert_eq!(
+                    targets
+                        .iter()
+                        .rev()
+                        .find(|(r, _)| r.contains((col, 16).into()))
+                        .unwrap()
+                        .1,
+                    Target::Key(Char('z'))
+                );
+            }
+        }
+    }
+    app.command = Some(String::new());
+    assert!(
+        !draw(&app, 110)
+            .1
+            .iter()
+            .any(|(_, t)| *t == Target::Key(Char('z')))
+    );
 }
 #[cfg(test)]
 #[test]

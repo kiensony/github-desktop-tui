@@ -74,11 +74,14 @@ to refresh.
 | Action | Mouse | Keyboard |
 | --- | --- | --- |
 | Resize the file list and patch | Drag **◀▶** or either edge of the divider. | `[` / `]` |
+| Switch between Git diff and Color | Click **Color** or **Git diff** below the patch in Changes or History. | `z` |
 | Compare revisions side by side | Click **Split** at the bottom of the patch. | `v` |
 | Resize the old and new sides | Drag the divider inside the split patch. | `{` / `}` |
 | Restore both defaults | **View → Reset pane widths** | `\` |
 
-Widths last for the session. Below 78 columns, or in accessible mode, use
+**Git diff** uses colored text by default. **Color** highlights added lines
+with a green background and removed lines with red. Both show + and − signs.
+Your choice and pane widths last for the session. Below 78 columns, or in accessible mode, use
 Tab to switch panes or click a file and **← Files** to go back. A split
 diff appears once the patch has at least 74 columns.
 

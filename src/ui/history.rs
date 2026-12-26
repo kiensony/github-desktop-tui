@@ -137,6 +137,15 @@ pub(super) fn render_history(
     if !patch.is_empty() {
         mouse.regions.push((patch, Target::History(Patch, None)));
         render_patch(frame, patch, view, app);
+        if patch.height >= 2 && patch.width >= 28 {
+            // Keep the start of the commit ID visible beside the switch.
+            diff_switch(
+                frame,
+                Rect::new(patch.x + 14, patch.y, patch.width - 15, patch.height),
+                app,
+                mouse,
+            );
+        }
     }
 }
 
