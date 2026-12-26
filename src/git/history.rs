@@ -34,6 +34,24 @@ pub struct File {
     pub old: Option<PathBuf>,
 }
 
+/// Limit a large commit one file at a time, including both sides of a rename.
+pub fn patch(root: &Path, oid: &str, file: &File) -> Result<String, String> {
+    if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Select a commit in History.".into());
+    }
+    let mut args: Vec<_> = SHOW.iter().map(OsStr::new).collect();
+    args.extend(["--format=", "--patch", "--submodule=short", oid, "--"].map(OsStr::new));
+    if let Some(old) = &file.old {
+        args.push(old.as_os_str());
+    }
+    args.push(file.path.as_os_str());
+    let data = run_git(root, &args, None, 1 << 20)?;
+    if data.is_empty() {
+        return Err("No patch available for this file.".into());
+    }
+    Ok(String::from_utf8_lossy(&data).into_owned())
+}
+
 /// Read a single immutable commit. Keep names as bytes all the way to the patch request.
 pub fn commit(root: &Path, oid: &str) -> Result<Commit, String> {
     const BAD: &str = "Cannot read this commit. Reopen History to refresh.";

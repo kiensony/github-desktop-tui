@@ -244,7 +244,7 @@ fn confirmed_changes_preserve_partial_edits_and_reject_stale_content() {
 }
 #[test]
 fn history_lists_exact_paths_and_first_parent_changes_without_local_edits() {
-    use github_desktop_tui::git::history::commit;
+    use github_desktop_tui::git::history::{commit, patch};
     use std::os::unix::ffi::OsStrExt;
     let d = repo();
     let p = d.path();
@@ -280,6 +280,7 @@ fn history_lists_exact_paths_and_first_parent_changes_without_local_edits() {
     assert_eq!(root.files.len(), 1);
     assert_eq!(root.files[0].kind, 'A');
     assert_eq!(root.files[0].path, Path::new(old));
+    assert!(patch(p, &first, &root.files[0]).unwrap().contains("+one"));
     assert!(commit(p, &empty).unwrap().files.is_empty());
     let merged = commit(p, &head()).unwrap();
     assert!(merged.merge);
@@ -287,9 +288,40 @@ fn history_lists_exact_paths_and_first_parent_changes_without_local_edits() {
     assert_eq!(merged.files[0].kind, 'R');
     assert_eq!(merged.files[0].old.as_deref(), Some(Path::new(old)));
     assert_eq!(merged.files[0].path, Path::new("new path"));
+    let moved = patch(p, &merged.oid, &merged.files[0]).unwrap();
+    assert!(moved.contains("rename from") && moved.contains("rename to new path"));
     assert!(commit(p, "--all").is_err());
     assert!(commit(p, &"0".repeat(40)).is_err());
     assert_eq!(fs::read(p.join(".git/index")).unwrap(), index);
+}
+#[test]
+fn history_patch_is_limited_to_the_selected_commit_and_literal_path() {
+    use github_desktop_tui::git::history::{commit, patch};
+    let d = repo();
+    let p = d.path();
+    for name in ["-*.txt", "-other.txt", "removed"] {
+        fs::write(p.join(name), "base\n").unwrap();
+    }
+    git(p, &["add", "--all"]);
+    git(p, &["commit", "-qm", "base"]);
+    fs::write(p.join("-*.txt"), "wanted\n").unwrap();
+    fs::write(p.join("-other.txt"), "unrelated\n").unwrap();
+    fs::write(p.join("binary"), [0, 1, 2]).unwrap();
+    fs::remove_file(p.join("removed")).unwrap();
+    git(p, &["add", "--all"]);
+    git(p, &["commit", "-qm", "edits"]);
+    let oid = String::from_utf8(git(p, &["rev-parse", "HEAD"])).unwrap();
+    fs::write(p.join("-*.txt"), "later\n").unwrap();
+    git(p, &["commit", "-qam", "later"]);
+    fs::write(p.join("-*.txt"), "working\n").unwrap();
+    let detail = commit(p, oid.trim()).unwrap();
+    let get = |i: usize| patch(p, &detail.oid, &detail.files[i]).unwrap();
+    let text = get(0);
+    assert!(text.contains("-base\n+wanted"));
+    assert!(!text.contains("unrelated") && !text.contains("later") && !text.contains("working"));
+    assert!(get(2).contains("Binary files"));
+    assert!(get(3).contains("deleted file") && get(3).contains("-base"));
+    assert!(patch(p, "--all", &detail.files[0]).is_err());
 }
 #[test]
 fn history_details_range_and_refs_are_read_only() {
