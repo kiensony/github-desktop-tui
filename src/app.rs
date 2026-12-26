@@ -215,8 +215,25 @@ impl App {
                                 self.marked.clear();
                                 self.notice="HEAD changed. Recheck files with Space or press i for staged changes.".into();
                             } else {
-                                let paths: std::collections::HashSet<_> =
-                                    s.files.iter().map(|file| &file.path).collect();
+                                // A path can survive an external stage/unstage even
+                                // though the patch the user checked no longer exists.
+                                let paths: std::collections::HashSet<_> = s
+                                    .files
+                                    .iter()
+                                    .filter(|file| {
+                                        self.partial.get(&file.path).is_none_or(|pick| {
+                                            !file.conflict
+                                                && file.old.is_none()
+                                                && match pick.kind {
+                                                    Kind::Staged => file.xy[0] != b'.',
+                                                    Kind::Unstaged => {
+                                                        file.xy[0] == b'.' && file.xy[1] != b'.'
+                                                    }
+                                                }
+                                        })
+                                    })
+                                    .map(|file| &file.path)
+                                    .collect();
                                 let count = self.marked.len();
                                 self.marked.retain(|p| paths.contains(p));
                                 if self.marked.len() != count {
@@ -308,6 +325,31 @@ fn reselects_paths_and_ignores_late_patches() {
     assert!(app.update(Action::Filter("missing".into())).is_none());
     assert!(app.visible.is_empty());
     assert!(app.update(Action::Filter(":staged".into())).is_some());
+}
+#[cfg(test)]
+#[test]
+fn external_staging_does_not_reinterpret_checks_as_edits_on_the_opposite_side() {
+    use crate::git::{selection::SelectedLines, status::parse_status};
+    let mut app = App::default();
+    let mut status =
+        parse_status(b"# branch.head main\0# branch.oid abc\x001 M. N... a b c d e f\0").unwrap();
+    app.update(Action::Refresh(status.clone()));
+    app.checked = true;
+    app.marked.insert("f".into());
+    app.partial.insert(
+        "f".into(),
+        SelectedLines {
+            kind: Kind::Staged,
+            rows: [1].into(),
+            patch: "@@ -1 +1 @@\n-old\n+new\n".into(),
+        },
+    );
+    status.files[0].xy = *b"MM";
+    app.update(Action::Refresh(status.clone()));
+    assert_eq!(app.partial.len(), 1);
+    status.files[0].xy = *b".M";
+    app.update(Action::Refresh(status));
+    assert!(app.checked && app.partial.is_empty() && app.marked.is_empty());
 }
 #[cfg(test)]
 #[test]
