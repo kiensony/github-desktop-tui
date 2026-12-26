@@ -183,6 +183,42 @@ impl App {
         (summary.strip_suffix('\r').unwrap_or(summary), description)
     }
 
+    /// Insert sanitized editor input. Moving focus alone must never create a draft.
+    pub(crate) fn insert_draft_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let (summary, description) = self.draft_fields();
+        let end = summary.len();
+        let start = self.draft.len() - description.len();
+        let mut at = self
+            .draft
+            .floor_char_boundary(self.caret.min(self.draft.len()));
+        match self.draft_field {
+            DraftField::Summary => {
+                at = at.min(end);
+                self.draft.insert_str(at, text);
+                self.caret = at + text.len();
+                if let Some((title, body)) = text.split_once('\n') {
+                    if !body.starts_with('\n') {
+                        self.draft.insert(at + title.len() + 1, '\n');
+                        self.caret += 1;
+                    }
+                    self.draft_field = DraftField::Description;
+                }
+            }
+            DraftField::Description => {
+                at = at.max(start);
+                if matches!(&self.draft[end..start], "" | "\n" | "\r\n") {
+                    self.draft.replace_range(end..start, "\n\n");
+                    at = end + 2 + (at - start);
+                }
+                self.draft.insert_str(at, text);
+                self.caret = at + text.len();
+            }
+        }
+    }
+
     pub fn revision_width(&self, columns: u16) -> Option<u16> {
         if !self.split || columns < 74 {
             return None;

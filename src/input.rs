@@ -708,11 +708,7 @@ pub fn paste(app: &mut App, value: &str) {
             .chars()
             .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
             .collect();
-        let at = app
-            .draft
-            .floor_char_boundary(app.caret.min(app.draft.len()));
-        app.draft.insert_str(at, &clean);
-        app.caret = at + clean.len();
+        app.insert_draft_text(&clean);
     } else if let Some(picker) = &mut app.picker {
         picker.error.clear();
         picker
@@ -973,6 +969,34 @@ fn compose_edits_unicode_inside_a_draft() {
     send(&mut app, Char('c'));
     assert_eq!(app.draft, "雪b\nc");
 }
+#[cfg(test)]
+#[test]
+fn paste_respects_the_active_commit_field_and_separates_a_full_message() {
+    use crate::app::DraftField::{Description, Summary};
+    let mut app = App::default();
+    app.composing = true;
+    paste(&mut app, "Résumé\r\nFirst\r\nSecond");
+    assert_eq!(app.draft, "Résumé\n\nFirst\nSecond");
+    assert_eq!(app.draft_field, Description);
+    assert_eq!(app.caret, app.draft.len());
+    app.caret = "Résumé\n\n".len();
+    paste(&mut app, "More\n");
+    assert_eq!(app.draft_fields(), ("Résumé", "More\nFirst\nSecond"));
+    app.draft_field = Summary;
+    app.caret = 0;
+    paste(&mut app, "New ");
+    assert_eq!(app.draft_fields(), ("New Résumé", "More\nFirst\nSecond"));
+
+    app.draft = "Title".into();
+    app.draft_field = Description;
+    app.caret = app.draft.len();
+    paste(&mut app, "\u{19}");
+    assert_eq!(app.draft, "Title");
+    paste(&mut app, "雪\n\nCo-authored-by: Alex");
+    assert_eq!(app.draft, "Title\n\n雪\n\nCo-authored-by: Alex");
+    assert_eq!(app.caret, app.draft.len());
+}
+
 #[cfg(test)]
 #[test]
 fn pasting_control_keys_never_dispatches_a_write() {
