@@ -39,9 +39,29 @@ letter of a menu when your terminal passes that combination through.
 | `i` | Return to committing the staged versions in the Git index. |
 | `c` / `g` | Write a commit message / generate an editable AI draft. |
 | `p` | Open **Preferences → AI models** to add a model or choose the default. |
-| `h` / `b` | View history / branches. |
+| `h` / `b` | Switch between [History and Changes](#inspect-commit-history) / list branches. |
 | `?` / `:help` | Show keyboard and mouse controls / open the [command guide](COMMANDS.md) with Enter. |
 | `q` | Exit from Changes or the welcome screen. |
+
+### Inspect commit history
+
+Press **h**, click **History** beside **Changes**, or choose **View → Commit
+history**. Select a commit with ↑/↓ or j/k. On wide screens the changed files
+and the first file's diff appear alongside the log. The header shows the
+selected commit ID. An ↑ beside a commit means it is absent from the local
+remote-tracking refs.
+
+1. Press **Enter** to focus the changed files. Move up or down to preview a file.
+2. Press **Enter** again to jump to its first edit. Scroll with ↑/↓ or Page Up
+   and Page Down. Use ←/→ for long lines and **Home** for the commit message.
+3. Press **Esc** to go back one pane or **h** to return directly to Changes.
+   Your draft, checks and working file selection stay in place.
+
+Clicking a commit or file also opens it. The wheel scrolls the pane under
+the pointer. In a narrow or short terminal, or in accessible mode, **Tab**
+cycles through one pane at a time. Merge diffs use the first parent. File
+previews are limited to 1 MiB. For older commits, enter `:history 500`
+from Changes. See the [history commands](COMMANDS.md#history-and-branches).
 
 ### Mouse and pane sizes
 

@@ -1,4 +1,4 @@
-# 2026-12-19 · GitHub Desktop TUI handoff
+# 2026-12-27 · GitHub Desktop TUI handoff
 
 ## Current state
 
@@ -8,6 +8,17 @@ or `cargo run --locked -- PATH`. See the [README](README.md),
 opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
+- Press **h** or click **History** in Changes. The selected commit's short
+  ID appears beside the branch. Select a commit with ↑/↓ or j/k. Enter opens
+  the file list. Select a file and press Enter to jump to the first edit.
+  Home shows the author and message. Esc returns one pane and h returns
+  directly to Changes. Clicking rows and scrolling panes also work. See
+  [Inspect commit history](README.md#inspect-commit-history).
+- History reads a page of up to 500 commits. From Changes, use
+  `:history 500` for the next page. The file list and selected patch load in
+  the background by full object ID. A merge shows its changes relative to
+  the first parent. A file patch is limited to 1 MiB. Changes keeps its own
+  draft, checks, selection and patch. No GitHub account is needed.
 - With no path, the first launch shows **Welcome to GitHub Desktop TUI**.
   Press o or Ctrl-O to open a folder, l to clone, A for accounts or p for
   preferences. Later launches reopen the last successfully opened worktree,
@@ -66,16 +77,33 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
-The [clone changes](#clone-commits) follow `b4b4a62` on main. These and
-the [startup changes](#startup-commits) are local. Future pushes require
-a new explicit request.
+The [History changes](#history-commits) follow `cb409d5` on main. These,
+the [clone changes](#clone-commits) and the [startup changes](#startup-commits)
+are local. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
-- Rust 1.97.1, Git 2.53.0 and GitHub CLI 2.46.0. Formatting, Clippy with
-  warnings denied, 184 Rust tests (123 library, 1 binary, 2 CLI and 58
-  repository) in debug and release, locked offline builds, Markdown links
-  and whitespace checks passed.
+- On 2026-12-27, all 200 Rust tests (134 library, 1 binary, 2 CLI and 63
+  repository) passed in debug and release with Rust 1.97.1 and Git 2.53.0.
+  Formatting, Clippy with warnings denied, the debug build, locked offline
+  release build, Markdown link checks and whitespace checks also passed.
+- The History tests cover unborn branches, initial and empty commits,
+  first-parent merges, names with unusual bytes, renames, deletions,
+  binary files, tracking markers, rapid selection changes, narrow layouts
+  and isolation from working edits. The full terminal suite passed with
+  normal and 7-byte reads in debug and normal reads in release. It exercises
+  both tabs, mouse and keyboard navigation, resizing to 34×10, skipped
+  commits and returning to checked files and an unfinished draft.
+- Manual release tmux checks covered 110×24, 34×10, 20×6 and widening to
+  112×24. Enter on a file showed the edit immediately, Home restored the
+  details and switching commits showed the original addition. Checksums of
+  HEAD, branch ref, index and both working files matched before and after
+  browsing in a disposable repository.
+- An additional release terminal check with 503 synthetic commits covered
+  the end of the first page, `:history 500`, the initial commit and a skip
+  past the last result. Selecting a small file after an oversized patch
+  showed its diff normally.
+- The previous session used GitHub CLI 2.46.0 for the checks below.
 - Clone tests use a real local file URL and disposable worktrees. The
   terminal suite verifies the copied commit, retry after a missing source,
   both typed and browsed paths, an occupied destination, keyboard and mouse
@@ -132,6 +160,11 @@ a new explicit request.
 
 ## Open decisions and next step
 
+- History loads the log synchronously in 500-commit pages. Older pages
+  currently open by command from Changes. Whether to add page controls
+  inside History remains open. The next platform check is to repeat the
+  [History terminal scenarios](TECHSTACK.md#development-checks) on a
+  second Unix platform.
 - The clone browser chooses a parent and keeps the final directory name.
   The new directory must be unused. For the next hosted check, use authorized
   test accounts to verify GitHub.com and Enterprise listing, authentication
@@ -158,6 +191,29 @@ a new explicit request.
   input and a multi-step operation can stop after earlier steps succeeded.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
+
+## History commits
+
+These 16 local commits follow `cb409d5` and precede this handoff.
+
+```text
+f6bf878 feat(history): read commit details and literal first-parent file changes
+552968b feat(history): preview only the selected file at its committed revision
+ba81a00 fix(history): bind log rows to full commit IDs and show first-parent merge patches
+674f672 feat(history): load selected commit and file previews off the input thread
+58f727c feat(input): navigate history commits, files and diffs without leaving the log
+917724e feat(ui): show clickable Changes and History tabs in the repository header
+9ee47ed refactor(ui): share patch rendering across views and keep signs visible in compact diffs
+65a639a feat(ui): display commit messages and numbered diffs in a scrollable History pane
+6695d44 feat(ui): browse highlighted commits and changed files alongside their diffs
+eea13c6 feat(input): open History commits and files from their displayed rows
+d11a40c feat(input): scroll and pan the History pane under the pointer
+724160b fix(history): jump to the first edit on Enter even while the file loads
+90f1d9b fix(ui): keep the selected commit ID visible while browsing files
+a7ddc6a test(terminal): browse committed patches without changing drafts, index or files
+b551507 fix(history): separate tracking status from author and subject text
+11ff7e9 feat(ui): surface History in short terminals and explain navigation in help
+```
 
 ## Clone commits
 

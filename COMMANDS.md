@@ -99,8 +99,16 @@ renames, deletions and unstaging newly added files.
 
 ## History and branches
 
-- history [SKIP] shows up to 500 commits. h opens it. Enter shows the top row.
-- show REF [PATH] shows details and patches. range BASE TIP compares snapshots.
+- h or the History tab opens the current branch's log. history [SKIP] shows
+  up to 500 commits. Use history 500 from Changes for the next 500.
+- Select a commit with ↑/↓ or j/k. ↑ beside its ID means no local remote-tracking
+  ref contains it. Press Enter or click the commit to browse its changed files.
+- Select a file for its patch. Enter or a click jumps to the first edit.
+  Use Home for details, ↑/↓ or Page Up/Down to scroll, and ←/→ to pan.
+- Tab cycles through commits, files and diff. Esc goes back one pane.
+  Press h or click Changes to return directly. Browsing is read-only.
+- show REF [PATH] shows details and patches. Merges use the first parent.
+  range BASE TIP compares snapshots.
 - branches [FILTER] lists refs by recency. * marks the current branch.
 - compare REF shows commits unique to each side. tags [FILTER] lists tags.
 - new NAME [BASE] creates a branch. switch NAME carries edits when safe.

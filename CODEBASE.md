@@ -29,10 +29,12 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [Accounts](src/ui/accounts.rs) and [model picker](src/ui/ai.rs) | Authentication and message-generation screens |
 | [src/ui.rs](src/ui.rs) | Ratatui layout, interactive regions, escaping, numbered and paired patches |
 | [Welcome](src/ui/welcome.rs) and [Changes](src/ui/files.rs) | Recent paths, file rows, checkboxes and list scrolling |
-| [Editor](src/ui/editor.rs) and [reviews](src/ui/review.rs) | Grapheme-aware draft caret, wrapped history and review rows |
+| [History](src/ui/history.rs) and [navigation](src/input/history.rs) | Commit selection, changed files and scrollable per-file diffs |
+| [Editor](src/ui/editor.rs) and [reviews](src/ui/review.rs) | Grapheme-aware draft caret, wrapped review and repository rows |
 | [src/git/mod.rs](src/git/mod.rs) | Git process boundary and worktree discovery |
 | [src/git/status.rs](src/git/status.rs) | NUL-delimited porcelain v2 parser |
 | [src/git/diff.rs](src/git/diff.rs) | File patches and line or hunk selection |
+| [Commit reads](src/git/history.rs) and [History state](src/app/history.rs) | First-parent file lists and background previews by full object ID |
 | [Checked commits](src/git/selection.rs) | Temporary indexes, object isolation and path reconciliation |
 | [src/github.rs](src/github.rs) | Optional GitHub CLI process boundary |
 | [GitHub accounts](src/github/accounts.rs) | Saved identities, login, account switching and local logout |
@@ -82,9 +84,16 @@ Status is read when a worktree opens and on refresh. Selection is matched
 by raw path.
 A patch request includes the repository, file, side, options and generation.
 A worker skips queued obsolete requests. The app ignores responses that no
-longer match. Rendering never runs Git. History opens as a scrollable view,
-leaving Changes intact. Per-repository session settings are independent of
-the Git index.
+longer match. Rendering never runs Git. Per-repository session settings are
+independent of the Git index.
+
+History keeps Changes intact. Its read-only review holds a page of up to
+500 commits with NUL-separated fields. The log cursor selects a full object
+ID. `App::poll_history` loads the commit message and changed paths, then the
+selected file's patch. It permits one pending read per open view, ignores
+obsolete results and drops the handle on exit. Both sides of a rename stay
+as raw paths. History and Changes share the numbered patch renderer and keep
+separate scroll positions.
 
 `render_with_mouse` records clickable rectangles as it draws each frame.
 The last matching rectangle wins. Menus and prompts block the controls

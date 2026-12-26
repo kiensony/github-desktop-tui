@@ -140,6 +140,13 @@ In a terminal with mouse reporting, click a file and its checkbox, scroll
 the patch and drag both dividers. Try a wide split diff, narrow the window
 below 78 columns, then widen it again. Check that a press on Confirm followed
 by dragging away or resizing cannot approve a review.
+
+In a disposable repository with several commits, press h or click History.
+Move between commits and files and verify the selected diff against the
+committed versions. Press Enter on a file and Home for details. At 34×10
+check that Enter reveals the first edit. Return with h and check that HEAD,
+the index, working files, draft and checked paths are unchanged.
+
 The tests use local repositories and synthetic gh and curl responses. Do not use a
 personal working copy for mutation tests or publish anything to verify setup.
 
