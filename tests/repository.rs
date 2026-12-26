@@ -328,6 +328,68 @@ fn history_patch_is_limited_to_the_selected_commit_and_literal_path() {
     assert!(patch(p, "--all", &detail.files[0]).is_err());
 }
 #[test]
+fn history_worker_discards_old_commit_and_file_previews() {
+    use github_desktop_tui::{app::App, workflow::review};
+    use std::time::{Duration, Instant};
+    let d = repo();
+    let p = d.path();
+    for version in ["one", "two"] {
+        for file in ["a", "b"] {
+            fs::write(p.join(file), format!("{file}-{version}\n")).unwrap();
+        }
+        git(p, &["add", "--all"]);
+        git(p, &["commit", "-qm", version]);
+    }
+    let mut app = App::default();
+    app.root = p.into();
+    app.rows = github_desktop_tui::ui::numbered("working");
+    app.review = Some(review(&app, "history").unwrap());
+    assert!(app.poll_history());
+    app.page = 1;
+    let wait = |app: &mut App, expected: &str| {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            app.poll_history();
+            let view = app.history.as_ref().unwrap();
+            assert!(view.error.is_empty(), "{}", view.error);
+            if !view.rows.is_empty() {
+                assert!(view.rows.iter().any(|row| row.text == expected));
+                return;
+            }
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    wait(&mut app, "+a-one");
+    let view = app.history.as_mut().unwrap();
+    assert_eq!(view.entries.len(), 2);
+    assert_eq!(view.entries[1].subject, "one");
+    assert_eq!(view.detail.as_ref().unwrap().message, "one");
+    view.file = 1;
+    view.scroll = 7;
+    view.pan = 12;
+    assert!(app.poll_history());
+    let view = app.history.as_ref().unwrap();
+    assert!(view.rows.is_empty());
+    assert_eq!((view.scroll, view.pan), (0, 0));
+    app.page = 0;
+    app.poll_history();
+    app.page = 1;
+    wait(&mut app, "+a-one");
+    assert!(app.history.as_ref().unwrap().detail.is_some());
+    app.page = 0;
+    wait(&mut app, "+a-two");
+    app.history.as_mut().unwrap().file = 1;
+    wait(&mut app, "+b-two");
+    assert_eq!(app.rows[0].text, "working");
+    app.review = None;
+    app.poll_history();
+    assert!(app.history.is_none());
+    app.review = Some(review(&app, "history 2").unwrap());
+    app.poll_history();
+    assert!(app.history.as_ref().unwrap().entries.is_empty());
+}
+#[test]
 fn history_details_range_and_refs_are_read_only() {
     let d = repo();
     let p = d.path();

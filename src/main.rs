@@ -286,6 +286,7 @@ fn main() -> Result<(), String> {
                 app.update(loaded);
                 dirty = true
             }
+            dirty |= app.poll_history();
             if dirty {
                 terminal.draw(|f| {
                     render_with_mouse(f, &app, &mut mouse);
