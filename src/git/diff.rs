@@ -130,42 +130,73 @@ pub fn selected_patch(
     }
     let mut output = rows[..first].concat();
     let mut found = 0;
-    let mut included = false;
-    let mut keep = true;
-    for (i, &row) in rows.iter().enumerate().skip(first) {
-        if row.starts_with("diff --git ") {
+    let mut offset = first;
+    let mut delta = 0isize;
+    for hunk in rows[first..].chunk_by(|_, next| !next.starts_with("@@ ")) {
+        let start = offset + 1;
+        offset += hunk.len();
+        if hunk.iter().any(|row| row.starts_with("diff --git ")) {
             return Err("Select lines from a single text file.".into());
         }
-        if row.starts_with("@@ ") {
-            let end = rows[i + 1..]
-                .iter()
-                .position(header)
-                .map_or(rows.len(), |n| i + 1 + n);
-            included = selected.range(i + 1..end).next().is_some();
-        }
-        if !included {
+        if selected.range(start..offset).next().is_none() {
             continue;
         }
-        if row.starts_with('\\') {
-            if keep {
-                output.push_str(row)
-            }
-            continue;
-        }
-        keep = true;
-        if row.starts_with(['+', '-']) {
-            if selected.contains(&i) {
-                found += 1
-            } else if row.starts_with(if reverse { '+' } else { '-' }) {
-                output.push(' ');
-                output.push_str(&row[1..]);
-                continue;
-            } else {
-                keep = false;
+        let mut body = String::new();
+        let mut keep = true;
+        for (index, &row) in (start..).zip(&hunk[1..]) {
+            if row.starts_with('\\') {
+                if keep {
+                    body.push_str(row);
+                }
                 continue;
             }
+            keep = true;
+            if row.starts_with(['+', '-']) {
+                if selected.contains(&index) {
+                    found += 1;
+                } else if row.starts_with(if reverse { '+' } else { '-' }) {
+                    body.push(' ');
+                    body.push_str(&row[1..]);
+                    continue;
+                } else {
+                    keep = false;
+                    continue;
+                }
+            }
+            body.push_str(row);
         }
-        output.push_str(row);
+        // --recount corrects lengths, but Git still searches at the supplied
+        // output position. An omitted earlier edit can otherwise cause Git to
+        // apply a hunk to a different occurrence of identical context.
+        let invalid = "Invalid patch coordinates. Refresh before selecting lines.";
+        let (ranges, suffix) = hunk[0]
+            .strip_prefix("@@ -")
+            .and_then(|s| s.split_once(" @@"))
+            .ok_or(invalid)?;
+        let (old, new) = ranges.split_once(" +").ok_or(invalid)?;
+        let from = if reverse { new } else { old };
+        let pos = from
+            .split(',')
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
+            .ok_or(invalid)?;
+        let before = body.lines().filter(|s| s.starts_with([' ', '-'])).count();
+        let after = body.lines().filter(|s| s.starts_with([' ', '+'])).count();
+        let (input, output_len) = if reverse {
+            (after, before)
+        } else {
+            (before, after)
+        };
+        // Empty ranges point just before the first affected line.
+        let to = pos
+            .checked_sub(usize::from(input > 0))
+            .and_then(|n| n.checked_add_signed(delta))
+            .and_then(|n| n.checked_add(usize::from(output_len > 0)))
+            .ok_or(invalid)?;
+        let (left, right) = if reverse { (to, pos) } else { (pos, to) };
+        output.push_str(&format!("@@ -{left},{before} +{right},{after} @@{suffix}"));
+        output.push_str(&body);
+        delta += output_len as isize - input as isize;
     }
     if found == 0 || found != selected.len() {
         return Err("Select a + or - line in a text hunk.".into());

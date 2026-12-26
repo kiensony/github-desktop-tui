@@ -1546,6 +1546,45 @@ fn partial_review_matches_only_picked_lines_and_rejects_stale_or_empty_picks() {
 }
 
 #[test]
+fn partial_commit_targets_the_right_repeated_lines_after_skipping_an_insertion() {
+    use crossterm::event::KeyCode::Char;
+    use github_desktop_tui::{
+        app::{Action, App},
+        input::workflow_key,
+        workflow::{execute, review},
+    };
+    let d = repo();
+    let p = d.path();
+    let row = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n";
+    let base = row.repeat(6);
+    fs::write(p.join("repeat"), &base).unwrap();
+    git(p, &["add", "repeat"]);
+    git(p, &["commit", "-m", "start"]);
+    let wanted = format!(
+        "{}{}{}",
+        row.repeat(2),
+        row.replace("e\n", "change\n"),
+        row.repeat(3)
+    );
+    let working = format!("{}{}", "extra\n".repeat(10), wanted);
+    fs::write(p.join("repeat"), &working).unwrap();
+    let mut app = App::default();
+    let req = app.open_repository(p).unwrap().unwrap();
+    let patch = diff::patch(p, &req.file, req.kind, req.opts).unwrap();
+    app.update(Action::Loaded(req, Ok(patch)));
+    app.scroll = app.rows.iter().position(|r| r.text == "+change").unwrap();
+    workflow_key(&mut app, Char('X').into());
+    app.draft = "edit only the third copy".into();
+    let plan = review(&app, "commit").unwrap();
+    execute(&app, &plan).unwrap();
+    assert_eq!(
+        String::from_utf8(git(p, &["show", "HEAD:repeat"])).unwrap(),
+        wanted
+    );
+    assert_eq!(fs::read_to_string(p.join("repeat")).unwrap(), working);
+}
+
+#[test]
 fn partial_commit_leaves_the_rest_of_the_same_staged_file_and_other_paths_in_the_index() {
     use github_desktop_tui::{
         app::App,
