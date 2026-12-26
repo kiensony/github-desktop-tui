@@ -12,7 +12,7 @@ pub(super) fn render_history(
     if view.entries.is_empty() {
         let message = app.review.as_ref().map_or("", |log| log.body.as_str());
         frame.render_widget(
-            Paragraph::new(safe(message)).block(Block::bordered().title(" History ")),
+            Paragraph::new(safe(message)).block(Block::bordered().title(" Commits ")),
             body,
         );
         return navigation_footer(frame, footer, mouse, "Esc Changes");
@@ -43,7 +43,7 @@ pub(super) fn render_history(
     };
     let changed = view.detail.as_ref().map_or(&[][..], |c| c.files.as_slice());
     for (area, pane, label, selected, total) in [
-        (commits, Commits, "History", app.page, view.entries.len()),
+        (commits, Commits, "Commits", app.page, view.entries.len()),
         (files, Files, "Changed files", view.file, changed.len()),
     ] {
         if area.is_empty() {
@@ -351,7 +351,9 @@ mod tests {
     fn wide_history_shows_commits_files_and_the_selected_patch_together() {
         let mut app = browser();
         let (screen, _) = draw(&app, 110, 24);
+        assert_eq!(screen.matches("History").count(), 1);
         for s in [
+            "Commits • 1/20",
             "› Commit 0",
             "2026-01-01 Pat",
             "00aaaaa",
@@ -415,6 +417,7 @@ mod tests {
         app.history = Some(History::default());
         let (screen, _) = draw(&app, 110, 24);
         assert!(screen.contains("No commits yet.") && !screen.contains("Enter files"));
+        assert_eq!(screen.matches("History").count(), 1);
         assert!(draw(&app, 8, 1).0.contains("Esc"));
     }
 
