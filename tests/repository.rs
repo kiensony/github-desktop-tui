@@ -1522,6 +1522,12 @@ fn partial_review_matches_only_picked_lines_and_rejects_stale_or_empty_picks() {
     let ai = review(&app, "ai copilot").unwrap();
     assert!(ai.body.contains("+TWO") && ai.body.contains("+whole"));
     assert!(!ai.body.contains("+later") && !ai.body.contains("full working edits"));
+    for command in ["stage", "discard"] {
+        assert!(
+            review(&app, command).is_err(),
+            "{command} would include unchecked lines"
+        );
+    }
     assert_eq!(index, fs::read(p.join(".git/index")).unwrap());
     assert_eq!(objects, git(p, &["count-objects", "-v"]));
     fs::write(&file, "one\nDIFFERENT\nlater\n").unwrap();
@@ -1576,6 +1582,7 @@ fn partial_commit_leaves_the_rest_of_the_same_staged_file_and_other_paths_in_the
             && !plan.body.contains("+four")
             && !plan.body.contains("+five")
     );
+    assert!(review(&app, "unstage").is_err());
     let index = fs::read(p.join(".git/index")).unwrap();
     execute(&app, &plan).unwrap();
     assert_eq!(git(p, &["show", "HEAD:data"]), b"one\ntwo\nthree\n");

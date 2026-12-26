@@ -240,6 +240,12 @@ pub fn changes(app: &App, command: &str) -> Result<Review, String> {
     if scope.is_empty() && app.checked && app.marked.is_empty() {
         return Err("No files checked. Use Space or press i to use the highlighted file.".into());
     }
+    if scope.is_empty() && !app.partial.is_empty() {
+        return Err(
+            "Lines selected. Use c to commit them or i to clear checks before a whole-file action."
+                .into(),
+        );
+    }
     let partial = matches!(scope, "line" | "hunk");
     let kind = if unstage {
         Kind::Staged
