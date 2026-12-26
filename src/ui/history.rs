@@ -22,7 +22,8 @@ pub(super) fn render_history(
         (Files, true) => "Esc  Enter diff",
         (Commits, _) => "Esc Changes  Enter files  ↑↓ select  Tab focus  ←→ pan  ↑ unpushed",
         (Files, _) => "Esc commits  Enter diff  ↑↓ select  Tab focus  ←→ pan",
-        (Patch, _) => "Esc files  ↑↓ scroll  ←→ pan  Tab commits  Home top",
+        (Patch, true) => "Esc  Home details",
+        (Patch, _) => "Esc files  Home details  ↑↓ scroll  ←→ pan  Tab commits",
     };
     navigation_footer(frame, footer, mouse, hints);
 

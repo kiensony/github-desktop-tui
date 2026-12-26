@@ -4,6 +4,7 @@ use crossterm::event::KeyCode::{self, *};
 /// Consume all input while a read-only commit is open. Return true to exit.
 pub(super) fn close_requested(view: &mut History, selected: &mut usize, code: KeyCode) -> bool {
     let previous = view.focus;
+    view.jump_to_edit = previous == Files && code == Enter;
     match code {
         Char('h') => return true,
         Esc | Char('q') => match view.focus {

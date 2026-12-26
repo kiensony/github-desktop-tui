@@ -27,6 +27,7 @@ pub struct History {
     pub scroll: usize,
     pub pan: u16,
     pub error: String,
+    pub(crate) jump_to_edit: bool,
     showing: (usize, usize),
     pending: Option<Job>,
 }
@@ -110,6 +111,20 @@ impl App {
                 Ok(Preview::Patch(rows)) => view.rows = rows,
                 Err(e) => view.error = e,
             }
+            dirty = true;
+        }
+        // Enter can arrive before either background read has finished.
+        if view.jump_to_edit
+            && let Some(commit) = &view.detail
+            && (!view.rows.is_empty() || !view.error.is_empty() || commit.files.is_empty())
+        {
+            view.jump_to_edit = false;
+            let first = view
+                .rows
+                .iter()
+                .position(|r| r.numbers.0.is_some() != r.numbers.1.is_some())
+                .unwrap_or(0);
+            view.scroll = 1 + commit.message.lines().count() + first.saturating_sub(1);
             dirty = true;
         }
         if !view.error.is_empty() || !view.rows.is_empty() {

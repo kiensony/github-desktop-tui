@@ -328,6 +328,49 @@ fn history_patch_is_limited_to_the_selected_commit_and_literal_path() {
     assert!(patch(p, "--all", &detail.files[0]).is_err());
 }
 #[test]
+fn entering_a_history_file_finds_the_edit_even_if_the_preview_is_pending() {
+    use crossterm::event::KeyCode::{Enter, Esc, Home};
+    use github_desktop_tui::{app::App, input::workflow_key, workflow::review};
+    let d = repo();
+    let p = d.path();
+    for word in ["before", "after"] {
+        fs::write(p.join("a"), format!("context\ncontext\ncontext\n{word}\n")).unwrap();
+        git(p, &["add", "a"]);
+        git(p, &["commit", "-qm", word, "-m", "long\ncommit\nmessage"]);
+    }
+    let mut app = App::default();
+    app.root = p.into();
+    app.review = Some(review(&app, "history").unwrap());
+    app.poll_history();
+    workflow_key(&mut app, Enter.into());
+    for _ in 0..2 {
+        workflow_key(&mut app, Enter.into());
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            app.poll_history();
+            let view = app.history.as_ref().unwrap();
+            if !view.rows.is_empty() {
+                let mut t =
+                    ratatui::Terminal::new(ratatui::backend::TestBackend::new(34, 10)).unwrap();
+                t.draw(|frame| github_desktop_tui::ui::render(frame, &app))
+                    .unwrap();
+                let screen = format!("{}", t.backend());
+                assert!(
+                    screen.contains("+after") && screen.contains("-before"),
+                    "{screen}"
+                );
+                break;
+            }
+            assert!(std::time::Instant::now() < until);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        workflow_key(&mut app, Home.into());
+        app.poll_history();
+        assert_eq!(app.history.as_ref().unwrap().scroll, 0);
+        workflow_key(&mut app, Esc.into());
+    }
+}
+#[test]
 fn history_worker_discards_old_commit_and_file_previews() {
     use github_desktop_tui::{app::App, workflow::review};
     use std::time::{Duration, Instant};
