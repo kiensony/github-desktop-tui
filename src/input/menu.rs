@@ -83,6 +83,8 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
             ("Unstage", "u", Shortcut('u')),
             ("Amend last commit…", "C", Shortcut('C')),
             ("Undo last commit", "", Command("undo")),
+            ("Check changed line", "x", Shortcut('x')),
+            ("Check hunk", "X", Shortcut('X')),
         ],
     ),
     (

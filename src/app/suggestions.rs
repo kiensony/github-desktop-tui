@@ -67,6 +67,7 @@ impl App {
                 .ok_or("Use mark-group NUMBER.")?;
             let paths = groups.into_values().nth(i).ok_or("No such group.")?;
             self.marked = paths.into_iter().collect();
+            self.partial.clear();
             self.checked = true;
             self.review = None;
             self.notice = "Space checks files. Press c to commit or a to stage.".into();

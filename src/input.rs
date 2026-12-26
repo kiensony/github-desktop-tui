@@ -35,6 +35,7 @@ I index • W worktree • M modified • A added • D deleted • R renamed
 PgUp/PgDn scroll patch • ←/→ pan • Home/End jump
 f find • n/N next/previous • v split patch • z Color / Git diff\nw ignore whitespace • e full context • t tab width
 Space check file • Ctrl-A toggle visible • i return to staged changes
+x toggle next changed line • X toggle its hunk • click [ ] beside +, - or @@
 a stage • u unstage • d discard unstaged • Esc clear
 :stage / :unstage / :discard + optional all, hunk or line (top row)
 :ignore [pattern] • c commit • C amend • :undo • Ctrl-S review draft
@@ -254,9 +255,86 @@ fn toggle_file(app: &mut App, index: usize) {
     if let Some(f) = app.visible.get(index) {
         app.checked = true;
         app.notice.clear();
+        app.partial.remove(&f.path);
         if !app.marked.remove(&f.path) {
             app.marked.insert(f.path.clone());
         }
+    }
+}
+
+/// Keyboard actions use the first change at or below the top row. Mouse
+/// actions pass the exact source row, including in a paired replacement.
+fn toggle_lines(app: &mut App, clicked: Option<usize>, hunk: bool) {
+    use crate::git::{diff::Kind, selection::SelectedLines};
+    let Some(file) = app.visible.get(app.selected) else {
+        return;
+    };
+    let Some(patch) = &app.line_patch else {
+        app.notice = if app.loading {
+            "Wait for the patch to load."
+        } else if app.opts != Default::default() {
+            "Turn off w and e before selecting lines."
+        } else if app.kind == Kind::Unstaged && file.xy[0] != b'.' {
+            "Use s to pick staged lines or unstage this file first."
+        } else {
+            "Use a whole file for this change."
+        }
+        .into();
+        return;
+    };
+    let changed = |i: &usize| {
+        let (old, new) = app.rows[*i].numbers;
+        old.is_some() != new.is_some()
+    };
+    let from = clicked.unwrap_or(app.scroll);
+    let Some(row) = (from..app.rows.len()).find(changed) else {
+        app.notice = "No more changed lines. Home returns to the start.".into();
+        return;
+    };
+    let range = if hunk {
+        let header = |r: &crate::ui::Row| r.text.starts_with("@@ ");
+        let start = app.rows[..row].iter().rposition(header).unwrap_or(0);
+        let end = app.rows[row..]
+            .iter()
+            .position(header)
+            .map_or(app.rows.len(), |n| row + n);
+        start..end
+    } else {
+        row..row + 1
+    };
+    let path = &file.path;
+    let whole = app.marked.contains(path) && !app.partial.contains_key(path);
+    let selection = app
+        .partial
+        .entry(path.clone())
+        .or_insert_with(|| SelectedLines {
+            kind: app.kind,
+            patch: patch.clone(),
+            rows: if whole {
+                (0..app.rows.len()).filter(changed).collect()
+            } else {
+                Default::default()
+            },
+        });
+    let edits = range.filter(changed);
+    if edits.clone().all(|i| selection.rows.contains(&i)) {
+        for i in edits {
+            selection.rows.remove(&i);
+        }
+    } else {
+        selection.rows.extend(edits);
+    }
+    if selection.rows.is_empty() {
+        app.partial.remove(path);
+        app.marked.remove(path);
+    } else {
+        app.marked.insert(path.clone());
+    }
+    app.checked = true;
+    app.notice.clear();
+    app.focus_patch = true;
+    if clicked.is_none() {
+        app.scroll = row;
     }
 }
 
@@ -515,6 +593,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         Char('h') => return Command("history".into()),
         Char('b') => return Command("branches".into()),
         Char(':') => app.command = Some(String::new()),
+        Char('x' | 'X') if !ctrl => toggle_lines(app, None, code == Char('X')),
         Char(' ') => toggle_file(app, app.selected),
         Char('a') if ctrl => {
             app.checked = true;
@@ -523,6 +602,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
             for f in &app.visible {
                 if clear {
                     app.marked.remove(&f.path);
+                    app.partial.remove(&f.path);
                 } else {
                     app.marked.insert(f.path.clone());
                 }
@@ -530,6 +610,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         }
         Char('i') => {
             app.marked.clear();
+            app.partial.clear();
             app.checked = false;
             app.notice = "Commit will use staged changes.".into();
         }
@@ -548,6 +629,7 @@ pub fn workflow_key(app: &mut App, event: KeyEvent) -> Workflow {
         Esc => {
             if app.filter.is_empty() {
                 app.marked.clear();
+                app.partial.clear();
                 app.checked = false;
             }
             return Pass;
@@ -909,6 +991,50 @@ fn pasting_control_keys_never_dispatches_a_write() {
     assert_eq!(app.draft, "Title\n\nBody X");
     assert_eq!(app.caret, 12);
 }
+#[cfg(test)]
+#[test]
+fn line_shortcuts_select_edits_and_hunks_without_falling_back_to_staged_files() {
+    use std::path::Path;
+    let mut app = App::default();
+    let req = app
+        .update(Action::Refresh(
+            crate::git::status::parse_status(
+                b"# branch.head main\0# branch.oid abc\x001 .M N... a b c d e f\0? other\0",
+            )
+            .unwrap(),
+        ))
+        .unwrap();
+    let key = |a: &mut App, c| workflow_key(a, Char(c).into());
+    key(&mut app, 'x');
+    assert!(!app.checked && app.marked.is_empty());
+    let patch = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-one\n+ONE\n@@ -15 +15 @@\n-two\n+TWO\n";
+    app.update(Action::Loaded(req, Ok(patch.into())));
+    key(&mut app, 'x');
+    assert!(app.checked && app.focus_patch);
+    let path = Path::new("f");
+    assert_eq!(app.partial[path].rows, [3].into());
+    assert_eq!(app.scroll, 3);
+    key(&mut app, 'X');
+    assert_eq!(app.partial[path].rows, [3, 4].into());
+    app.scroll = 7;
+    key(&mut app, 'x');
+    assert_eq!(app.partial[path].rows, [3, 4, 7].into());
+    app.scroll = 3;
+    key(&mut app, 'X');
+    assert_eq!(app.partial[path].rows, [7].into());
+    app.scroll = 7;
+    key(&mut app, 'x');
+    assert!(app.checked && app.marked.is_empty() && app.partial.is_empty());
+    key(&mut app, ' ');
+    key(&mut app, 'x');
+    assert_eq!(app.partial[path].rows, [3, 4, 6].into());
+    key(&mut app, ' ');
+    assert!(app.partial.is_empty() && app.marked.is_empty());
+    key(&mut app, 'x');
+    key(&mut app, 'i');
+    assert!(app.partial.is_empty() && app.marked.is_empty() && !app.checked);
+}
+
 #[cfg(test)]
 #[test]
 fn diff_style_switch_keeps_patch_position_and_leaves_text_input_alone() {

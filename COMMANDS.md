@@ -80,6 +80,16 @@ Escape clears a filter first, then clears checks. Press i to use staged changes.
 [x] includes the full working file, replacing any partially staged version on
 success. Unchecked files keep their staged edits. [S] marks staged versions in
 index mode. An empty checked selection never falls back to the index.
+For a partial commit, x toggles the first + or - line at or below the
+top row and X toggles its hunk. Use j/k or the arrows to scroll. A
+replacement has a deletion and an addition. Check both to replace the
+line. Press c to write the message, Ctrl-S to review and Ctrl-Y to commit.
+The checks leave the index alone until confirmation.
+
+Use the standard context and whitespace settings for line selection. If a
+file has staged and working edits, use s to pick from the staged side.
+Unchecked staged lines stay staged. To select working lines in that file,
+review unstaging it first. Use i to clear checks before whole-file actions.
 Use a, u or d for stage, unstage or discard. The index survives discard.
 
 - stage [all|line|hunk]
@@ -182,7 +192,7 @@ and inspect its state. Earlier steps can remain applied. Never retry blindly.
 - GitHub Copilot sends the diff online through gh copilot. The CLI may download
   Copilot and use your allowance. Sign in to GitHub.com in Accounts first.
 - Ollama requires curl and a local model served on 127.0.0.1 port 11434.
-- Only checked working files or the staged patch are included. The limit is
+- Only checked files and lines or the staged patch are included. The limit is
   16 KiB of UTF-8 text. Check context and deleted lines for secrets too.
 - Enter reviews the request. Ctrl-Y sends the displayed patch. Escape cancels
   but cannot recall sent data. Ctrl-Z restores the previous draft after success.
