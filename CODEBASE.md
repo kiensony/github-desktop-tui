@@ -114,8 +114,14 @@ Changing the viewport cancels a pending press or drag.
 `App::sidebar_width` and `App::revision_width` clamp session preferences
 to the available columns. The file list starts at 35% and needs 27 columns,
 leaving at least 32 for the patch. A split patch starts at half width and
-keeps at least 28 columns on each side. A temporary window resize preserves
-both preferences. See the [control guide](COMMANDS.md#mouse-and-pane-sizes).
+keeps at least 28 columns on each side.
+
+`App::commit_height` fits the commit panel below the file list when the
+sidebar has at least 27 columns and 12 rows. It starts at six rows, with
+a minimum of five and space for at least three files. Extra rows wrap
+the summary and show more description lines. Keyboard and mouse resizing
+share `App::set_commit_height`. Temporary window changes preserve all three
+preferences. See the [control guide](COMMANDS.md#mouse-and-pane-sizes).
 
 ## Checked commits and message generation
 

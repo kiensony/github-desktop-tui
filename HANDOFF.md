@@ -8,6 +8,10 @@ or `cargo run --locked -- PATH`. See the [README](README.md),
 opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
+- Drag **▲▼** between Files and the commit panel in Changes. Press **+**
+  to grow the panel or **-** to shrink it by one row. More room shows a
+  wrapped summary and additional lines of the description. The default
+  is six rows. The panel stays hidden below 27 columns or 16 terminal rows.
 - Click **Summary** or **Description** in Changes or press **c**. Enter
   moves to Description and adds lines there. Shift-Tab always switches
   fields. Tab switches fields unless completing a trailing prefix. Ctrl-U
@@ -60,7 +64,7 @@ implementations. Hosted verification is still pending.
   terminal text selection.
 - Drag either edge of a divider marked **◀▶** to resize the file list or
   split patch. Use `[` and `]` for the list, `{` and `}` for the two revisions,
-  and `\` or View → Reset pane widths for both defaults. Widths stay in
+  and `\` or View → Reset pane sizes for all three defaults. Sizes stay in
   memory across repository switches. Below 78 columns or in accessible
   mode, Tab switches panes. A split diff needs 74 patch columns. See
   [mouse and pane sizes](README.md#mouse-and-pane-sizes).
@@ -100,6 +104,7 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
+The [commit panel resizing changes](#commit-panel-resizing-changes) follow `ae57cc3`.
 The [commit editor changes](#commit-editor-changes) follow `4c5610e`.
 The [diff and partial commit changes](#diff-and-partial-commit-changes)
 follow `779c91d` on main. These, the [History changes](#history-commits),
@@ -108,10 +113,15 @@ are local. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
-- On 2026-12-27, all 225 Rust tests (156 library, 1 binary, 2 CLI and 66
+- On 2026-12-27, all 232 Rust tests (163 library, 1 binary, 2 CLI and 66
   repository) passed in debug and release with Rust 1.97.1 and Git 2.53.0.
   Formatting, Clippy with warnings denied, the debug build, locked offline
   release build, Markdown link checks and whitespace checks also passed.
+- The terminal suite exercised both edges of the commit divider, expanded
+  description clicks, compact actions, keyboard resizing and reset. A
+  release tmux run in plain appearance at 110×24 and 34×16 restored the
+  preferred height after a temporary clamp. Branch, index and working
+  file checksums stayed unchanged in the disposable repository.
 - The full terminal suite passed with normal and 7-byte reads in debug
   and with normal reads in release. Keyboard and mouse commits in
   disposable repositories produced the expected summary, blank line and
@@ -208,9 +218,11 @@ are local. Future pushes require a new explicit request.
 
 ## Open decisions and next step
 
-- The editor has no pending design decision. Repeat the [commit field
+- Pane sizes remain session preferences. There is no open resizing
+  decision. Repeat the [commit field
   checks](TECHSTACK.md#development-checks) on a second Unix terminal,
-  including Shift-Tab, a pasted multiline message and a narrow window.
+  including Shift-Tab, a pasted multiline message and a divider drag
+  before and after narrowing the window.
 - Git diff remains the startup default. Whether to persist the style across
   launches is open. Repeat the [partial commit and color checks](TECHSTACK.md#development-checks)
   on a second Unix terminal, including plain appearance and a narrow split.
@@ -245,6 +257,19 @@ are local. Future pushes require a new explicit request.
   input and a multi-step operation can stop after earlier steps succeeded.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
+
+## Commit panel resizing changes
+
+```text
+51fec58 feat(ui): wrap commit previews and anchor actions at the panel bottom
+039b0a1 feat(layout): retain the commit panel height across window and worktree changes
+d3c397d feat(input): resize the Changes commit panel with plus and minus
+441ce09 feat(mouse): resize the commit panel vertically from either border
+93bd705 fix(ui): limit commit heading clicks to the label and reserve the resize handle
+8a507fd feat(ui): add a vertical resize handle above the Changes summary
+1a582a1 fix(input): preserve the preferred commit height at the window limit
+9ccd297 fix(layout): keep the chosen height when a drag reaches the window limit
+```
 
 ## Commit editor changes
 

@@ -31,7 +31,7 @@ limitations.
 - [x] **TUI** Reopen the last repository by default. Offer a welcome screen with Ctrl-O on first launch or if reopening fails.
 - [x] **TUI** Navigate the desktop menu bar with F10, arrows, Enter and Escape.
 - [x] **TUI** Click menus, repository controls, file checkboxes, dialogs and draft actions. Scroll with the wheel and confirm writes with a deliberate click.
-- [x] **TUI** Resize the file list and patch by dragging the divider or using the keyboard. Keep the choice across repository switches.
+- [x] **TUI** Resize the file list, commit panel and patch by dragging dividers or using the keyboard. Keep the sizes across repository switches.
 - [x] Show the repository name, worktree path, current branch, and changed-file count.
 - [x] Distinguish a clean tree, a branch with no commits, and a detached HEAD.
 - [x] List added, modified, renamed, deleted, untracked, and conflicted paths.

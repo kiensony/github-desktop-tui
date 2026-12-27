@@ -137,7 +137,7 @@ Use `cargo run -- /path/to/repo` with a disposable worktree. Check
 [Changes](CODEBASE.md#changes-and-navigation) with clean, dirty and partially
 staged paths. Verify terminal cleanup, resize and unchanged index after browsing.
 In a terminal with mouse reporting, click a file and its checkbox, scroll
-the patch and drag both dividers. Try a wide split diff, narrow the window
+the patch and drag the file and patch dividers. Try a wide split diff, narrow the window
 below 78 columns, then widen it again. Check that a press on Confirm followed
 by dragging away or resizing cannot approve a review.
 
@@ -155,6 +155,12 @@ start of Description keeps the summary intact. Resize to 34×10 and verify
 the focus marker and caret. Escape keeps the draft. Reopen it, review and
 confirm in a larger window. Check `git log -1 --format=%B` for a blank
 line between the summary and body. Open an amend and cancel it.
+
+With a long summary and multiline description, drag ▲▼ up to reveal
+more text. Drag it down to the smallest height and check the draft and
+AI buttons. Try + and - in Changes. Shrink the terminal to 34×16, restore
+the previous window size and check the panel height. Press `\` to restore
+all three pane sizes. Check that the draft, index and working edits survive.
 
 In a disposable repository with several commits, press h or click History.
 Move between commits and files and verify the selected diff against the
