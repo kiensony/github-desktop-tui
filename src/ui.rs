@@ -351,12 +351,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     let width = usize::from(bar.width);
     let total: usize = MENUS.iter().map(|(s, _)| s.len() + 2).sum();
     let active = app.menu.as_ref().map(|menu| menu.column);
-    let [_, toolbar, text, muted, accent, selection, hover_bg, _] =
-        app.palette.swatches().map(Color::from);
-    let base = Style::new()
-        .fg(if modal { muted } else { text })
-        .bg(toolbar);
-    let focus = Style::new().fg(text).bg(selection).bold();
+    let base = if modal { BAR.fg(MUTED) } else { BAR };
     let mut start = 0;
     let mut tabs = Vec::new();
     let mut bind_tab = |offset: u16, width: u16, target| {
@@ -376,14 +371,14 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
             x += span;
             tabs.push(Span::styled(
                 format!(" {name} "),
-                if active == Some(i) { focus } else { base },
+                if active == Some(i) { SELECTED } else { base },
             ));
         }
         if !modal && width >= total + 13 {
             bind_tab(bar.width - 13, 13, Target::Key(Char('m')));
             tabs.push(Span::styled(
                 format!("{:>pad$}", "m / F10 Menu ", pad = width - total),
-                base.fg(accent),
+                base.fg(ACCENT),
             ));
         }
     } else if let Some(column) = active
@@ -392,7 +387,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         bind_tab(0, 3, Target::Key(Left));
         bind_tab(3, label.len() as u16, Target::Menu(column));
         bind_tab(3 + label.len() as u16, 3, Target::Key(Right));
-        tabs.push(Span::styled(format!(" ‹ {label} › "), focus));
+        tabs.push(Span::styled(format!(" ‹ {label} › "), SELECTED));
     } else if modal {
         tabs.push(Span::styled(" GitHub Desktop TUI", base));
     } else {
@@ -460,11 +455,11 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
                     usize::from(inside.width).saturating_sub(Line::from(label.as_str()).width());
                 let key = if rest > hint.len() { *hint } else { "" };
                 let style = if selected {
-                    focus
+                    SELECTED
                 } else if enabled {
                     base
                 } else {
-                    base.fg(muted)
+                    base.fg(MUTED)
                 };
                 if !enabled && hover == Some(row) {
                     hover = None;
@@ -487,10 +482,11 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         } else if app.plain {
             Style::new().reversed()
         } else {
-            Style::new().fg(text).bg(hover_bg)
+            HOVERED
         };
-        frame.buffer_mut().set_style(rect, style);
+        frame.buffer_mut().set_style(rect, style.not_underlined());
     }
+    theme::apply(frame.buffer_mut(), app.palette, app.plain);
 }
 
 #[cfg(test)]
@@ -1969,6 +1965,52 @@ fn account_screen_shows_active_override_and_targeted_confirmation() {
         assert!(draw(&app, 86, 17).contains(s), "{s}");
     }
     assert!(draw(&app, 32, 8).contains("enlarge"));
+}
+#[cfg(test)]
+#[test]
+fn preferences_color_all_panels_and_footers_without_affecting_diffs_or_plain_mode() {
+    use crate::app::palette::Palette;
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head topic\0# branch.oid abc\0").unwrap());
+    app.sidebar = Some(36);
+    app.rows = numbered("@@ -1 +1 @@\n-old\n+new");
+    app.diff_style = DiffStyle::Color;
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+    for selected in [
+        Palette::Slate,
+        Palette::Forest,
+        Palette::Paper,
+        Palette::Dusk,
+    ] {
+        app.palette.selected = selected;
+        let [panel, bar, text, _, accent, _, _, border] = app.palette.swatches().map(Color::from);
+        t.draw(|f| render(f, &app)).unwrap();
+        let cells = t.backend().buffer();
+        assert_eq!(cells[(10, 5)].bg, panel);
+        assert_eq!(cells[(10, 5)].fg, text);
+        assert_eq!(cells[(0, 3)].fg, accent);
+        assert_eq!(cells[(36, 3)].fg, border);
+        assert_eq!(cells[(20, 19)].bg, bar);
+        assert_eq!(cells[(0, 19)].fg, accent);
+        assert!(cells.content.iter().any(|c| Some(c.bg) == REMOVED.bg));
+        assert!(cells.content.iter().any(|c| Some(c.bg) == ADDED.bg));
+        assert!(
+            cells
+                .content
+                .iter()
+                .all(|c| !matches!(c.bg, Color::Indexed(_)) && !matches!(c.fg, Color::Indexed(_)))
+        );
+    }
+    app.plain = true;
+    t.draw(|f| render(f, &app)).unwrap();
+    assert!(
+        t.backend()
+            .buffer()
+            .content
+            .iter()
+            .all(|c| (c.fg, c.bg) == (Color::Reset, Color::Reset))
+    );
 }
 #[cfg(test)]
 #[test]

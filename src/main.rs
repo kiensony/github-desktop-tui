@@ -295,15 +295,7 @@ fn main() -> Result<(), String> {
             }
             dirty |= app.poll_history();
             if dirty {
-                terminal.draw(|f| {
-                    render_with_mouse(f, &app, &mut mouse);
-                    if app.plain {
-                        for cell in &mut f.buffer_mut().content {
-                            cell.set_fg(ratatui::style::Color::Reset);
-                            cell.set_bg(ratatui::style::Color::Reset);
-                        }
-                    }
-                })?;
+                terminal.draw(|f| render_with_mouse(f, &app, &mut mouse))?;
                 dirty = false
             }
             if !event::poll(Duration::from_millis(40))? {
