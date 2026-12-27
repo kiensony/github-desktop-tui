@@ -2054,6 +2054,56 @@ fn changes_sidebar_keeps_commit_actions_and_existing_draft_visible() {
     assert!(text.contains("More detail") && !text.contains("Last line"));
 }
 
+#[cfg(test)]
+#[test]
+fn commit_panel_uses_extra_rows_for_the_draft_and_keeps_actions_at_the_bottom() {
+    use crate::app::DraftField::{Description, Summary};
+    use crossterm::event::KeyCode::Char;
+    let mut app = App::default();
+    app.draft = "Check the full summary here\n\nFirst line\nSecond line\nFinal line".into();
+    for height in [5, 6, 9] {
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(37, height)).unwrap();
+        t.draw(|f| commit_panel(f, f.area(), &app, "main", &mut mouse))
+            .unwrap();
+        let screen = format!("{}", t.backend());
+        for label in [
+            "Staged only",
+            "Summary",
+            "Check the full",
+            "Description",
+            "First line",
+            "AI draft",
+        ] {
+            assert!(screen.contains(label), "{screen}");
+        }
+        let target = |x, y| {
+            mouse
+                .regions
+                .iter()
+                .rev()
+                .find(|(r, _)| r.contains(Position::new(x, y)))
+                .map(|(_, target)| *target)
+        };
+        let actions = if height == 5 { 4 } else { height - 2 };
+        assert_eq!(target(1, actions), Some(Target::Key(Char('c'))));
+        assert_eq!(target(21, actions), Some(Target::Key(Char('g'))));
+        if height == 9 {
+            assert!(
+                screen.contains("summary here") && screen.contains("Final line"),
+                "{screen}"
+            );
+            assert_eq!(target(18, 3), Some(Target::Caret(Summary, 27)));
+            assert_eq!(
+                target(18, 6),
+                Some(Target::Caret(Description, app.draft.len()))
+            );
+        } else {
+            assert!(!screen.contains("Final line"));
+        }
+    }
+}
+
 fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &mut Mouse) {
     use crate::app::DraftField::{Description, Summary};
     use crossterm::event::KeyCode::Char;
@@ -2083,14 +2133,6 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         ])
     };
     let (summary, description) = app.draft_fields();
-    let preview = |label: &str, value: &str, placeholder: &'static str| {
-        let first = value.lines().find(|line| !line.trim().is_empty());
-        Line::from(vec![
-            format!(" {label:<11} ").bold(),
-            "│ ".dark_gray(),
-            first.map_or_else(|| placeholder.dark_gray(), |line| Span::raw(safe(line))),
-        ])
-    };
     let write = match (app.draft.is_empty(), area.width) {
         (false, 30..) => " Edit draft  ",
         (false, _) => " Edit  ",
@@ -2122,22 +2164,64 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         if app.checked { 'i' } else { ' ' },
     );
     let ai_start = actions.spans[0].width() + actions.spans[1].width();
-    bind(4, 0, ai_start, 'c');
-    bind(4, ai_start, actions.width(), 'g');
-    for (row, field, end) in [
-        (2, Summary, summary.len()),
-        (3, Description, app.draft.len()),
-    ] {
-        let rect = Rect::new(inside.x, area.y + row, inside.width, 1);
-        mouse.regions.push((rect, Target::Caret(field, end)));
-    }
-    let lines = vec![
+    let actions_row = (area.height - 2).max(4);
+    bind(actions_row, 0, ai_start, 'c');
+    bind(actions_row, ai_start, actions.width(), 'g');
+    // In the most compact layout the actions share the bottom border.
+    frame.render_widget(block, area);
+    frame.render_widget(
         mode,
-        preview("Summary", summary, "Required"),
-        preview("Description", description, "Optional"),
+        Rect {
+            height: 1,
+            ..inside
+        },
+    );
+    frame.render_widget(
         actions,
-    ];
-    frame.render_widget(Paragraph::new(lines).block(block), area);
+        Rect::new(inside.x, area.y + actions_row, inside.width, 1),
+    );
+
+    let rows = actions_row - 2;
+    let preview = |value: &str, placeholder: &'static str| {
+        let lines: Vec<_> = value
+            .lines()
+            .skip_while(|line| line.trim().is_empty())
+            .take(usize::from(rows))
+            .map(|line| Line::from(safe(line)))
+            .collect();
+        let text = if lines.is_empty() {
+            Text::from(placeholder).dark_gray()
+        } else {
+            Text::from(lines)
+        };
+        Paragraph::new(text).wrap(Wrap { trim: false })
+    };
+    let value_width = inside.width - 15;
+    let title = preview(summary, "Required");
+    let body = preview(description, "Optional");
+    let title_rows = title
+        .line_count(value_width)
+        .clamp(1, usize::from(rows - 1)) as u16;
+    let mut y = area.y + 2;
+    for (field, label, end, height, value) in [
+        (Summary, "Summary", summary.len(), title_rows, title),
+        (
+            Description,
+            "Description",
+            app.draft.len(),
+            rows - title_rows,
+            body,
+        ),
+    ] {
+        let rect = Rect::new(inside.x, y, inside.width, height);
+        mouse.regions.push((rect, Target::Caret(field, end)));
+        frame.render_widget(Line::from(format!(" {label}")).bold(), rect);
+        for row in y..rect.bottom() {
+            frame.render_widget("│".dark_gray(), Rect::new(inside.x + 13, row, 1, 1));
+        }
+        frame.render_widget(value, Rect::new(inside.x + 15, y, value_width, height));
+        y = rect.bottom();
+    }
 }
 #[cfg(test)]
 #[test]
