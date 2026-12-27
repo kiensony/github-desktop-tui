@@ -11,7 +11,6 @@ pub(super) const SURFACE: Style = Style::new().fg(TEXT).bg(Color::Rgb(17, 24, 34
 pub(super) const BAR: Style = Style::new()
     .fg(Color::Rgb(201, 213, 226))
     .bg(Color::Rgb(24, 33, 46));
-pub(super) const HOVER: Style = Style::new().fg(TEXT).bg(Color::Rgb(46, 69, 97));
 
 /// The frame owns the border and title. Patch and image contents keep their own colors.
 pub(super) fn panel(focused: bool) -> Block<'static> {

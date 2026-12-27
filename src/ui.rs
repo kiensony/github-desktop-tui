@@ -351,10 +351,12 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
     let width = usize::from(bar.width);
     let total: usize = MENUS.iter().map(|(s, _)| s.len() + 2).sum();
     let active = app.menu.as_ref().map(|menu| menu.column);
+    let [_, toolbar, text, muted, accent, selection, hover_bg, _] =
+        app.palette.swatches().map(Color::from);
     let base = Style::new()
-        .fg(if modal { Color::Gray } else { Color::White })
-        .bg(Color::Rgb(34, 42, 53));
-    let focus = Style::new().black().on_cyan().bold();
+        .fg(if modal { muted } else { text })
+        .bg(toolbar);
+    let focus = Style::new().fg(text).bg(selection).bold();
     let mut start = 0;
     let mut tabs = Vec::new();
     let mut bind_tab = |offset: u16, width: u16, target| {
@@ -381,7 +383,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
             bind_tab(bar.width - 13, 13, Target::Key(Char('m')));
             tabs.push(Span::styled(
                 format!("{:>pad$}", "m / F10 Menu ", pad = width - total),
-                base.cyan(),
+                base.fg(accent),
             ));
         }
     } else if let Some(column) = active
@@ -462,7 +464,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
                 } else if enabled {
                     base
                 } else {
-                    base.dark_gray()
+                    base.fg(muted)
                 };
                 if !enabled && hover == Some(row) {
                     hover = None;
@@ -485,7 +487,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         } else if app.plain {
             Style::new().reversed()
         } else {
-            HOVER
+            Style::new().fg(text).bg(hover_bg)
         };
         frame.buffer_mut().set_style(rect, style);
     }
@@ -1967,6 +1969,51 @@ fn account_screen_shows_active_override_and_targeted_confirmation() {
         assert!(draw(&app, 86, 17).contains(s), "{s}");
     }
     assert!(draw(&app, 32, 8).contains("enlarge"));
+}
+#[cfg(test)]
+#[test]
+fn menu_and_hover_follow_presets_and_use_custom_colors_only_when_selected() {
+    use crate::app::palette::Palette;
+    let mut app = App::default();
+    let mut custom = [[0; 3]; 8];
+    custom[1] = [12, 43, 65];
+    custom[5] = [22, 56, 78];
+    custom[6] = [32, 65, 83];
+    app.palette.custom = Some(custom);
+    app.menu = Some(Default::default());
+    let mut mouse = Mouse {
+        viewport: Rect::new(0, 0, 100, 18),
+        hover: Some(Rect::new(6, 0, 6, 1)),
+        ..Default::default()
+    };
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(100, 18)).unwrap();
+    let mut backgrounds = vec![];
+    for selected in [
+        Palette::Slate,
+        Palette::Forest,
+        Palette::Dusk,
+        Palette::Paper,
+        Palette::Custom,
+    ] {
+        app.palette.selected = selected;
+        t.draw(|frame| render_with_mouse(frame, &app, &mut mouse))
+            .unwrap();
+        let cells = t.backend().buffer();
+        let bar = cells[(14, 0)].bg;
+        let focus = cells[(2, 0)].bg;
+        let hover = cells[(8, 0)].bg;
+        assert!(!backgrounds.contains(&bar));
+        backgrounds.push(bar);
+        assert_ne!(focus, hover);
+        assert_ne!(bar, hover);
+        assert_ne!(cells[(8, 0)].fg, hover);
+        assert_eq!(cells[(2, 2)].bg, focus);
+        if selected == Palette::Custom {
+            assert_eq!(bar, Color::Rgb(12, 43, 65));
+            assert_eq!(focus, Color::Rgb(22, 56, 78));
+            assert_eq!(hover, Color::Rgb(32, 65, 83));
+        }
+    }
 }
 #[cfg(test)]
 #[test]
