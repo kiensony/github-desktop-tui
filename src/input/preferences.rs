@@ -103,9 +103,29 @@ pub(super) fn key(app: &mut App, event: KeyEvent) -> Workflow {
 }
 
 impl ModelPreferences {
-    /// Model IDs, API URLs and key names are single-line ASCII fields.
-    /// Reject a bad paste as a unit rather than silently changing its value.
+    /// Reject a bad paste as a unit. A complete pasted color replaces the input.
     pub(super) fn insert(&mut self, value: &str) {
+        if let Some(editor) = &mut self.palette {
+            if editor.field.is_none() || value.is_empty() {
+                return;
+            }
+            let digits = value.strip_prefix('#').unwrap_or(value);
+            if digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+                editor.hex = digits.to_ascii_uppercase();
+            } else if value.len() == 1
+                && value.as_bytes()[0].is_ascii_hexdigit()
+                && editor.hex.len() < 6
+            {
+                editor
+                    .hex
+                    .push(value.as_bytes()[0].to_ascii_uppercase() as char);
+            } else if value != "#" || !editor.hex.is_empty() {
+                self.notice = "Use #RRGGBB or six hex digits.".into();
+                return;
+            }
+            self.notice.clear();
+            return;
+        }
         let Some(form) = &mut self.form else { return };
         let Some(text) = form.values.get_mut(form.field) else {
             return;
@@ -137,6 +157,43 @@ impl ModelPreferences {
         form.caret = at + value.len();
         self.notice.clear();
     }
+}
+
+#[test]
+fn palette_input_replaces_with_a_pasted_color_and_rejects_invalid_pastes_as_a_unit() {
+    use crate::{app::palette::PaletteEditor, input::paste};
+    let mut app = App::default();
+    app.model_preferences = Some(ModelPreferences {
+        palette: Some(PaletteEditor::default()),
+        ..Default::default()
+    });
+    paste(&mut app, "001122");
+    let panel = app.model_preferences.as_mut().unwrap();
+    let editor = panel.palette.as_mut().unwrap();
+    assert_eq!(editor.hex, "");
+    editor.field = Some(4);
+    for ch in ["#", "0", "f"] {
+        panel.insert(ch);
+    }
+    assert_eq!(panel.palette.as_ref().unwrap().hex, "0F");
+    for bad in [
+        "#12345Z", "ffffff\n", "a\r", "##abcd00", "0000000", "z", " ", "€",
+    ] {
+        paste(&mut app, bad);
+        let panel = app.model_preferences.as_ref().unwrap();
+        assert!(!panel.notice.is_empty());
+        assert_eq!(panel.palette.as_ref().unwrap().hex, "0F");
+    }
+    for valid in ["#abc012", "aBc012"] {
+        paste(&mut app, valid);
+        let panel = app.model_preferences.as_mut().unwrap();
+        assert_eq!(panel.palette.as_ref().unwrap().hex, "ABC012");
+        assert!(panel.notice.is_empty());
+        panel.insert("9");
+        assert!(!panel.notice.is_empty());
+        assert_eq!(panel.palette.as_ref().unwrap().hex, "ABC012");
+    }
+    assert!(app.palette.custom.is_none());
 }
 
 #[test]
