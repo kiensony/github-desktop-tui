@@ -68,6 +68,11 @@ pub fn safe(value: &str) -> String {
     out
 }
 
+const BAR: Style = Style::new()
+    .fg(Color::Rgb(201, 213, 226))
+    .bg(Color::Rgb(24, 33, 46));
+const ACCENT: Color = Color::Rgb(130, 195, 255);
+
 const ADDED: Style = Style::new()
     .fg(Color::Rgb(209, 255, 221))
     .bg(Color::Rgb(18, 72, 44));
@@ -422,8 +427,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
             "Esc close  Open a repository first"
         };
         frame.render_widget(ratatui::widgets::Clear, footer);
-        frame.render_widget(Paragraph::new(hints).style(focus), footer);
-        mouse.shortcuts(footer, hints);
+        navigation_footer(frame, footer, mouse, hints);
         let width = available.width.min(35);
         let height = available.height.min(items.len() as u16 + 2);
         let popup = Rect::new(
@@ -532,6 +536,35 @@ fn small_clone_and_folder_footers_never_bind_a_partial_shortcut() {
     assert!(!picker.contains("↑↓") || picker.contains("↑↓ move"));
 }
 
+#[cfg(test)]
+#[test]
+fn navigation_bar_emphasizes_only_keys_that_have_visible_actions() {
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(42, 1)).unwrap();
+    let mut mouse = Mouse::default();
+    t.draw(|frame| {
+        navigation_footer(
+            frame,
+            frame.area(),
+            &mut mouse,
+            "Esc back  ↑↓ select  ↑ unpushed  Enter files",
+        );
+    })
+    .unwrap();
+    let bar = t.backend().buffer();
+    let key = &bar[(0, 0)];
+    let label = &bar[(4, 0)];
+    assert_ne!(key.fg, label.fg);
+    assert!(key.modifier.contains(Modifier::BOLD));
+    assert!(!label.modifier.contains(Modifier::BOLD));
+    for x in [1, 2, 10, 11] {
+        assert_eq!(bar[(x, 0)].style(), key.style());
+    }
+    assert_eq!(bar[(21, 0)].style(), label.style());
+    assert_eq!(bar[(41, 0)].bg, label.bg);
+    assert!(!format!("{}", t.backend()).contains("Enter"));
+    assert_eq!(mouse.regions.len(), 3);
+}
+
 /// Keep the visible actions and their mouse regions in sync on narrow screens.
 fn navigation_footer(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, mut hints: &'static str) {
     while Line::from(hints).width() > usize::from(footer.width) {
@@ -541,8 +574,20 @@ fn navigation_footer(frame: &mut Frame, footer: Rect, mouse: &mut Mouse, mut hin
         };
         hints = shorter;
     }
+    let first = mouse.regions.len();
     mouse.shortcuts(footer, hints);
-    frame.render_widget(Paragraph::new(hints).bold().black().on_cyan(), footer);
+    frame.render_widget(Paragraph::new(hints).style(BAR), footer);
+    // Use the actual bindings so legends such as “↑ unpushed” stay ordinary text.
+    let buffer = frame.buffer_mut();
+    for (rect, _) in &mouse.regions[first..] {
+        for x in rect.x..rect.right() {
+            let cell = &mut buffer[(x, rect.y)];
+            if cell.symbol() == " " {
+                break;
+            }
+            cell.set_style(Style::new().fg(ACCENT).bold());
+        }
+    }
 }
 
 /// Keep the approval button clear of the previous screen's review action.

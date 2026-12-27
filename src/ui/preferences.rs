@@ -51,8 +51,7 @@ pub(super) fn render_preferences(
         (false, _, false, 27..) => "Esc  a Add  Enter Automatic",
         (false, _, false, _) => "Esc  a Add  Enter",
     };
-    mouse.shortcuts(footer, hints);
-    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
+    navigation_footer(frame, footer, mouse, hints);
     if panel.removing {
         if let Some(model) = current {
             let destination = if model.endpoint.is_empty() {
@@ -192,8 +191,7 @@ fn render_form(
     } else {
         "Esc  Ctrl-S save  Tab next"
     };
-    mouse.shortcuts(footer, hints);
-    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
+    navigation_footer(frame, footer, mouse, hints);
     let title = if form.editing.is_some() {
         " Edit model "
     } else {

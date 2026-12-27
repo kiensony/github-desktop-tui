@@ -21,8 +21,7 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
         ];
         frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), inner);
         let hints = "Esc cancel request • keep draft";
-        mouse.shortcuts(footer, hints);
-        frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
+        navigation_footer(frame, footer, mouse, hints);
         return;
     }
     let Some(chooser) = &app.chooser else { return };
@@ -31,8 +30,7 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
         45.. => "Esc  p Preferences  a Add model  Enter review",
         _ => "Esc  p Prefs  a Add  Enter review",
     };
-    mouse.shortcuts(footer, hints);
-    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
+    navigation_footer(frame, footer, mouse, hints);
     let scope = if !app.partial.is_empty() {
         format!("{} checked • includes selected lines", app.marked.len())
     } else if app.checked {

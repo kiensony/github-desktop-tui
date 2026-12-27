@@ -27,8 +27,7 @@ pub(super) fn render_accounts(
     } else {
         "Esc back  Enter choose  l login  e enterprise  L clone  d sign out  r refresh"
     };
-    mouse.shortcuts(footer, hints);
-    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), footer);
+    navigation_footer(frame, footer, mouse, hints);
     if let Some(change) = &panel.pending {
         if area.height >= 8 {
             confirmation(frame, footer, mouse, "confirm", app.armed);
