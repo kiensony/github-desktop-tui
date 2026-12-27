@@ -74,6 +74,20 @@ impl PaletteSettings {
         serde_json::from_slice(&bytes).map_err(|_| INVALID.into())
     }
 
+    pub fn save(self, path: &Path, previous: &Self) -> Result<(), String> {
+        const WRITE: &str = "Cannot save palette.json. Check configuration directory permissions.";
+        let mut data = serde_json::to_vec_pretty(&self).map_err(|_| WRITE)?;
+        data.push(b'\n');
+        crate::preferences::replace(path, &data, WRITE, || {
+            if &Self::load(path)? != previous {
+                return Err(
+                    "Colors changed in another window. Reopen Preferences and retry.".into(),
+                );
+            }
+            Ok(())
+        })
+    }
+
     /// Colors follow COLOR_LABELS in the editor and the saved custom palette.
     pub fn swatches(self) -> Swatches {
         let colors: [u32; 8] = match self.selected {
@@ -96,6 +110,38 @@ impl PaletteSettings {
             [r, g, b]
         })
     }
+}
+
+#[test]
+fn saving_palettes_retains_custom_colors_and_protects_other_preferences() {
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config/palette.json");
+    let initial = PaletteSettings::default();
+    let custom = PaletteSettings {
+        selected: Palette::Custom,
+        custom: Some([[1, 0, 255]; 8]),
+    };
+    custom.save(&path, &initial).unwrap();
+    assert_eq!(PaletteSettings::load(&path).unwrap(), custom);
+    let models = path.with_file_name("models.json");
+    fs::write(&models, b"{}").unwrap();
+    let paper = PaletteSettings {
+        selected: Palette::Paper,
+        ..custom
+    };
+    paper.save(&path, &custom).unwrap();
+    assert!(
+        initial
+            .save(&path, &custom)
+            .unwrap_err()
+            .contains("changed")
+    );
+    assert_eq!(PaletteSettings::load(&path).unwrap(), paper);
+    fs::write(&path, b"broken").unwrap();
+    assert!(initial.save(&path, &paper).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"broken");
+    assert_eq!(fs::read(&models).unwrap(), b"{}");
 }
 
 #[test]
