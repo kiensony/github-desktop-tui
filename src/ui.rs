@@ -2086,6 +2086,30 @@ fn commit_height_preserves_space_for_files_and_recovers_after_a_short_window() {
 
 #[cfg(test)]
 #[test]
+fn commit_heading_leaves_the_end_of_the_border_free_for_resizing() {
+    use crossterm::event::KeyCode::Char;
+    let app = App::default();
+    for branch in ["main", "a branch label wider than the sidebar"] {
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(27, 6)).unwrap();
+        t.draw(|f| commit_panel(f, f.area(), &app, branch, &mut mouse))
+            .unwrap();
+        let opens_editor = |x| {
+            mouse.regions.iter().any(|(rect, hit)| {
+                *hit == Target::Key(Char('c')) && rect.contains(Position::new(x, 0))
+            })
+        };
+        assert!(opens_editor(6));
+        assert!(!opens_editor(24));
+        assert_eq!(t.backend().buffer()[(24, 0)].symbol(), "─");
+        if branch == "main" {
+            assert!(!opens_editor(18));
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn commit_panel_uses_extra_rows_for_the_draft_and_keeps_actions_at_the_bottom() {
     use crate::app::DraftField::{Description, Summary};
     use crossterm::event::KeyCode::Char;
@@ -2142,9 +2166,9 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         .as_ref()
         .is_some_and(|s| matches!(s.branch, Branch::Detached(_)));
     let title = if detached {
-        " Switch to a branch first ".into()
+        Line::from(" Switch to a branch ")
     } else {
-        format!(" Commit to {} ", safe(branch))
+        Line::from(format!(" Commit to {} ", safe(branch)))
     };
     let mode = if !app.partial.is_empty() {
         Line::from(vec![
@@ -2175,10 +2199,9 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         " g ".black().on_cyan().bold(),
         " AI draft".into(),
     ]);
-    let block = Block::bordered()
-        .title(title)
-        .border_style(Style::new().dark_gray());
+    let block = Block::bordered().border_style(Style::new().dark_gray());
     let inside = block.inner(area);
+    let title_width = title.width().min(usize::from(inside.width - 3)) as u16;
     let mut bind = |y: u16, start: usize, end: usize, key| {
         let end = end.min(usize::from(inside.width));
         if start < end {
@@ -2186,7 +2209,7 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
             mouse.regions.push((rect, Target::Key(Char(key))));
         }
     };
-    bind(0, 0, inside.width.into(), if detached { 'b' } else { 'c' });
+    bind(0, 0, title_width.into(), if detached { 'b' } else { 'c' });
     bind(
         1,
         mode.spans[0].width(),
@@ -2199,6 +2222,7 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
     bind(actions_row, ai_start, actions.width(), 'g');
     // In the most compact layout the actions share the bottom border.
     frame.render_widget(block, area);
+    frame.render_widget(title, Rect::new(inside.x, area.y, title_width, 1));
     frame.render_widget(
         mode,
         Rect {
