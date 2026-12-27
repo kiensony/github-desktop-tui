@@ -1,4 +1,4 @@
-# 2026-12-27 · GitHub Desktop TUI handoff
+# 2026-12-28 · GitHub Desktop TUI handoff
 
 ## Current state
 
@@ -28,9 +28,11 @@ implementations. Hosted verification is still pending.
   clears the focused field, Esc keeps the draft and Ctrl-S reviews it.
   The optional description follows a blank line in a new Git message.
 - Press **z** or click the switch under a patch to change between the
-  default **Git diff** and **Color**. Color fills additions with green and
-  removals with red in Changes, History and commit review. The setting
-  lasts for the session. Plain appearance disables the color switch.
+  default **Git diff** and **Color**. Color keeps syntax colors consistent
+  across green additions, red removals and charcoal context in Changes,
+  History and commit review. In Changes the line numbers of checked edits
+  have a blue background. The setting lasts for the session. Plain
+  appearance disables the color switch.
 - To [commit part of a file](README.md#commit-part-of-a-file), click the
   checkboxes beside +, - or @@. **x** checks the first changed line at or
   below the top of the diff and **X** checks its hunk. Both also uncheck.
@@ -114,16 +116,30 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
-The [palette and UI changes](#palette-and-ui-changes) follow `295187d` locally.
+The [Color mode changes](#color-mode-changes) follow `549da36` locally.
+The local tracking ref for `origin/main` is at `561ffab`, which includes
+the [palette and UI changes](#palette-and-ui-changes).
 The [commit panel resizing changes](#commit-panel-resizing-changes) follow `ae57cc3`.
 The [commit editor changes](#commit-editor-changes) follow `4c5610e`.
 The [diff and partial commit changes](#diff-and-partial-commit-changes)
-follow `779c91d` on main. These, the [History changes](#history-commits),
-the [clone changes](#clone-commits) and the [startup changes](#startup-commits)
-are local. Future pushes require a new explicit request.
+follow `779c91d` on main. The [History changes](#history-commits),
+[clone changes](#clone-commits) and [startup changes](#startup-commits)
+are also included in `561ffab`. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
+- On 2026-12-28, all 264 Rust tests (194 library, 1 binary, 2 CLI and 67
+  repository) passed in debug and release. Formatting, Clippy with warnings
+  denied, debug and locked offline release builds, local Markdown links
+  and whitespace checks passed. The terminal suite passed with regular and
+  7-byte reads in debug and regular reads in release. One earlier debug run
+  timed out on startup. Subsequent full runs passed.
+- Release tmux checks used a synthetic TypeScript patch at 128×26 and
+  34×10 with Slate, Paper and plain appearance. They covered both diff
+  styles, checkboxes, unified and split views, History, cancelling commit
+  review, panning and resizing. HEAD, branch, index and file checksums
+  stayed unchanged. Renderer tests cover wrapped comments, escaped
+  controls, Unicode, tabs and split selection.
 - On 2026-12-27, all 258 Rust tests (188 library, 1 binary, 2 CLI and 67
   repository) passed in debug and release with Rust 1.97.1 and Git 2.53.0.
   Formatting, Clippy with warnings denied, the debug build, locked offline
@@ -244,9 +260,11 @@ are local. Future pushes require a new explicit request.
   checks](TECHSTACK.md#development-checks) on a second Unix terminal,
   including Shift-Tab, a pasted multiline message and a divider drag
   before and after narrowing the window.
-- Git diff remains the startup default. Whether to persist the style across
-  launches is open. Repeat the [partial commit and color checks](TECHSTACK.md#development-checks)
-  on a second Unix terminal, including plain appearance and a narrow split.
+- Git diff remains the startup default. [Code colors](src/ui/code.rs) use
+  a line-based highlighter. It does not track multiline syntax between
+  patch rows. Whether to persist the style across launches is open. Repeat
+  the [partial commit and color checks](TECHSTACK.md#development-checks)
+  in another Unix terminal, including a checked replacement and a narrow split.
 - History loads the log synchronously in 500-commit pages. Older pages
   currently open by command from Changes. Whether to add page controls
   inside History remains open. The next platform check is to repeat the
@@ -278,6 +296,16 @@ are local. Future pushes require a new explicit request.
   input and a multi-step operation can stop after earlier steps succeeded.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
+
+## Color mode changes
+
+```text
+3f7b408 feat(ui): keep code text consistent across diff backgrounds in Color mode
+bfb775a feat(ui): highlight source syntax independently of diff signs in Color mode
+63eb250 fix(ui): preserve syntax colors through wrapping and scrolling in diff reviews
+36a785a feat(ui): mark checked edits with a blue line number gutter in Color mode
+f7c5caf test(ui): verify syntax colors and escaped patch content in Color mode
+```
 
 ## Palette and UI changes
 
