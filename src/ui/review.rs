@@ -11,8 +11,8 @@ fn review_color_follows_wrapped_and_scrolled_diff_rows_only() {
         root: "/tmp/example".into(),
         status: parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap(),
         body: format!(
-            "+draft\ndiff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+{}\n same",
-            "a".repeat(65)
+            "+draft\ndiff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n-const n = \"old\"\n+const n = \"new\" // {}\n const n = \"same\"\n\\ No newline at end of file\nWARNING",
+            "a".repeat(39)
         ),
         steps: vec![],
         guard: vec![],
@@ -27,12 +27,28 @@ fn review_color_follows_wrapped_and_scrolled_diff_rows_only() {
     for y in [10, 11] {
         assert_eq!(cells[(46, y)].bg, ADDED.bg.unwrap());
     }
-    assert_eq!(cells[(46, 12)].bg, Color::Reset);
+    assert_eq!(cells[(46, 12)].bg, CODE.bg.unwrap());
+    assert_eq!(cells[(1, 13)].bg, Color::Reset);
+    assert_eq!(cells[(1, 14)].fg, Color::Red);
+    for x in [2, 8, 12] {
+        assert_eq!(cells[(x, 9)].fg, cells[(x, 10)].fg);
+        assert_eq!(cells[(x, 9)].fg, cells[(x, 12)].fg);
+    }
+    assert_ne!(cells[(2, 10)].fg, cells[(8, 10)].fg);
+    assert_ne!(cells[(12, 10)].fg, cells[(8, 10)].fg);
+    let comment = cells[(18, 10)].fg;
+    assert_ne!(comment, cells[(8, 10)].fg);
+    assert_eq!(cells[(1, 11)].fg, comment);
     app.page = 6;
     app.review_pan = 32;
     t.draw(|f| render(f, &app)).unwrap();
     assert_eq!(t.backend().buffer()[(46, 4)].bg, ADDED.bg.unwrap());
-    assert_eq!(t.backend().buffer()[(46, 5)].bg, Color::Reset);
+    assert_eq!(t.backend().buffer()[(1, 4)].fg, comment);
+    assert_eq!(t.backend().buffer()[(46, 5)].bg, CODE.bg.unwrap());
+    app.diff_style = DiffStyle::Git;
+    t.draw(|f| render(f, &app)).unwrap();
+    assert_eq!(t.backend().buffer()[(1, 4)].fg, Color::Green);
+    assert_eq!(t.backend().buffer()[(1, 4)].bg, Color::Reset);
 }
 
 pub(super) fn render_review(
@@ -78,12 +94,19 @@ pub(super) fn render_review(
         .skip(app.page)
         .take(body.height.into())
         .map(|(s, highlight)| {
+            if highlight && s.starts_with(['+', '-', ' ']) {
+                let (sign, source) = s.split_at(1);
+                let style = match sign {
+                    "+" => ADDED,
+                    "-" => REMOVED,
+                    _ => CODE,
+                };
+                let mut line = Line::from(sign.bold());
+                line.extend(code::spans(source, 0, source.len(), app.tab_width));
+                return line.style(style);
+            }
             let line = Line::from(safe(s));
-            if highlight && s.starts_with('+') {
-                line.style(ADDED)
-            } else if highlight && s.starts_with('-') {
-                line.style(REMOVED)
-            } else if s.starts_with('+') {
+            if s.starts_with('+') {
                 line.green()
             } else if s.starts_with('-') || s.starts_with("WARNING") {
                 line.red()
@@ -98,7 +121,6 @@ pub(super) fn render_review(
         "Review"
     };
     let repos = review.steps.is_empty() && review.title.split_whitespace().next() == Some("repos");
-    let mut bands = Vec::new();
     if repos || (color && in_patch) {
         let inner = body.inner(Margin::new(1, 1));
         let mut y = inner.y;
@@ -119,8 +141,9 @@ pub(super) fn render_review(
                 mouse
                     .regions
                     .push((rect, Target::ReviewRow(app.page + offset)));
-            } else if line.style.bg.is_some() {
-                bands.push((rect, line.style));
+            } else if let Some(bg) = line.style.bg {
+                // Fill the full wrapped row before Paragraph paints the syntax.
+                frame.buffer_mut().set_style(rect, Style::new().bg(bg));
             }
             y += height;
         }
@@ -140,9 +163,6 @@ pub(super) fn render_review(
         ),
         body,
     );
-    for (area, style) in bands {
-        frame.buffer_mut().set_style(area, style);
-    }
     if body.height >= 2
         && matches!(
             review.title.split_whitespace().next(),

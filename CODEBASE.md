@@ -108,7 +108,9 @@ separate scroll positions.
 independently of layout. Color draws code on charcoal, green or red according
 to the hunk line. Syntax colors depend only on the source text. The renderer
 scans from the start of each displayed line so panning preserves colors
-inside strings and comments. Plain appearance keeps the signs and checkboxes.
+inside strings and comments. Reviews fill the full width of wrapped rows
+before drawing the same syntax colors. Plain appearance keeps the signs
+and checkboxes.
 
 `render_with_mouse` records clickable rectangles as it draws each frame.
 The last matching rectangle wins. Menus and prompts block the controls

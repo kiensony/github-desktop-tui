@@ -176,9 +176,9 @@ and inspect its state. Earlier steps can remain applied. Never retry blindly.
 ## Patch tools and local suggestions
 
 - Press z in Changes, History or commit review to switch between Git diff and Color.
-  Git diff uses colored text. Color fills added lines with a green background
-  and removed lines with red. Both keep the + and - signs. Plain appearance
-  disables color backgrounds.
+  Git diff uses colored text by default. Color keeps syntax colors consistent
+  on green additions, red removals and charcoal context lines. Both keep the
+  + and - signs. Plain appearance disables color backgrounds.
 - f searches the patch. n and N cycle matches. Left and Right pan horizontally.
 - v toggles paired lines on wide screens. t cycles tab width. w ignores space.
 - e expands context. Turn off e and w before applying a hunk or line.
