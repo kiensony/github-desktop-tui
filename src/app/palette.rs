@@ -69,6 +69,34 @@ impl PaletteEditor {
     }
 }
 
+impl super::ModelPreferences {
+    /// Commit the current value to the preview before changing focus.
+    pub fn focus_color(&mut self, field: Option<usize>) -> bool {
+        let Some(editor) = &mut self.palette else {
+            return false;
+        };
+        if field.is_some_and(|i| i >= COLOR_LABELS.len()) {
+            return false;
+        }
+        if field == editor.field {
+            return true;
+        }
+        match editor.preview() {
+            Ok(colors) => {
+                editor.draft = colors;
+                editor.hex.clear();
+                editor.field = field;
+                self.notice.clear();
+                true
+            }
+            Err(message) => {
+                self.notice = message.into();
+                false
+            }
+        }
+    }
+}
+
 #[test]
 fn previewing_a_hex_color_copies_the_preset_without_changing_the_draft() {
     let mut editor = PaletteEditor {

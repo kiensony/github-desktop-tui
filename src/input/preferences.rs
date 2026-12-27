@@ -160,6 +160,35 @@ impl ModelPreferences {
 }
 
 #[test]
+fn palette_field_changes_keep_partial_input_and_only_update_the_preview() {
+    use crate::app::palette::Palette;
+    let mut panel = ModelPreferences {
+        palette: Some(Default::default()),
+        ..Default::default()
+    };
+    assert!(panel.focus_color(Some(0)));
+    assert_eq!(panel.palette.as_ref().unwrap().field, Some(0));
+    panel.insert("6");
+    assert!(!panel.focus_color(Some(4)));
+    assert!(panel.notice.contains("six"));
+    let editor = panel.palette.as_ref().unwrap();
+    assert_eq!(editor.field, Some(0));
+    assert_eq!(editor.hex, "6");
+    panel.insert("#6155bb");
+    assert!(panel.focus_color(Some(0)));
+    assert!(!panel.focus_color(Some(98)));
+    assert_eq!(panel.palette.as_ref().unwrap().hex, "6155BB");
+    assert!(panel.focus_color(Some(4)));
+    let editor = panel.palette.as_ref().unwrap();
+    assert_eq!(editor.field, Some(4));
+    assert!(editor.hex.is_empty() && panel.notice.is_empty());
+    assert_eq!(editor.draft.selected, Palette::Custom);
+    assert_eq!(editor.draft.swatches()[0], [97, 85, 187]);
+    assert!(panel.focus_color(None));
+    assert_eq!(panel.palette.as_ref().unwrap().field, None);
+}
+
+#[test]
 fn palette_input_replaces_with_a_pasted_color_and_rejects_invalid_pastes_as_a_unit() {
     use crate::{app::palette::PaletteEditor, input::paste};
     let mut app = App::default();
