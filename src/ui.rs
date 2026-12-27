@@ -410,75 +410,89 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         }
     }
     frame.render_widget(Paragraph::new(Line::from(tabs)).style(base), bar);
-    if let Some(hover) = mouse.hover {
-        frame
-            .buffer_mut()
-            .set_style(hover, Style::new().underlined());
+    let mut hover = mouse.hover;
+    if let Some(menu) = &app.menu
+        && let Some((title, items)) = MENUS.get(menu.column)
+    {
+        let [available, footer] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(content);
+        let hints = if app.notice.is_empty() {
+            "Esc close  ←→ menu  ↑↓ choose  Enter select"
+        } else {
+            "Esc close  Open a repository first"
+        };
+        frame.render_widget(ratatui::widgets::Clear, footer);
+        frame.render_widget(Paragraph::new(hints).style(focus), footer);
+        mouse.shortcuts(footer, hints);
+        let width = available.width.min(35);
+        let height = available.height.min(items.len() as u16 + 2);
+        let popup = Rect::new(
+            available.x + start.min(available.width.saturating_sub(width)),
+            available.y,
+            width,
+            height,
+        );
+        frame.render_widget(ratatui::widgets::Clear, popup);
+        let mut inside = popup;
+        if height >= 3 {
+            let block = Block::bordered()
+                .style(base)
+                .border_style(Style::new().cyan())
+                .title(format!(" {title} "));
+            inside = block.inner(popup);
+            frame.render_widget(block, popup);
+        }
+        let offset = menu
+            .row
+            .saturating_sub(usize::from(inside.height.saturating_sub(1)));
+        let lines: Vec<_> = items
+            .iter()
+            .enumerate()
+            .skip(offset)
+            .take(inside.height as usize)
+            .map(|(i, (label, hint, action))| {
+                let row = Rect::new(inside.x, inside.y + (i - offset) as u16, inside.width, 1);
+                mouse.regions.push((row, Target::MenuItem(i)));
+                let selected = menu.row == i;
+                let enabled = app.status.is_some() || matches!(action, MenuAction::Global(_));
+                let label = format!("{} {label}", if selected { "›" } else { " " });
+                let rest =
+                    usize::from(inside.width).saturating_sub(Line::from(label.as_str()).width());
+                let key = if rest > hint.len() { *hint } else { "" };
+                let style = if selected {
+                    focus
+                } else if enabled {
+                    base
+                } else {
+                    base.dark_gray()
+                };
+                if !enabled && hover == Some(row) {
+                    hover = None;
+                }
+                Line::from(format!("{label}{key:>rest$}")).style(style)
+            })
+            .collect();
+        frame.render_widget(Paragraph::new(lines).style(base), inside);
     }
-    let Some(menu) = &app.menu else { return };
-    let Some((title, items)) = MENUS.get(menu.column) else {
-        return;
-    };
-    let [available, footer] =
-        Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(content);
-    let hints = if app.notice.is_empty() {
-        "Esc close  ←→ menu  ↑↓ choose  Enter select"
-    } else {
-        "Esc close  Open a repository first"
-    };
-    frame.render_widget(ratatui::widgets::Clear, footer);
-    frame.render_widget(Paragraph::new(hints).style(focus), footer);
-    mouse.shortcuts(footer, hints);
-    let width = available.width.min(35);
-    let height = available.height.min(items.len() as u16 + 2);
-    let popup = Rect::new(
-        available.x + start.min(available.width.saturating_sub(width)),
-        available.y,
-        width,
-        height,
-    );
-    frame.render_widget(ratatui::widgets::Clear, popup);
-    let mut inside = popup;
-    if height >= 3 {
-        let block = Block::bordered()
-            .style(base)
-            .border_style(Style::new().cyan())
-            .title(format!(" {title} "));
-        inside = block.inner(popup);
-        frame.render_widget(block, popup);
+
+    // Paint once, after the dropdown and its shortcuts have covered the content.
+    if let Some(rect) = hover {
+        let style = if mouse.regions.contains(&(rect, Target::Control('y'))) {
+            // Keep the warning background and reserve reverse video for a press.
+            if app.plain {
+                Style::new().italic()
+            } else {
+                Style::new().fg(Color::Rgb(88, 46, 0))
+            }
+        } else if app.plain {
+            Style::new().reversed()
+        } else {
+            Style::new()
+                .fg(Color::Rgb(240, 246, 252))
+                .bg(Color::Rgb(46, 69, 97))
+        };
+        frame.buffer_mut().set_style(rect, style);
     }
-    let offset = menu
-        .row
-        .saturating_sub(usize::from(inside.height.saturating_sub(1)));
-    let lines: Vec<_> = items
-        .iter()
-        .enumerate()
-        .skip(offset)
-        .take(inside.height as usize)
-        .map(|(i, (label, hint, action))| {
-            let row = Rect::new(inside.x, inside.y + (i - offset) as u16, inside.width, 1);
-            mouse.regions.push((row, Target::MenuItem(i)));
-            let selected = menu.row == i;
-            let enabled = app.status.is_some() || matches!(action, MenuAction::Global(_));
-            let label = format!("{} {label}", if selected { "›" } else { " " });
-            let rest = usize::from(inside.width).saturating_sub(Line::from(label.as_str()).width());
-            let key = if rest > hint.len() { *hint } else { "" };
-            let style = if selected {
-                focus
-            } else if enabled {
-                base
-            } else {
-                base.dark_gray()
-            };
-            let style = if enabled && mouse.hover == Some(row) {
-                style.underlined()
-            } else {
-                style
-            };
-            Line::from(format!("{label}{key:>rest$}")).style(style)
-        })
-        .collect();
-    frame.render_widget(Paragraph::new(lines).style(base), inside);
 }
 
 #[cfg(test)]

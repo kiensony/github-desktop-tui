@@ -67,6 +67,11 @@ from Changes. See the [history commands](COMMANDS.md#history-and-branches).
 
 ### Mouse and pane sizes
 
+Hover over a control to see its clickable area. A soft blue highlight
+follows the pointer without underlining text or changing the selection.
+Plain mode uses reverse video. Confirmation buttons keep their warning
+style until pressed.
+
 Click a filename to preview its patch. Click its checkbox to include the
 full working file, or the checkbox beside **Files** to toggle visible
 files. Scroll the pane under the pointer. Click the repository name to

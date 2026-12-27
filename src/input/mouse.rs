@@ -436,7 +436,7 @@ mod tests {
     use super::*;
     use crate::{app::Action, git::status::parse_status, ui::render_with_mouse};
     use MouseEventKind::*;
-    use ratatui::{Terminal, backend::TestBackend};
+    use ratatui::{Terminal, backend::TestBackend, style::Modifier};
 
     fn send(
         app: &mut App,
@@ -697,16 +697,23 @@ mod tests {
         assert!(app.menu.is_none());
         let mut t = Terminal::new(TestBackend::new(100, 18)).unwrap();
         t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
-        assert!(
-            t.backend().buffer()[(2, 0)]
-                .modifier
-                .contains(ratatui::style::Modifier::UNDERLINED)
-        );
+        let bar = t.backend().buffer();
+        assert!(!bar[(2, 0)].modifier.contains(Modifier::UNDERLINED));
+        assert_ne!(bar[(2, 0)].bg, bar[(7, 0)].bg);
+        let highlight = bar[(2, 0)].bg;
         assert!(matches!(
             send(&mut app, &mut mouse, Moved, 3, 5),
             Response::Redraw
         ));
         assert!(app.marked.is_empty() && app.selected == 0);
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let files = t.backend().buffer();
+        assert_eq!(files[(2, 0)].bg, files[(7, 0)].bg);
+        for x in 2..=4 {
+            assert_eq!(files[(x, 5)].bg, highlight);
+            assert!(!files[(x, 5)].modifier.contains(Modifier::UNDERLINED));
+        }
+        assert_ne!(files[(5, 5)].bg, highlight);
         assert!(matches!(
             send(&mut app, &mut mouse, Moved, 54, 5),
             Response::Redraw
@@ -720,6 +727,84 @@ mod tests {
         send(&mut app, &mut mouse, Moved, 72, 4);
         send(&mut app, &mut mouse, Drag(MouseButton::Left), 73, 5);
         assert_eq!(app.sidebar, None);
+    }
+
+    #[test]
+    fn menu_hover_keeps_keyboard_selection_and_disabled_items_distinct() {
+        let mut app = App::default();
+        app.menu = Some(Default::default());
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(TestBackend::new(100, 18)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let before = t.backend().buffer().clone();
+        // File menu on Welcome. Open has focus, Clone is enabled and Recent is disabled.
+        for (x, y) in [(4, 3), (4, 4), (2, 17)] {
+            send(&mut app, &mut mouse, Moved, x, y);
+            t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+            let after = t.backend().buffer();
+            assert_eq!(after[(4, 2)], before[(4, 2)]);
+            assert_eq!(after[(4, 4)], before[(4, 4)]);
+            if y != 4 {
+                let cell = &after[(x, y)];
+                assert!(!cell.modifier.contains(Modifier::UNDERLINED));
+                assert_ne!(cell.bg, before[(x, y)].bg);
+                assert_ne!(cell.bg, after[(4, 2)].bg);
+            }
+        }
+        assert_eq!(app.menu.as_ref().unwrap().row, 0);
+    }
+
+    #[test]
+    fn plain_hover_uses_reverse_video_without_underlining() {
+        let mut app = App::default();
+        app.plain = true;
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(TestBackend::new(100, 18)).unwrap();
+        for (x, y) in [(2, 0), (4, 3)] {
+            send(&mut app, &mut mouse, Moved, x, y);
+            t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+            let modifiers = t.backend().buffer()[(x, y)].modifier;
+            assert!(!modifiers.contains(Modifier::UNDERLINED));
+            assert!(modifiers.contains(Modifier::REVERSED));
+            app.menu = Some(Default::default());
+        }
+    }
+
+    #[test]
+    fn confirmation_hover_keeps_the_warning_distinct_from_a_press() {
+        use crate::workflow::{Review, Step};
+        let mut app = App::default();
+        app.review = Some(Review {
+            root: "/work".into(),
+            status: parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap(),
+            title: "ignore".into(),
+            body: "Ignore a generated path".into(),
+            steps: vec![Step::Ignore("build/".into())],
+            guard: vec![],
+        });
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(TestBackend::new(100, 18)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let warning = t.backend().buffer()[(95, 17)].clone();
+        send(&mut app, &mut mouse, Moved, 95, 17);
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let hover = &t.backend().buffer()[(95, 17)];
+        assert!(
+            !hover
+                .modifier
+                .intersects(Modifier::UNDERLINED | Modifier::REVERSED)
+        );
+        assert_eq!(hover.bg, warning.bg);
+        assert_ne!(hover.fg, warning.fg);
+        assert!(mouse.pressed.is_none());
+        send(&mut app, &mut mouse, Down(MouseButton::Left), 95, 17);
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        assert!(
+            t.backend().buffer()[(95, 17)]
+                .modifier
+                .contains(Modifier::REVERSED)
+        );
+        assert!(app.review.is_some());
     }
 
     #[test]
