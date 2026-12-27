@@ -36,6 +36,12 @@ pub(super) fn apply(buffer: &mut Buffer, palette: PaletteSettings, plain: bool) 
     }
 }
 
+/// A control shows its active value with the selection color. The other
+/// options use the toolbar color and the same accent as keyboard shortcuts.
+pub(super) fn control(active: bool) -> Style {
+    if active { SELECTED } else { BAR.fg(ACCENT) }
+}
+
 /// Keep keyboard selection as wide as the mouse target, even for short names.
 pub(super) fn selected_row(mut line: Line<'_>, width: u16) -> Line<'_> {
     let padding = usize::from(width).saturating_sub(line.width());

@@ -393,7 +393,7 @@ fn render_destination(
     ])
     .areas(parent);
     frame.render_widget(Line::from("Parent folder").bold(), heading);
-    frame.render_widget(Line::from(button).black().on_green().bold(), browse);
+    frame.render_widget(Line::from(button).style(control(false).bold()), browse);
     mouse.regions.push((browse, Target::Key(Tab)));
     let base = Line::from(safe(&panel.base.to_string_lossy()));
     let offset = pan(&base);
@@ -404,14 +404,9 @@ fn render_destination(
     }
     frame.render_widget(prompt, label);
     let dest = if panel.replace_destination {
-        Line::from(safe(&panel.destination))
-            .black()
-            .on_cyan()
-            .bold()
+        Line::from(safe(&panel.destination)).style(control(true))
     } else {
-        Line::from(format!("{}▏", safe(&panel.destination)))
-            .cyan()
-            .bold()
+        Line::from(format!("{}▏", safe(&panel.destination))).style(control(false).bold())
     };
     let offset = pan(&dest);
     frame.render_widget(Paragraph::new(dest).scroll((0, offset)), field);

@@ -146,7 +146,7 @@ pub(super) fn render_preferences(
             ..primary
         };
         mouse.shortcuts(button, action);
-        frame.render_widget(Paragraph::new(action).black().on_green().bold(), button);
+        frame.render_widget(Paragraph::new(action).style(control(true)), button);
     }
     let hints = match (panel.removing, large, current.is_some(), area.width) {
         (true, false, ..) => "Esc cancel  enlarge terminal",
@@ -201,7 +201,7 @@ pub(super) fn render_preferences(
             height: 1,
             ..header
         };
-        frame.render_widget(Paragraph::new(action).black().on_green().bold(), button);
+        frame.render_widget(Paragraph::new(action).style(control(true)), button);
         mouse
             .regions
             .push((button, Target::Key(crossterm::event::KeyCode::Char('a'))));
@@ -385,11 +385,7 @@ fn render_form(
         } else {
             0
         };
-        let style = if active {
-            Style::new().black().on_cyan()
-        } else {
-            Style::new().white().on_dark_gray()
-        };
+        let style = control(active);
         let text = if value.is_empty() {
             Line::from(example).italic().dim()
         } else {

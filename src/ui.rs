@@ -651,15 +651,16 @@ fn render_header(
     } else {
         ""
     };
-    let repository = format!(" {name}{dropdown} ").black().on_green().bold();
+    frame.buffer_mut().set_style(top, SURFACE);
+    let repository = Span::styled(format!(" {name}{dropdown} "), control(false).bold());
     let reference = format!("  {}{dropdown}", safe(&branch)).bold();
     let count = match mode {
         Header::History(Some(oid)) => format!("  •  {:.8}", safe(oid)),
         Header::History(None) => String::new(),
         _ => format!("  •  {} changed", status.files.len()),
     }
-    .bold();
-    let path = Line::from(format!(" {}", safe(&root.to_string_lossy()))).dark_gray();
+    .fg(MUTED);
+    let path = Line::from(format!(" {}", safe(&root.to_string_lossy()))).fg(MUTED);
     let mut path_area = Rect::new(
         top.x,
         top.y.saturating_add(1),
@@ -690,15 +691,15 @@ fn render_header(
                 width: if width < 18 { width } else { columns },
                 ..path_area
             };
-            let style = if switch {
+            if switch {
                 mouse
                     .regions
                     .push((region, Target::Key(crossterm::event::KeyCode::Char('h'))));
-                Style::new().cyan().on_dark_gray()
-            } else {
-                Style::new().black().on_cyan().bold()
-            };
-            frame.render_widget(Paragraph::new(label).centered().style(style), region);
+            }
+            frame.render_widget(
+                Paragraph::new(label).centered().style(control(!switch)),
+                region,
+            );
             path_area.x = region.right();
             path_area.width -= region.width;
         }
@@ -725,7 +726,7 @@ fn render_header(
             repository,
             reference,
             count,
-            format!("  {}", safe(&status.tracking)).cyan(),
+            format!("  {}", safe(&status.tracking)).fg(ACCENT),
         ]),
         top,
     );
@@ -756,13 +757,10 @@ fn prompt(frame: &mut Frame, content: Rect, mouse: &mut Mouse, prefix: &str, val
     frame.render_widget(
         Paragraph::new(label)
             .scroll((0, offset as u16))
-            .black()
-            .on_cyan()
-            .bold(),
+            .style(control(true)),
         field,
     );
-    mouse.shortcuts(actions, hints);
-    frame.render_widget(Paragraph::new(hints).white().on_dark_gray().bold(), actions);
+    navigation_footer(frame, actions, mouse, hints);
 }
 
 /// Place the mode switch on the free end of the patch's bottom border.
@@ -788,13 +786,10 @@ fn diff_switch(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     let mut x = area.right() - width;
     for &(label, selected) in labels {
         let cell = Rect::new(x, area.bottom() - 1, label.len() as u16, 1);
-        let style = if selected {
-            Style::new().black().on_cyan().bold()
-        } else {
+        if !selected {
             mouse.regions.push((cell, Target::Key(Char('z'))));
-            Style::new().cyan().on_dark_gray()
-        };
-        frame.render_widget(Span::styled(label, style), cell);
+        }
+        frame.render_widget(Span::styled(label, control(selected)), cell);
         x = cell.right();
     }
 }
@@ -1129,7 +1124,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             if width > 0 && available.width > width + reserve {
                 let buttons = Rect { width, ..available };
                 mouse.shortcuts(buttons, actions);
-                frame.render_widget(Span::raw(actions).cyan().bold(), buttons);
+                frame.render_widget(Span::styled(actions, control(false).bold()), buttons);
                 available.x += width + 1;
                 available.width -= width + 1;
             }
@@ -1166,12 +1161,11 @@ fn divider(frame: &mut Frame, mouse: &mut Mouse, bounds: Rect, size: u16, kind: 
             "◀▶",
         )
     };
-    if mouse.drag.is_some_and(|d| d.kind == kind) || mouse.hover == Some(seam) {
-        frame
-            .buffer_mut()
-            .set_style(seam, Style::new().black().on_cyan().bold());
+    let dragging = mouse.drag.is_some_and(|d| d.kind == kind);
+    if dragging {
+        frame.buffer_mut().set_style(seam, control(true));
     }
-    frame.render_widget(Paragraph::new(arrows).black().on_cyan().bold(), grip);
+    frame.render_widget(Paragraph::new(arrows).style(control(dragging).bold()), grip);
 }
 
 #[cfg(test)]
@@ -1449,6 +1443,45 @@ fn short_changes_view_keeps_a_visible_history_shortcut_without_the_header() {
             .any(|(area, target)| area.contains((10, 5).into())
                 && *target == Target::Key(crossterm::event::KeyCode::Char('h')))
     );
+}
+#[cfg(test)]
+#[test]
+fn active_tabs_and_toggle_buttons_use_the_same_palette_and_soft_hover() {
+    use crate::{app::palette::Palette, git::status::parse_status};
+    use crossterm::event::KeyCode;
+    let mut app = App::default();
+    app.root = "/tmp/garden".into();
+    app.status = Some(parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.palette.selected = Palette::Forest;
+    let [panel, bar, _, muted, accent, selection, hover, _] =
+        app.palette.swatches().map(Color::from);
+    let mut mouse = Mouse::default();
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
+    t.draw(|frame| render_with_mouse(frame, &app, &mut mouse))
+        .unwrap();
+    let cells = t.backend().buffer();
+    assert_eq!(cells[(2, 1)].fg, accent);
+    assert_eq!(cells[(109, 1)].bg, panel);
+    assert_eq!(cells[(42, 2)].fg, muted);
+    assert_eq!(cells[(2, 2)].bg, selection);
+    let targets = ['h', 'z'].map(|key| {
+        mouse
+            .regions
+            .iter()
+            .find(|(_, t)| *t == Target::Key(KeyCode::Char(key)))
+            .unwrap()
+            .0
+    });
+    for rect in targets {
+        let cell = &cells[(rect.x, rect.y)];
+        assert_eq!((cell.fg, cell.bg), (accent, bar));
+    }
+    mouse.hover = Some(targets[0]);
+    t.draw(|frame| render_with_mouse(frame, &app, &mut mouse))
+        .unwrap();
+    let cells = t.backend().buffer();
+    assert_eq!(cells[(targets[0].x, 2)].bg, hover);
+    assert_eq!(cells[(2, 2)].bg, selection);
 }
 #[cfg(test)]
 #[test]
