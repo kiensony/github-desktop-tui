@@ -21,7 +21,9 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [AI worker](src/ai.rs) | Model detection, provider requests, output validation and cancellation |
 | [Saved models](src/ai/models.rs) and [Chat Completions](src/ai/chat.rs) | Validate destinations, persist preferences and send reviewed requests through curl |
 | [Model preferences](src/app/models.rs) | Add, edit, remove and select a default across repositories |
-| [Preference keys](src/input/preferences.rs) and [form](src/ui/preferences.rs) | List, editable fields, paste, mouse targets and removal confirmation |
+| [Color palettes](src/app/palette.rs) and [editor](src/ui/palette.rs) | Presets, live preview, hex input and custom swatches |
+| [Preference files](src/preferences.rs) | Shared directory lock, stale edit check and private atomic replacement |
+| [Preference keys](src/input/preferences.rs) and [tabs](src/ui/preferences.rs) | Model and palette navigation, editing, paste, mouse targets and removal confirmation |
 | [src/input.rs](src/input.rs) | Terminal capture, keyboard bindings, divider shortcuts and modal focus |
 | [Mouse](src/input/mouse.rs) | Clicks, hover, drag, scrolling, caret placement and confirmation presses |
 | [Menu](src/input/menu.rs) and [clone controls](src/input/clone.rs) | Shortcut routing and review transitions |
@@ -113,6 +115,19 @@ focus in place. The shortcut bar emphasizes keys with a visible mouse target.
 Clicks use the same actions as keyboard shortcuts. Approval
 requires pressing and releasing on the same confirmation button.
 Changing the viewport cancels a pending press or drag.
+
+`App::palette` holds the saved colors across worktree switches.
+The [Color palette tab](README.md#choose-a-color-palette) edits a copy.
+A complete hex value changes the preview immediately. Only a successful
+`Workflow::SavePalette` updates the saved choice. Closing the tab drops
+its draft. Model settings use a separate file.
+
+The renderer reserves indexed colors 248–255 for the eight palette roles
+in `COLOR_LABELS` order. After drawing hover, `theme::apply` maps those
+roles to RGB once per frame. It keeps literal image, patch and swatch RGB
+values intact. For text with less than 3:1 contrast on a palette background
+it chooses black or white. Plain mode clears all foreground and background
+colors and uses reverse video for hover.
 
 `App::sidebar_width` and `App::revision_width` clamp session preferences
 to the available columns. The file list starts at 35% and needs 27 columns,

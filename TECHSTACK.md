@@ -29,8 +29,9 @@ transport uses the user's configured Git credentials, separate from gh identity.
   tool handoffs run synchronously.
 - tempfile creates private preview indexes, Copilot workspaces and atomic
   preference replacements. rustix provides Unix file flags and signals
-  worker process groups. serde and serde_json handle model preferences and
-  API payloads. The url crate parses API destinations and clone addresses.
+  worker process groups. serde and serde_json handle color settings, model
+  preferences and API payloads. The url crate parses API destinations and
+  clone addresses.
 - The image crate decodes bounded PNG, JPEG, GIF and WebP thumbnails.
   The base64 crate encodes terminal clipboard requests.
 - TestBackend and the Python 3.11+ standard library support tests.
@@ -69,6 +70,10 @@ transport uses the user's configured Git credentials, separate from gh identity.
   under the XDG configuration directory or `~/.config`. Reads are limited to
   128 KiB. The writer locks the directory and checks for intervening changes
   before replacing the file. Only the key variable name is saved.
+- [Color palettes](README.md#choose-a-color-palette) use a separate
+  `palette.json` in the same directory with the same private write rules.
+  The reader accepts up to 4 KiB from a regular file and rejects symlinks.
+  A missing file selects Slate. An invalid file remains untouched.
 - The last 32 repository paths are stored as NUL-separated Unix paths in a
   mode-0600 file in the XDG state directory. A launch without a path tries
   the first entry. Set `GDT_NO_RECENTS=1` to disable disk history and
@@ -119,11 +124,20 @@ python3 tests/terminal.py
 ```
 
 For manual checks, set `XDG_STATE_HOME` to an empty temporary directory.
+Use a separate empty temporary `XDG_CONFIG_HOME` for preferences.
 Start `cargo run --locked` without a path. From Welcome, press o and open
 a disposable worktree. Quit, restart with the same state directory and
 verify the repository, branch and fresh patch. Try an explicit path to a
 second worktree and check that it opens on the next restart. With
 `GDT_NO_RECENTS=1`, verify that Welcome appears and history stays unchanged.
+
+From Welcome, press p then Tab. Preview Forest, press Esc and verify
+that no palette file appeared. Reopen, select Paper, edit a color with e
+and paste a value such as `#155E75`. Try an incomplete value and Ctrl-S,
+then correct it, save and restart. Check hover, selection, field scrolling
+and cancellation at 110×24 and 34×10. With `NO_COLOR=1` and no repository
+appearance override, check plain hover and the saved hex values. Open two
+instances and verify that the second writer sees a stale save warning.
 
 Press l and check the three [clone sources](COMMANDS.md#clone-repository).
 Use the terminal suite's simulated gh for the account and Enterprise cases.

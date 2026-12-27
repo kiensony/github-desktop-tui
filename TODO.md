@@ -192,6 +192,7 @@ and [check runs][checks].
 - [x] Choose an account per repository independently of the Git author identity.
 - [x] Configure author name, email, default branch name, and repository-specific overrides.
 - [x] Set the preferred editor, shell, appearance, accessibility, and notification options.
+- [x] **TUI** Preview and save a [color palette](README.md#choose-a-color-palette), edit custom colors and highlight hovered controls without underlining.
 - [x] Configure confirmation prompts while keeping destructive actions explicit.
 - [x] Show contextual shortcuts, onboarding help, version information, and sanitized diagnostics.
 

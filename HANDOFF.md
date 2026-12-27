@@ -5,9 +5,19 @@
 The Rust 2024 binary runs on Unix terminals. Launch with `cargo run --locked`
 or `cargo run --locked -- PATH`. See the [README](README.md),
 [command guide](COMMANDS.md) and [project map](CODEBASE.md). The guide also
-opens with `:help` and Enter. All 118 [checklist entries](TODO.md) have
+opens with `:help` and Enter. All 119 [checklist entries](TODO.md) have
 implementations. Hosted verification is still pending.
 
+- **p** then **Tab** opens [Color palette](README.md#choose-a-color-palette).
+  Preview Slate (the default), Forest, Dusk, Paper or Custom with 1–5,
+  arrows or the mouse. Press e to edit any of eight RGB values. Tab and
+  Shift-Tab apply the field and move. Ctrl-S saves. Esc cancels the
+  field or closes Preferences. The user-wide `palette.json` sits beside
+  `models.json`. Plain appearance hides colors while preserving the choice.
+- The UI uses rounded panels, a separate keyboard selection and soft
+  hover highlights without underlines. Plain hover uses reverse video.
+  Diff search can still underline matches. Approval buttons retain their
+  warning background while hovered.
 - Drag **▲▼** between Files and the commit panel in Changes. Press **+**
   to grow the panel or **-** to shrink it by one row. More room shows a
   wrapped summary and additional lines of the description. The default
@@ -104,6 +114,7 @@ implementations. Hosted verification is still pending.
   requires a separate Ctrl-S review and Ctrl-Y. The offline `:suggest`
   command uses names and Git status alone.
 
+The [palette and UI changes](#palette-and-ui-changes) follow `295187d` locally.
 The [commit panel resizing changes](#commit-panel-resizing-changes) follow `ae57cc3`.
 The [commit editor changes](#commit-editor-changes) follow `4c5610e`.
 The [diff and partial commit changes](#diff-and-partial-commit-changes)
@@ -113,10 +124,17 @@ are local. Future pushes require a new explicit request.
 
 ## Verified on Linux
 
-- On 2026-12-27, all 232 Rust tests (163 library, 1 binary, 2 CLI and 66
+- On 2026-12-27, all 258 Rust tests (188 library, 1 binary, 2 CLI and 67
   repository) passed in debug and release with Rust 1.97.1 and Git 2.53.0.
   Formatting, Clippy with warnings denied, the debug build, locked offline
   release build, Markdown link checks and whitespace checks also passed.
+- Terminal scenarios covered selecting a preset with the mouse, invalid
+  input, pasted hex, cancellation, saving, restart, plain mode and a
+  malformed configuration file. The release build passed tmux checks
+  at 110×24 and 34×10 in color and plain mode. Hovering menus, tabs,
+  checkboxes, rows, dividers and shortcuts kept the selection and left
+  the disposable worktree, index and refs unchanged. Two instances
+  detected a stale palette save and reloaded the newer colors on reopen.
 - The terminal suite exercised both edges of the commit divider, expanded
   description clicks, compact actions, keyboard resizing and reset. A
   release tmux run in plain appearance at 110×24 and 34×16 restored the
@@ -218,6 +236,9 @@ are local. Future pushes require a new explicit request.
 
 ## Open decisions and next step
 
+- Palette settings have one Custom slot and no pending design decision.
+  Repeat the [color checks](TECHSTACK.md#development-checks) on another
+  Unix terminal, especially RGB rendering, Shift-Tab and plain hover.
 - Pane sizes remain session preferences. There is no open resizing
   decision. Repeat the [commit field
   checks](TECHSTACK.md#development-checks) on a second Unix terminal,
@@ -257,6 +278,38 @@ are local. Future pushes require a new explicit request.
   input and a multi-step operation can stop after earlier steps succeeded.
 - Recheck branch status, follow the [per-function workflow](HOW_TO_IMPLEMENT_FUNCTION.md)
   and run the [development checks](TECHSTACK.md#development-checks).
+
+## Palette and UI changes
+
+```text
+f229d74 feat(ui): highlight hovered controls without underlining text
+d5560ab feat(ui): distinguish shortcut keys from labels in navigation bars
+4d88884 fix(ui): show only complete Changes shortcuts and keep notices separate
+e0d29dc feat(ui): share rounded slate panels and distinct keyboard focus across views
+0e2896c feat(session): retain the user palette across repository and plain mode changes
+c1fe17b feat(ui): resolve built-in and custom palette colors for menus and hover
+bcfb112 feat(preferences): load saved color palettes on startup
+ac807d0 refactor(preferences): share private atomic writes across settings files
+dfce559 feat(preferences): save palettes while preserving custom colors and concurrent edits
+6b840c4 feat(ui): apply palette roles across panels and honor plain mode in every frame
+226d916 feat(preferences): preview valid hex edits without mutating saved colors
+497b5a4 feat(preferences): validate typed and pasted hex colors
+686bb2f feat(preferences): keep unfinished colors in focus when navigating
+204981d feat(preferences): navigate, edit and save palettes from the keyboard
+861f23e feat(preferences): expose clickable tabs at standard and compact widths
+08a8468 feat(preferences): render editable color swatches with scrolling and mouse focus
+0d7d721 feat(preferences): display palette choices with live samples and saved selection
+abb8f2b feat(ui): highlight the full keyboard selection across lists and history
+987f941 feat(ui): unify repository tabs, switches, prompts and resize controls
+feb3616 feat(ui): separate commit actions and match their visible hit areas
+54db95c feat(ui): show the chosen palette and color setup on Welcome
+f58d871 fix(ui): preserve text contrast on custom and light palette backgrounds
+b7b1dd5 fix(ui): keep the diff checkbox cursor free of underlines
+2e11c82 fix(preferences): preserve swatch colors under the pointer
+ce39b80 feat(preferences): preview toolbar, selection and hover styles alongside edits
+9fd7b2b test(preferences): exercise color editing and persistence in a terminal
+fcb3d15 docs(ui): explain palette setup in CLI, quick help and the command guide
+```
 
 ## Commit panel resizing changes
 
