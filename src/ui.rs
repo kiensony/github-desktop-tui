@@ -2232,6 +2232,40 @@ fn dropdown_hides_inactive_footer_shortcuts() {
 }
 #[cfg(test)]
 #[test]
+fn commit_actions_color_their_full_click_targets_and_leave_a_gap() {
+    use crate::app::palette::Palette;
+    use crossterm::event::KeyCode;
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    app.palette.selected = Palette::Dusk;
+    let [panel, bar, _, _, _, selection, _, _] = app.palette.swatches().map(Color::from);
+    for (width, draft) in [(27, ""), (30, "draft"), (33, ""), (45, "draft")] {
+        app.sidebar = Some(width);
+        app.draft = draft.into();
+        let mut mouse = Mouse::default();
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let cells = t.backend().buffer();
+        let [write, ai] = ['c', 'g'].map(|key| {
+            mouse
+                .regions
+                .iter()
+                .find(|(r, t)| r.y == 17 && *t == Target::Key(KeyCode::Char(key)))
+                .unwrap()
+                .0
+        });
+        for (target, bg) in [(write, selection), (ai, bar)] {
+            for x in target.x..target.right() {
+                assert_eq!(cells[(x, 17)].bg, bg);
+            }
+        }
+        assert_eq!(write.right() + 1, ai.x);
+        assert_eq!(cells[(write.right(), 17)].bg, panel);
+    }
+}
+#[cfg(test)]
+#[test]
 fn shrinking_the_sidebar_keeps_complete_shortcut_labels_and_the_last_ai_cell_live() {
     use crossterm::event::KeyCode;
     let mut app = App::default();
@@ -2413,32 +2447,36 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         Line::from(" Switch to a branch ")
     } else {
         Line::from(format!(" Commit to {} ", safe(branch)))
-    };
+    }
+    .fg(TEXT)
+    .bold();
     let mode = if !app.partial.is_empty() {
         Line::from(vec![
-            " [-] Selection".green().bold(),
+            " [-] Selection".fg(ACCENT).bold(),
             "  i Staged".fg(MUTED),
         ])
     } else if app.checked {
         Line::from(vec![
-            " [x] Full files".green().bold(),
+            " [x] Full files".fg(ACCENT).bold(),
             "  i Staged".fg(MUTED),
         ])
     } else {
-        Line::from(vec![" [S] Staged only".cyan().bold(), "   Space".fg(MUTED)])
+        Line::from(vec![
+            " [S] Staged only".fg(ACCENT).bold(),
+            "   Space".fg(MUTED),
+        ])
     };
     let (summary, description) = app.draft_fields();
     let write = match (app.draft.is_empty(), area.width) {
-        (false, 30..) => " Edit draft  ",
-        (false, _) => " Edit  ",
-        (true, 33..) => " Write message  ",
-        (true, _) => " Write  ",
+        (false, 30..) => " c Edit draft ",
+        (false, _) => " c Edit ",
+        (true, 33..) => " c Write message ",
+        (true, _) => " c Write ",
     };
     let actions = Line::from(vec![
-        " c ".black().on_green().bold(),
-        write.into(),
-        " g ".black().on_cyan().bold(),
-        " AI draft".into(),
+        Span::styled(write, control(true)),
+        " ".into(),
+        Span::styled(" g AI draft ", control(false).bold()),
     ]);
     let block = theme::panel(false).style(SURFACE);
     let inside = block.inner(area);
@@ -2457,10 +2495,9 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         mode.width(),
         if app.checked { 'i' } else { ' ' },
     );
-    let ai_start = actions.spans[0].width() + actions.spans[1].width();
     let actions_row = (area.height - 2).max(4);
-    bind(actions_row, 0, ai_start, 'c');
-    bind(actions_row, ai_start, actions.width(), 'g');
+    bind(actions_row, 0, write.len(), 'c');
+    bind(actions_row, write.len() + 1, actions.width(), 'g');
     // In the most compact layout the actions share the bottom border.
     frame.render_widget(block, area);
     frame.render_widget(title, Rect::new(inside.x, area.y, title_width, 1));
