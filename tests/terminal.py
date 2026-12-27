@@ -275,6 +275,17 @@ with tempfile.TemporaryDirectory() as directory:
         note.write_text("start\nold text\ntail\n")
         git("-C", work, "add", "note")
         git("-C", work, "commit", "-qm", "base")
+        # A keyword in Changes and a type in review keep their syntax colors.
+        # Checking the file changes the line number strip, including after Esc.
+        source = "start\nreadonly focus: RowIndex\ntail\n"
+        note.write_text(source)
+        index = (work / ".git/index").read_bytes()
+        session([(b"", b"readonly focus"), (b"z", b"38;2;255;143;140"),
+                 (b" ", b"48;2;26;64;133"), (b"c", b"Ctrl-S"),
+                 (b"focus\x13", b"38;2;196;167;255"), (b"\x1b", b"48;2;26;64;133"),
+                 (b"h", b"+old text"), (b"z", b"38;5;2;49m"),
+                 (b"h", b"readonly focus")], cwd=work)
+        assert note.read_text() == source and index == (work / ".git/index").read_bytes()
         note.write_text("start\nnew text\nextra line\ntail\n")
         (work / "other").write_text("keep staged\n")
         git("-C", work, "add", "other")

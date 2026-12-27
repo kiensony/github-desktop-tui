@@ -179,7 +179,7 @@ and [check runs][checks].
 - [x] Hide whitespace-only changes and adjust tab width.
 - [x] Expand surrounding context or show the entire file.
 - [x] Search within a patch and jump between matches.
-- [x] Highlight syntax while keeping addition and deletion markers readable without color.
+- [x] Keep syntax colors consistent across diff backgrounds and keep addition and deletion markers readable without color.
 - [x] **TUI** Compare image revisions in a capable viewer and offer a text fallback.
 - [x] Show submodule pointer changes and the old and new commit IDs.
 - [x] Detect Git LFS repositories and explain how to handle missing LFS support.

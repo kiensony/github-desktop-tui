@@ -155,10 +155,13 @@ the patch and drag the file and patch dividers. Try a wide split diff, narrow th
 below 78 columns, then widen it again. Check that a press on Confirm followed
 by dragging away or resizing cannot approve a review.
 
-With color enabled, press z in Changes, History and commit review. Check
-that Color fills only added and removed rows and Git diff restores text
-colors. Check a replacement in a disposable text file, leaving one more
-line unchecked and a separate file staged. Try the line and hunk boxes,
+With color enabled, press z in Changes, History and commit review. In
+Color, compare the same keyword, type and comment on charcoal context,
+green additions and red removals. Check that wrapping and panning keep the
+syntax colors. In Changes, check an edit and look for a blue strip behind
+its line number. Press z again to restore Git diff. Check a replacement
+in a disposable text file, leaving one more line unchecked and a separate
+file staged. Try the line and hunk boxes,
 x and X, split view and 34×10. Cancel the first review and compare the
 index and worktree to their originals. Confirm the second review at a
 larger size. Verify the committed content, remaining index and working file.

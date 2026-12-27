@@ -193,6 +193,19 @@ mod tests {
     }
 
     #[test]
+    fn syntax_preserves_the_escaped_source_at_every_scroll_position() {
+        let source = "fn café(字: T) { \"/*λ*/\" }\t// \x1b[31m\u{202e}";
+        for pan in 0..=source.chars().count() + 1 {
+            for width in [0, 1, 2, 8, 29, 80] {
+                let actual = Line::from(super::spans(source, pan, width, 4));
+                let visible = source.chars().skip(pan).take(width).collect::<String>();
+                let expected = super::safe(&visible.replace('\t', "    "));
+                assert_eq!(actual.to_string(), expected, "pan {pan}, width {width}");
+            }
+        }
+    }
+
+    #[test]
     fn long_runs_of_punctuation_share_a_span_and_preserve_the_original_text() {
         let source = format!(
             "{} fn take<'a>(v: &'a str) -> i32 {{ 42 }}",
