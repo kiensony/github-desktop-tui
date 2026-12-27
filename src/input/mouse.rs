@@ -304,12 +304,7 @@ impl Mouse {
                     .bounds
                     .bottom()
                     .saturating_sub(pos.y.saturating_add(drag.offset));
-                let before = app.commit_height(columns, rows);
-                if before != Some(desired) {
-                    app.commit_rows = Some(desired);
-                    app.commit_rows = app.commit_height(columns, rows);
-                }
-                before != app.commit_height(columns, rows)
+                app.set_commit_height(columns, rows, desired)
             }
             Divider::Files => {
                 let before = app.sidebar_width(columns);
@@ -584,6 +579,19 @@ mod tests {
         send(&mut app, &mut mouse, Down(left), 32, 8);
         assert!(mouse.drag.is_none());
         assert_eq!(app.draft, "Summary\n\nFirst\nSecond\nThird");
+    }
+
+    #[test]
+    fn dragging_above_a_short_window_does_not_shrink_the_preferred_commit_panel() {
+        let mut app = App::default();
+        app.status = Some(parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+        app.commit_rows = Some(12);
+        let mut mouse = Mouse::default();
+        let left = MouseButton::Left;
+        send(&mut app, &mut mouse, Down(left), 32, 8);
+        assert!(mouse.drag.is_some());
+        send(&mut app, &mut mouse, Up(left), 32, 1);
+        assert_eq!(app.commit_height(35, 20), Some(12));
     }
 
     #[test]

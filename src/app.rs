@@ -250,6 +250,15 @@ impl App {
         Some(self.commit_rows.unwrap_or(6).clamp(5, rows - 5))
     }
 
+    /// Only replace the preference if the divider can actually move.
+    pub(crate) fn set_commit_height(&mut self, columns: u16, rows: u16, desired: u16) -> bool {
+        let before = self.commit_height(columns, rows);
+        let previous = self.commit_rows.replace(desired);
+        let next = self.commit_height(columns, rows);
+        self.commit_rows = if next == before { previous } else { next };
+        next != before
+    }
+
     /// A completed account, clipboard or settings action leaves the current
     /// commit selection alone. Staging switches back to reviewing the index.
     pub fn applied(&mut self, command: &str, draft: Option<String>) {

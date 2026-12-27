@@ -130,16 +130,7 @@ impl Divider {
                     app.notice = "Please enlarge terminal".into();
                     return;
                 };
-                let previous = app
-                    .commit_rows
-                    .replace(current.saturating_add_signed(delta));
-                let next = app.commit_height(width, rows);
-                // Growing an already clamped panel must not shrink the saved preference.
-                app.commit_rows = if next == Some(current) {
-                    previous
-                } else {
-                    next
-                };
+                app.set_commit_height(width, rows, current.saturating_add_signed(delta));
                 let height = app.commit_rows.unwrap_or(current);
                 app.notice = format!("Commit {height} rows preferred    - + resize    \\ reset");
             }
