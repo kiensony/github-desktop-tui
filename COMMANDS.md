@@ -8,6 +8,8 @@ Left and Right pan long lines. Home resets the view.
 
 ## Mouse and pane sizes
 
+- Hover highlights a control without underlining it. Plain mode uses
+  reverse video. The keyboard selection stays in place.
 - Click a menu or a visible shortcut. Click outside a menu to close it.
   Click the repository name or path to open another worktree, the branch
   for branches or the count to refresh. Click a history row for details.
@@ -45,7 +47,7 @@ that support it. Disabled entries require an open repository.
   including ~/ paths. Tab switches sections. Right browses, Left goes up,
   Ctrl-U clears input and Enter opens the selected repository.
 - A opens GitHub Accounts. See the GitHub CLI section below.
-- p opens File → Preferences for AI models, even without a repository.
+- p opens File → Preferences for AI models. Tab opens Color palette.
 - l opens Clone repository from Welcome or Changes.
 
 ## Clone repository
@@ -254,6 +256,15 @@ Press A to manage accounts from any repository or from the welcome screen.
 
 ## Tools and preferences
 
+- From the AI model list, click Color palette or press Tab. Use Up/Down,
+  j/k or 1–5 to preview Slate, Forest, Dusk, Paper or Custom. Enter saves
+  across repositories. Esc closes and Tab returns to AI models. Both
+  discard unsaved palette changes.
+- Press e to edit a copy of the selected palette in the Custom slot.
+  Type or paste #RRGGBB. Tab or Shift-Tab applies a color and changes
+  fields. Enter applies and returns to the list. Esc cancels the current
+  field. Ctrl-U clears the input. Ctrl-S saves all palette changes.
+  Plain mode hides the colors and keeps the hex values available.
 - preferences or models opens the same AI model list as File → Preferences.
   Press a to add, e to edit or d then Ctrl-Y to remove a saved entry.
 - Enter the model ID. Leave the URL blank for native Ollama. For a Chat
@@ -267,7 +278,7 @@ Press A to manage accounts from any repository or from the welcome screen.
 - copy name, copy path or copy file requests terminal clipboard access (OSC 52).
 - copy sha [REF], copy branch [NAME] or copy tag NAME copies a ref or commit ID.
 - diagnostics shows versions and counts. settings lists Git preferences.
-  Press p there for AI models.
+  Press p there for Preferences.
 - set local KEY VALUE sets a repository override. set global KEY VALUE changes
   Git configuration for all repositories without a local override.
 

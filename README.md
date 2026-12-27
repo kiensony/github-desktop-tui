@@ -40,10 +40,35 @@ letter of a menu when your terminal passes that combination through.
 | `z` | Switch between **Git diff** and **Color** backgrounds. |
 | `i` | Return to committing the staged versions in the Git index. |
 | `c` / `g` | Write a commit message / generate an editable AI draft. |
-| `p` | Open **Preferences → AI models** to add a model or choose the default. |
+| `p` | Open **Preferences** for [AI models](#add-a-model). Press **Tab** for [Color palette](#choose-a-color-palette). |
 | `h` / `b` | Switch between [History and Changes](#inspect-commit-history) / list branches. |
 | `?` / `:help` | Show keyboard and mouse controls / open the [command guide](COMMANDS.md) with Enter. |
 | `q` | Exit from Changes or the welcome screen. |
+
+### Choose a color palette
+
+Press **p** or open **File → Preferences**. Click **Color palette** or
+press **Tab** from the AI model list. You can do this from Welcome
+before opening a repository.
+
+1. Use **↑/↓**, **1–5** or a click to preview **Slate** (default blue),
+   **Forest** (green), **Dusk** (violet), **Paper** (light) or **Custom**.
+   **Enter** saves the selected palette. **Esc** closes without saving.
+2. To customize a preset, preview it and press **e**. On wide screens you
+   can also click a color. Select **Custom** first to edit your existing
+   colors. There is one Custom slot.
+3. Type or paste a hex value such as `#38BDF8`. **Tab** and **Shift-Tab**
+   apply the current edit and move between Panel, Toolbar, Text, Muted text,
+   Accent, Selection, Hover and Border. **Ctrl-U** clears the input.
+   **Esc** cancels the current field. **Enter** applies it to the preview.
+4. **Ctrl-S** saves the palette and any custom edits. **Esc** returns to
+   the app. Selecting another preset later keeps your saved Custom colors.
+
+These settings apply across repositories and launches. The app stores
+them in `$XDG_CONFIG_HOME/github-desktop-tui/palette.json` or
+`~/.config/github-desktop-tui/palette.json`. Plain mode hides colors while
+keeping the hex editor available. Labels with low contrast use black or
+white for readability. The saved colors and swatches keep the entered values.
 
 ### Inspect commit history
 
@@ -67,7 +92,7 @@ from Changes. See the [history commands](COMMANDS.md#history-and-branches).
 
 ### Mouse and pane sizes
 
-Hover over a control to see its clickable area. A soft blue highlight
+Hover over a control to see its clickable area. A soft highlight
 follows the pointer without underlining text or changing the selection.
 Plain mode uses reverse video. Confirmation buttons keep their warning
 style until pressed.
@@ -92,7 +117,7 @@ with a green background and removed lines with red. Both show + and - signs.
 The commit review follows the same setting. If your shell sets `NO_COLOR`,
 run `env -u NO_COLOR cargo run --locked -- .` for one color session. A
 configured `desktop.appearance` setting takes priority.
-Your choice and pane sizes last for the session. Below 78 columns, or in
+The diff style and pane sizes last for the session. Below 78 columns, or in
 accessible mode, use Tab to switch panes or click a file and **← Files** to
 go back. A split diff appears once the patch has at least 74 columns.
 
@@ -228,7 +253,7 @@ across repositories. You can configure models without signing in to GitHub.
 5. Press **Esc** to return. Open **g** or **Ctrl-G**, verify the model,
    destination and patch, then press **Ctrl-Y** to request a draft.
 
-Preferences are saved in `$XDG_CONFIG_HOME/github-desktop-tui/models.json`
+Model preferences are saved in `$XDG_CONFIG_HOME/github-desktop-tui/models.json`
 or `~/.config/github-desktop-tui/models.json`. The file stores model IDs,
 endpoints, key variable names and the default selection. Saving sends no
 request to the configured server. Both Ollama and compatible APIs use `curl`.

@@ -14,7 +14,7 @@ use crate::{
     app::{App, DiffStyle},
     git::status::Branch,
     input::mouse::{Mouse, Target},
-    input::{Divider, HELP, HINTS, MOUSE_HINTS},
+    input::{Divider, HELP, HINTS, MOUSE_HINTS, PALETTE_HINTS},
 };
 use ratatui::{
     prelude::*,
@@ -988,7 +988,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     if app.help {
         frame.render_widget(
             Paragraph::new(format!(
-                "{HINTS}\n{MOUSE_HINTS}\n{HELP}\nGitHub Desktop TUI v{}",
+                "{HINTS}\n{MOUSE_HINTS}\n{PALETTE_HINTS}\n{HELP}\nGitHub Desktop TUI v{}",
                 env!("CARGO_PKG_VERSION")
             ))
             .wrap(Wrap { trim: true })
@@ -1202,6 +1202,7 @@ fn quick_help_explains_drag_handles_and_the_keyboard_fallback() {
         .collect();
     for hint in [
         "Keyboard and mouse",
+        "Tab for Color palette",
         "drag ◀▶",
         "▲▼",
         "[ ] resize files",

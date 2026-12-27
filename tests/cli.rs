@@ -37,6 +37,7 @@ fn help_explains_launch_and_desktop_shortcuts_without_opening_git() {
         "clone",
         "accounts",
         "AI",
+        "Tab for Color palette",
         "Space",
         "Ctrl-S",
         "Ctrl-Y",

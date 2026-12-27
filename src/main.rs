@@ -40,12 +40,14 @@ fn main() -> Result<(), String> {
              \nWith no path, reopen the last repository or show the welcome screen.\n\
              Use github-desktop-tui . to open the current worktree.\n\
              Set GDT_NO_RECENTS=1 to disable recent paths and automatic reopening.\n\
-             m or F10 menu   o open repository   l clone repository   A accounts   p preferences\n\
+             m or F10 menu   o open repository   l clone repository   A accounts\n\
+             {}\n\
              h History   Enter files / diff   Home details   Esc back\n\
              {}\n\
              Ctrl-S reviews a draft. Ctrl-Y confirms the displayed action. Esc cancels.\n\
              \n{}\n\
              Set GDT_NO_MOUSE=1 to keep native terminal text selection.",
+            github_desktop_tui::input::PALETTE_HINTS,
             github_desktop_tui::input::HINTS,
             github_desktop_tui::input::MOUSE_HINTS
         );
