@@ -58,6 +58,18 @@ fn commit_size_keys_use_visible_rows_and_reset_restores_all_panes() {
     };
     adjust(&mut app, '+', 110, 24);
     assert_eq!(app.commit_rows, Some(7));
+    adjust(&mut app, '+', 110, 24);
+    // After a terminal resize the preference can differ from both visible panes.
+    assert_eq!(app.commit_height(34, 12), Some(7));
+    adjust(&mut app, '+', 34, 16);
+    assert_eq!(app.commit_rows, Some(8));
+    assert!(
+        app.notice.contains("Commit 8 rows preferred"),
+        "{}",
+        app.notice
+    );
+    assert!(!app.notice.contains("Files 12"));
+    adjust(&mut app, '-', 110, 24);
     adjust(&mut app, '-', 110, 24);
     assert_eq!(app.commit_rows, Some(6));
     app.commit_rows = Some(12);
@@ -118,15 +130,18 @@ impl Divider {
                     app.notice = "Please enlarge terminal".into();
                     return;
                 };
-                if delta != 0 {
-                    app.commit_rows = Some(current.saturating_add_signed(delta));
-                    app.commit_rows = app.commit_height(width, rows);
-                }
+                let previous = app
+                    .commit_rows
+                    .replace(current.saturating_add_signed(delta));
+                let next = app.commit_height(width, rows);
+                // Growing an already clamped panel must not shrink the saved preference.
+                app.commit_rows = if next == Some(current) {
+                    previous
+                } else {
+                    next
+                };
                 let height = app.commit_rows.unwrap_or(current);
-                app.notice = format!(
-                    "Commit {height} • Files {}    - + resize    \\ reset",
-                    rows - height
-                );
+                app.notice = format!("Commit {height} rows preferred    - + resize    \\ reset");
             }
             Self::Files => {
                 let Some(current) = sidebar else {
