@@ -109,17 +109,9 @@ pub(super) fn render_editor(
             remaining.y += pane.height;
             remaining.height -= pane.height;
         }
-        let style = if focused {
-            Style::new().cyan().bold()
-        } else {
-            Style::new().gray()
-        };
         let caption = Line::from(format!(" {}{label} ", if focused { "› " } else { "" }));
         let caption_width = caption.width();
-        let mut block = Block::bordered()
-            .border_style(style)
-            .title_style(style)
-            .title(caption);
+        let mut block = theme::panel(focused).style(SURFACE).title(caption);
         if pane.height < 3 {
             block = block.borders(Borders::LEFT | Borders::RIGHT | Borders::TOP);
         }

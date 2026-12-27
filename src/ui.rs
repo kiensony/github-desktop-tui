@@ -7,6 +7,7 @@ mod history;
 mod picker;
 mod preferences;
 mod review;
+mod theme;
 mod welcome;
 use crate::{
     app::{App, DiffStyle},
@@ -16,8 +17,9 @@ use crate::{
 };
 use ratatui::{
     prelude::*,
-    widgets::{Block, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
 };
+use theme::*;
 
 #[derive(Debug, Clone)]
 pub struct Row {
@@ -67,11 +69,6 @@ pub fn safe(value: &str) -> String {
     }
     out
 }
-
-const BAR: Style = Style::new()
-    .fg(Color::Rgb(201, 213, 226))
-    .bg(Color::Rgb(24, 33, 46));
-const ACCENT: Color = Color::Rgb(130, 195, 255);
 
 const ADDED: Style = Style::new()
     .fg(Color::Rgb(209, 255, 221))
@@ -439,10 +436,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         frame.render_widget(ratatui::widgets::Clear, popup);
         let mut inside = popup;
         if height >= 3 {
-            let block = Block::bordered()
-                .style(base)
-                .border_style(Style::new().cyan())
-                .title(format!(" {title} "));
+            let block = theme::panel(true).style(base).title(format!(" {title} "));
             inside = block.inner(popup);
             frame.render_widget(block, popup);
         }
@@ -491,9 +485,7 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         } else if app.plain {
             Style::new().reversed()
         } else {
-            Style::new()
-                .fg(Color::Rgb(240, 246, 252))
-                .bg(Color::Rgb(46, 69, 97))
+            HOVER
         };
         frame.buffer_mut().set_style(rect, style);
     }
@@ -998,7 +990,11 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                 env!("CARGO_PKG_VERSION")
             ))
             .wrap(Wrap { trim: true })
-            .block(Block::bordered().title(" Keyboard and mouse ")),
+            .block(
+                theme::panel(true)
+                    .style(SURFACE)
+                    .title(" Keyboard and mouse "),
+            ),
             body,
         );
         return;
@@ -1008,13 +1004,6 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(body)
     } else {
         [body, body]
-    };
-    let block = |focused, title: String| {
-        Block::bordered().title(title).border_style(if focused {
-            Style::new().cyan()
-        } else {
-            Style::new().dark_gray()
-        })
     };
     if wide || !app.focus_patch {
         let commit_rows = app.commit_height(left.width, left.height);
@@ -1058,7 +1047,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             let [old, after] =
                 Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(right);
             frame.render_widget(
-                Paragraph::new(new).block(block(app.focus_patch, " New ".into())),
+                Paragraph::new(new).block(theme::panel(app.focus_patch).title(" New ")),
                 after,
             );
             if after.height >= 2 {
@@ -1075,7 +1064,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             .unwrap_or_default();
         let mode = if app.opts.ignore_space { " -w" } else { "" };
         let mode = format!(" {:?}{mode} ", app.kind);
-        let mut patch = block(app.focus_patch, format!("{mode}• {label} "));
+        let mut patch = theme::panel(app.focus_patch).title(format!("{mode}• {label} "));
         let mut available = Rect::ZERO;
         if right.height > 0 && right.width > 2 {
             let width = (mode.len() as u16).min(right.width - 2);
@@ -1356,6 +1345,31 @@ fn divider_grip_marks_the_actual_seam_only_on_an_active_two_pane_view() {
 }
 #[cfg(test)]
 #[test]
+fn panel_focus_follows_the_keyboard_without_recoloring_the_patch() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head topic\0# branch.oid abc\0").unwrap());
+    app.sidebar = Some(36);
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let initial = t.backend().buffer();
+    let focused = initial[(0, 3)].fg;
+    let inactive = initial[(36, 3)].fg;
+    assert_ne!(focused, inactive);
+    assert_ne!(initial[(10, 5)].bg, initial[(40, 5)].bg);
+    assert_eq!(initial[(10, 5)].bg, initial[(10, 14)].bg);
+    assert!(initial[(2, 3)].modifier.contains(Modifier::BOLD));
+    let patch = initial[(40, 5)].style();
+    app.focus_patch = true;
+    t.draw(|f| render(f, &app)).unwrap();
+    let after = t.backend().buffer();
+    assert_eq!(after[(0, 3)].fg, inactive);
+    assert_eq!(after[(36, 3)].fg, focused);
+    assert_eq!(after[(40, 5)].style(), patch);
+    assert!(after[(38, 3)].modifier.contains(Modifier::BOLD));
+}
+#[cfg(test)]
+#[test]
 fn changes_respects_requested_width_without_hiding_either_pane() {
     let mut app = App::default();
     app.status =
@@ -1366,7 +1380,7 @@ fn changes_respects_requested_width_without_hiding_either_pane() {
         let row = (0..width)
             .map(|x| t.backend().buffer()[(x, 3)].symbol())
             .collect::<String>();
-        row.chars().position(|c| c == '┐')
+        row.chars().position(|c| c == '╮')
     };
     assert_eq!(draw(&app, 100), Some(34));
     app.sidebar = Some(52);
@@ -2273,18 +2287,15 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
     let mode = if !app.partial.is_empty() {
         Line::from(vec![
             " [-] Selection".green().bold(),
-            "  i Staged".dark_gray(),
+            "  i Staged".fg(MUTED),
         ])
     } else if app.checked {
         Line::from(vec![
             " [x] Full files".green().bold(),
-            "  i Staged".dark_gray(),
+            "  i Staged".fg(MUTED),
         ])
     } else {
-        Line::from(vec![
-            " [S] Staged only".cyan().bold(),
-            "   Space".dark_gray(),
-        ])
+        Line::from(vec![" [S] Staged only".cyan().bold(), "   Space".fg(MUTED)])
     };
     let (summary, description) = app.draft_fields();
     let write = match (app.draft.is_empty(), area.width) {
@@ -2299,7 +2310,7 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         " g ".black().on_cyan().bold(),
         " AI draft".into(),
     ]);
-    let block = Block::bordered().border_style(Style::new().dark_gray());
+    let block = theme::panel(false).style(SURFACE);
     let inside = block.inner(area);
     let title_width = title.width().min(usize::from(inside.width - 3)) as u16;
     let mut bind = |y: u16, start: usize, end: usize, key| {
@@ -2344,7 +2355,7 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
             .map(|line| Line::from(safe(line)))
             .collect();
         let text = if lines.is_empty() {
-            Text::from(placeholder).dark_gray()
+            Text::from(placeholder).fg(MUTED)
         } else {
             Text::from(lines)
         };
@@ -2371,7 +2382,7 @@ fn commit_panel(frame: &mut Frame, area: Rect, app: &App, branch: &str, mouse: &
         mouse.regions.push((rect, Target::Caret(field, end)));
         frame.render_widget(Line::from(format!(" {label}")).bold(), rect);
         for row in y..rect.bottom() {
-            frame.render_widget("│".dark_gray(), Rect::new(inside.x + 13, row, 1, 1));
+            frame.render_widget("│".fg(OUTLINE), Rect::new(inside.x + 13, row, 1, 1));
         }
         frame.render_widget(value, Rect::new(inside.x + 15, y, value_width, height));
         y = rect.bottom();

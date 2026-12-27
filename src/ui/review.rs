@@ -50,7 +50,7 @@ pub(super) fn render_review(
             for (i, pane) in panes.into_iter().enumerate() {
                 frame.render_widget(
                     Paragraph::new(app.images[i].clone())
-                        .block(Block::bordered().title(if i == 0 { "Before" } else { "After" })),
+                        .block(theme::panel(false).title(if i == 0 { "Before" } else { "After" })),
                     pane,
                 );
             }
@@ -133,9 +133,10 @@ pub(super) fn render_review(
     };
     frame.render_widget(
         preview.block(
-            Block::bordered()
+            theme::panel(true)
                 .title(format!(" {title} • {} ", safe(&review.title)))
-                .border_style(Style::new().yellow()),
+                .border_style(SURFACE.yellow())
+                .title_style(SURFACE.yellow().bold()),
         ),
         body,
     );

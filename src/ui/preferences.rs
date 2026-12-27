@@ -22,9 +22,9 @@ pub(super) fn render_preferences(
         Constraint::Length(1),
     ])
     .areas(area);
-    let block = Block::bordered()
-        .title(" Preferences • AI models ")
-        .border_style(Style::new().cyan());
+    let block = theme::panel(true)
+        .style(SURFACE)
+        .title(" Preferences • AI models ");
     let inner = block
         .inner(body)
         .inner(Margin::new(u16::from(area.width >= 40), 0));
@@ -197,9 +197,7 @@ fn render_form(
     } else {
         " Add model "
     };
-    let block = Block::bordered()
-        .title(title)
-        .border_style(Style::new().cyan());
+    let block = theme::panel(true).style(SURFACE).title(title);
     let inner = block
         .inner(body)
         .inner(Margin::new(u16::from(area.width >= 40), 0));
@@ -255,7 +253,7 @@ fn render_form(
         };
         let label = if step > 1 {
             frame.render_widget(
-                Line::from(vec![long.bold(), format!("   {help}").dark_gray()]),
+                Line::from(vec![long.bold(), format!("   {help}").fg(MUTED)]),
                 row,
             );
             mouse

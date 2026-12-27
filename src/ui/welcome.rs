@@ -1,6 +1,5 @@
 use super::*;
 use crossterm::event::KeyCode::Char;
-use ratatui::widgets::BorderType;
 
 fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
     let detailed = panel.width >= 48 && panel.height >= 17;
@@ -18,12 +17,9 @@ fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
     } else {
         "Welcome"
     };
-    let title = Line::from(title).centered().cyan().bold();
+    let title = Line::from(title).centered().fg(ACCENT).bold();
     let body = if framed {
-        let block = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Style::new().cyan())
-            .title(title);
+        let block = theme::panel(true).style(SURFACE).title(title);
         let body = block
             .inner(area)
             .inner(Margin::new(if detailed { 2 } else { 1 }, 1));

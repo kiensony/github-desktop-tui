@@ -63,9 +63,7 @@ pub(super) fn render_picker(
         )
     };
     navigation_footer(frame, footer, mouse, hints);
-    let block = Block::bordered()
-        .title(title)
-        .border_style(Style::new().cyan());
+    let block = theme::panel(true).style(SURFACE).title(title);
     let inside = block.inner(panel);
     frame.render_widget(block, panel);
     let [folder, entry, rows, detail] = Layout::vertical([
@@ -85,14 +83,14 @@ pub(super) fn render_picker(
     frame.render_widget(
         Paragraph::new(location.as_str())
             .scroll((0, pan(&location)))
-            .dark_gray(),
+            .fg(MUTED),
         folder,
     );
     let line = if picker.typed.is_empty() {
         Line::from(vec![
             " Path  ".bold(),
             "▏".cyan(),
-            " Type or paste a folder path".dark_gray(),
+            " Type or paste a folder path".fg(MUTED),
         ])
     } else {
         Line::from(format!(" Path  {}▏", safe(&picker.typed))).bold()
@@ -148,7 +146,7 @@ pub(super) fn render_picker(
                     if e.kind == Location::Repository {
                         tag.green()
                     } else {
-                        tag.dark_gray()
+                        tag.fg(MUTED)
                     },
                     label.into(),
                 ])

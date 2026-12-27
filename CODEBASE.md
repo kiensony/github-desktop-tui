@@ -28,6 +28,7 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [Picker](src/ui/picker.rs) and [clone view](src/ui/clone.rs) | Folder navigation, source choices, shared destination dialog and scrollable clone review |
 | [Accounts](src/ui/accounts.rs) and [model picker](src/ui/ai.rs) | Authentication and message-generation screens |
 | [src/ui.rs](src/ui.rs) | Ratatui layout, interactive regions, escaping, numbered and paired patches |
+| [Theme](src/ui/theme.rs) | Shared panel frames, focus colors, hover highlights and shortcut bar styles |
 | [Welcome](src/ui/welcome.rs) and [Changes](src/ui/files.rs) | Recent paths, file rows, checkboxes and list scrolling |
 | [History](src/ui/history.rs) and [navigation](src/input/history.rs) | Commit selection, changed files and scrollable per-file diffs |
 | [Editor](src/ui/editor.rs) and [draft keys](src/input/editor.rs) | Summary and Description boxes, field navigation and grapheme-aware click targets |
@@ -107,7 +108,9 @@ Plain appearance keeps the signs and checkboxes.
 
 `render_with_mouse` records clickable rectangles as it draws each frame.
 The last matching rectangle wins. Menus and prompts block the controls
-under them. Clicks use the same actions as keyboard shortcuts. Approval
+under them. The hover highlight is drawn after the menu and leaves keyboard
+focus in place. The shortcut bar emphasizes keys with a visible mouse target.
+Clicks use the same actions as keyboard shortcuts. Approval
 requires pressing and releasing on the same confirmation button.
 Changing the viewport cancels a pending press or drag.
 

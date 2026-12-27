@@ -12,7 +12,8 @@ pub(super) fn render_history(
     if view.entries.is_empty() {
         let message = app.review.as_ref().map_or("", |log| log.body.as_str());
         frame.render_widget(
-            Paragraph::new(safe(message)).block(Block::bordered().title(" Commits ")),
+            Paragraph::new(safe(message))
+                .block(theme::panel(true).style(SURFACE).title(" Commits ")),
             body,
         );
         return navigation_footer(frame, footer, mouse, "Esc Changes");
@@ -51,18 +52,13 @@ pub(super) fn render_history(
         }
         mouse.regions.push((area, Target::History(pane, None)));
         let active = pane == view.focus;
-        let border = if active {
-            Style::new().cyan()
-        } else {
-            Style::new().dark_gray()
-        };
         let count = if total == 0 {
             String::new()
         } else {
             format!(" • {}/{total}", selected + 1)
         };
-        let block = Block::bordered()
-            .border_style(border)
+        let block = theme::panel(active)
+            .style(SURFACE)
             .title(format!(" {label}{count} "));
         let inner = block.inner(area);
         let step = if pane == Commits && inner.height >= 2 {
@@ -105,7 +101,7 @@ pub(super) fn render_history(
                     lines.push(Line::from(clip(&text)).style(if i == selected {
                         style
                     } else {
-                        style.dark_gray()
+                        style.fg(MUTED)
                     }));
                 }
             }
@@ -150,11 +146,7 @@ pub(super) fn render_history(
 }
 
 fn render_patch(frame: &mut Frame, area: Rect, view: &History, app: &App) {
-    let mut block = Block::bordered().border_style(if view.focus == Patch {
-        Style::new().cyan()
-    } else {
-        Style::new().dark_gray()
-    });
+    let mut block = theme::panel(view.focus == Patch);
     let mut lines = Vec::new();
     let mut offset = view.scroll;
     let height = usize::from(area.height.saturating_sub(2));

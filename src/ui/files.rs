@@ -93,13 +93,8 @@ pub(super) fn render_files(
         let footer = Rect::new(left.x + 2, left.bottom() - 1, left.width - 3, 1);
         mouse.shortcuts(footer, actions);
     }
-    let border = if app.focus_patch {
-        Style::new().dark_gray()
-    } else {
-        Style::new().cyan()
-    };
-    let block = Block::bordered()
-        .border_style(border)
+    let block = theme::panel(!app.focus_patch)
+        .style(SURFACE)
         .title(format!(" {all}Files • {scope} {} ", safe(&app.filter)))
         .title_bottom(format!(" {actions}{suffix} "));
     frame.render_widget(Paragraph::new(list).block(block), left);

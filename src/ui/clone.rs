@@ -46,9 +46,8 @@ fn render_sources(frame: &mut Frame, area: Rect, selected: usize, mouse: &mut Mo
         Constraint::Length(if detailed { 13 } else { 8 }),
     );
     let [card, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    let block = Block::bordered()
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(Style::new().cyan())
+    let block = theme::panel(true)
+        .style(SURFACE)
         .title(Line::from(" Clone repository ").centered().bold());
     let rows = block
         .inner(card)
@@ -184,10 +183,9 @@ fn render_source_input(frame: &mut Frame, area: Rect, panel: &CloneDialog, mouse
         "Esc back  Enter choose  ↑↓ select  Ctrl-U clear"
     };
     navigation_footer(frame, footer, mouse, help);
-    let block = Block::bordered()
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .title(Line::from(title).centered().bold())
-        .border_style(Style::new().cyan());
+    let block = theme::panel(true)
+        .style(SURFACE)
+        .title(Line::from(title).centered().bold());
     let inner = block
         .inner(body)
         .inner(Margin::new(u16::from(body.width > 40), 0));
@@ -204,7 +202,7 @@ fn render_source_input(frame: &mut Frame, area: Rect, panel: &CloneDialog, mouse
         .saturating_sub(filter.width as usize)
         .min(u16::MAX as usize);
     if panel.filter.is_empty() {
-        field.push_span(format!(" {empty}").dark_gray());
+        field.push_span(format!(" {empty}").fg(MUTED));
     }
     frame.render_widget(Paragraph::new(field).scroll((0, pan as u16)), filter);
     if panel.page == ClonePage::Url {
@@ -263,14 +261,14 @@ fn render_source_input(frame: &mut Frame, area: Rect, panel: &CloneDialog, mouse
         } else if choices.is_empty() {
             "Enter a hostname. Sign in through Accounts if needed.".yellow()
         } else {
-            "Choose a host or enter another hostname. Uses its active account.".dark_gray()
+            "Choose a host or enter another hostname. Uses its active account.".fg(MUTED)
         }
     } else if panel.listing.is_some() {
         "Loading repositories for the active account…".cyan()
     } else if choices.is_empty() {
         "No matches. Enter OWNER/REPO to clone directly.".yellow()
     } else {
-        "Showing up to 200 owned repositories. Type OWNER/REPO to clone another.".dark_gray()
+        "Showing up to 200 owned repositories. Type OWNER/REPO to clone another.".fg(MUTED)
     };
     frame.render_widget(
         Paragraph::new(Line::from(status)).wrap(Wrap { trim: false }),
@@ -361,10 +359,9 @@ fn render_destination(
         "Esc back  Enter review  Tab browse  Ctrl-U clear"
     };
     navigation_footer(frame, footer, mouse, help);
-    let block = Block::bordered()
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .title(Line::from(" Clone destination ").centered().bold())
-        .border_style(Style::new().cyan());
+    let block = theme::panel(true)
+        .style(SURFACE)
+        .title(Line::from(" Clone destination ").centered().bold());
     let inner = block
         .inner(body)
         .inner(Margin::new(if area.width > 42 { 2 } else { 0 }, 0));
@@ -518,9 +515,11 @@ pub(super) fn render_clone(
         lines.push("Only clone repositories you trust.".yellow().into());
         " Review clone "
     };
-    let block = Block::bordered()
+    let block = theme::panel(true)
+        .style(SURFACE)
         .title(heading)
-        .border_style(Style::new().yellow());
+        .border_style(SURFACE.yellow())
+        .title_style(SURFACE.yellow().bold());
     let inner = block.inner(body);
     frame.render_widget(block, body);
     let review = Paragraph::new(lines).wrap(Wrap { trim: false });

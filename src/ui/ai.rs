@@ -2,9 +2,9 @@ use super::*;
 
 pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     let [panel, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    let block = Block::bordered()
-        .title(" Generate commit message ")
-        .border_style(Style::new().cyan());
+    let block = theme::panel(true)
+        .style(SURFACE)
+        .title(" Generate commit message ");
     let inner = block.inner(panel);
     frame.render_widget(block, panel);
     if let Some(job) = &app.generating {
@@ -124,7 +124,7 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
     };
     if lines.len() == 1 {
         if chooser.loading.is_some() {
-            lines.push("Looking for local models…".dark_gray().into());
+            lines.push("Looking for local models…".fg(MUTED).into());
         } else if !chooser.notice.is_empty() {
             lines.push(Line::from(safe(&chooser.notice)).yellow());
         }

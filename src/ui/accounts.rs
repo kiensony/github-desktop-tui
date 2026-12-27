@@ -9,9 +9,7 @@ pub(super) fn render_accounts(
     mouse: &mut Mouse,
 ) {
     let [body, footer] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
-    let block = Block::bordered()
-        .title(" GitHub Accounts ")
-        .border_style(Style::new().cyan());
+    let block = theme::panel(true).style(SURFACE).title(" GitHub Accounts ");
     let inner = block.inner(body);
     frame.render_widget(block, body);
     let hints = if panel.pending.is_some() {
@@ -62,7 +60,7 @@ pub(super) fn render_accounts(
         frame.render_widget(
             Paragraph::new(vec![
                 "GitHub Enterprise hostname".bold().into(),
-                "Example  github.example.org".dark_gray().into(),
+                "Example  github.example.org".fg(MUTED).into(),
                 Line::from(format!("{}▏", safe(host))).cyan(),
                 Line::from(safe(&panel.notice)).yellow(),
             ])
@@ -93,7 +91,7 @@ pub(super) fn render_accounts(
     if inner.height >= 10 {
         notes.push(
             "Git author name and email are configured separately."
-                .dark_gray()
+                .fg(MUTED)
                 .into(),
         );
     }
