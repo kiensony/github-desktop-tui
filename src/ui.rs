@@ -138,12 +138,7 @@ impl PatchChecks<'_> {
             _ => " ",
         };
         let cursor = !hunk && std::mem::take(&mut self.cursor);
-        let label = format!("[{mark}]{}", if cursor { "›" } else { " " });
-        if cursor {
-            label.bold().underlined()
-        } else {
-            label.bold()
-        }
+        format!("[{mark}]{}", if cursor { "›" } else { " " }).bold()
     }
 }
 
@@ -1769,6 +1764,24 @@ fn line_and_hunk_buttons_follow_the_patch_and_stay_out_of_prompts() {
             );
         }
         assert!(text.contains("Color"));
+        let checkbox = mouse
+            .regions
+            .iter()
+            .find(|(_, target)| matches!(target, Target::CheckLine(_, false)))
+            .unwrap()
+            .0;
+        mouse.hover = Some(checkbox);
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let cells = t.backend().buffer();
+        assert_eq!(cells[(checkbox.right(), checkbox.y)].symbol(), "›");
+        for x in checkbox.x..=checkbox.right() {
+            assert!(
+                !cells[(x, checkbox.y)]
+                    .modifier
+                    .contains(Modifier::UNDERLINED)
+            );
+        }
+        mouse.hover = None;
         app.command = Some("x".into());
         t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
         assert!(
