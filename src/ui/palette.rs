@@ -2,6 +2,42 @@ use super::*;
 use crate::app::palette::{COLOR_LABELS, PALETTES, PaletteEditor};
 
 #[test]
+fn wide_palette_preview_distinguishes_edits_from_the_last_save_and_shows_each_interaction() {
+    use crate::app::{ModelPreferences, palette::Palette};
+    let mut app = App::default();
+    app.palette.selected = Palette::Custom;
+    app.palette.custom = Some(app.palette.swatches());
+    app.model_preferences = Some(ModelPreferences {
+        palette: Some(PaletteEditor {
+            draft: app.palette,
+            field: Some(6),
+            hex: "513464".into(),
+        }),
+        ..Default::default()
+    });
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
+    t.draw(|f| render(f, &app)).unwrap();
+    let screen = format!("{}", t.backend());
+    assert!(screen.contains("Draft") && !screen.contains("Saved"));
+    let [_, toolbar, _, _, _, selection, _, _] = app.palette.swatches().map(Color::from);
+    let cells = t.backend().buffer();
+    for (name, color) in [
+        ("Toolbar", toolbar),
+        ("Selected row", selection),
+        ("Hover highlight", Color::Rgb(81, 52, 100)),
+    ] {
+        let sample = (0..24)
+            .find(|&y| {
+                let row = (0..54).map(|x| cells[(x, y)].symbol()).collect::<String>();
+                row.contains(name)
+            })
+            .unwrap();
+        assert_eq!(cells[(20, sample)].bg, color);
+    }
+    assert_ne!(app.palette.swatches()[6], [81, 52, 100]);
+}
+
+#[test]
 fn hovering_a_palette_or_field_keeps_true_color_samples_visible() {
     use crate::app::ModelPreferences;
     use crossterm::event::KeyCode;
@@ -109,7 +145,7 @@ pub(super) fn render_palette(
     notice: &str,
     mouse: &mut Mouse,
 ) {
-    use crate::app::palette::PaletteSettings;
+    use crate::app::palette::{Palette, PaletteSettings};
     use crossterm::event::KeyCode;
     if area.is_empty() {
         return;
@@ -149,10 +185,23 @@ pub(super) fn render_palette(
             Layout::vertical([Constraint::Length(heading), Constraint::Min(1)]).areas(fields);
         let caption = if editing {
             "Edit Custom   •   #RRGGBB"
+        } else if fields.width < 29 {
+            "Colors   •   e Edit"
         } else {
             "Colors   •   e Edit as Custom"
         };
         frame.render_widget(Line::from(caption).fg(ACCENT).bold(), title);
+        if !editing && !title.is_empty() {
+            let action = Rect::new(
+                title.x + 13,
+                title.y,
+                caption.chars().count() as u16 - 13,
+                1,
+            );
+            mouse
+                .regions
+                .push((action, Target::Key(KeyCode::Char('e'))));
+        }
         render_fields(frame, rows, editor, app.plain, mouse);
     }
     if !list.is_empty() {
@@ -195,14 +244,19 @@ pub(super) fn render_palette(
                     frame.render_widget("██".fg(Color::from(colors[role])), chip);
                 }
             }
-            if app.palette.selected == selected && row.width >= 17 {
+            let draft = selected == Palette::Custom && preview.custom != app.palette.custom;
+            if (draft || app.palette.selected == selected) && row.width >= 17 {
                 let badge = Rect::new(row.right() - 5, y, 5, 1);
-                frame.render_widget("Saved".bold(), badge);
+                frame.render_widget(if draft { "Draft" } else { "Saved" }.bold(), badge);
             }
             if !editing {
                 let key = KeyCode::Char((b'1' + i as u8) as char);
                 mouse.regions.push((row, Target::Key(key)));
             }
+        }
+        if rows.height >= 15 && rows.width >= 22 {
+            let sample = Rect::new(rows.x, rows.y + 10, rows.width, 5);
+            render_sample(frame, sample, app.plain);
         }
     }
     let message = if !notice.is_empty() {
@@ -220,6 +274,29 @@ pub(super) fn render_palette(
         Paragraph::new(message).fg(ACCENT).wrap(Wrap { trim: true }),
         note,
     );
+}
+
+/// Use the same styles as the rest of the app so edits are visible before saving.
+fn render_sample(frame: &mut Frame, area: Rect, plain: bool) {
+    let block = theme::panel(false).style(SURFACE).title(" Preview ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let hover = if plain { HOVERED.reversed() } else { HOVERED };
+    let examples = [
+        ("  Toolbar", BAR.fg(ACCENT).bold()),
+        ("› Selected row", SELECTED),
+        ("  Hover highlight", hover),
+    ];
+    for ((text, style), y) in examples.into_iter().zip(inner.y..inner.bottom()) {
+        frame.render_widget(
+            Paragraph::new(text).style(style),
+            Rect {
+                y,
+                height: 1,
+                ..inner
+            },
+        );
+    }
 }
 
 fn render_fields(
