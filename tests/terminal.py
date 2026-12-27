@@ -127,6 +127,32 @@ with tempfile.TemporaryDirectory() as directory:
              (b"\r", b"Palette saved"), (b"\x1b", b"Welcome")], args=())
     assert json.loads(palette.read_text())["selected"] == "forest"
     session([(b"", b"48;2;22;43;43")], args=())
+    # Click the palette tab, preview Dusk and edit its hover color. Neither
+    # partial input nor a multiline paste can leave the field or save it.
+    session([(b"", b"Welcome"), (b"p", b"AI models"), (click(100, 1), b"Hover highlight"),
+             (click(15, 9), b"#1D182A"), (click(64, 17), b"Type or paste"),
+             (b"AB\x13", b"Enter six hex digits"),
+             (b"\x1b[200~#112233\n\x1b[201~", b"Use #RRGGBB"),
+             (b"\x1b[200~#3b506a\x1b[201~", b"#3B506A"), (b"resize", b"#3B506A"),
+             (b"\x13", b"Palette saved"), (b"\x1b", b"Welcome")], args=())
+    colors = json.loads(palette.read_text())
+    assert colors["selected"] == "custom"
+    assert colors["custom"][0] == [29, 24, 42] and colors["custom"][6] == [59, 80, 106]
+    session([(b"", b"Welcome"), (mouse(2, 0, 35), b"48;2;59;80;106"),
+             (b"p\t", b"#3B506A"), (b"e", b"Type or paste"), (b"abcdef", b"#ABCDEF"),
+             (b"\x1b", b"#1D182A"), (b"\x1b", b"Welcome")], args=())
+    assert json.loads(palette.read_text()) == colors
+    env["NO_COLOR"] = "1"
+    session([(b"", b"Welcome"), (b"p\t", b"Plain mode"), (b"resize", b"Plain mode"),
+             (b"1\r", b"Palette saved"), (b"\x1b", b"Welcome")], args=())
+    env.pop("NO_COLOR")
+    colors["selected"] = "slate"
+    assert json.loads(palette.read_text()) == colors
+    assert not palette.with_name("models.json").exists()
+    palette.write_text("invalid")
+    session([(b"", b"Invalid palette.json"), (b"p\t", b"Hover highlight"),
+             (b"2\r", b"Fix the file"), (b"\x1b", b"Invalid palette.json")], args=())
+    assert palette.read_text() == "invalid"
     if no_color is not None:
         env["NO_COLOR"] = no_color
     palette.unlink()
