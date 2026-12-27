@@ -787,14 +787,16 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     };
     let hints = if let Some(drag) = dragging {
         let columns = drag.bounds.width;
-        let (left, right, width) = match drag.kind {
-            Divider::Files => ("Files", "Patch", app.sidebar_width(columns)),
-            Divider::Revisions => ("Old", "New", app.revision_width(columns)),
+        let rows = drag.bounds.height;
+        let (left, right, size, total) = match drag.kind {
+            Divider::Files => ("Files", "Patch", app.sidebar_width(columns), columns),
+            Divider::Revisions => ("Old", "New", app.revision_width(columns), columns),
+            Divider::Commit => ("Commit", "Files", app.commit_height(columns, rows), rows),
         };
-        let width = width.unwrap_or_default();
+        let size = size.unwrap_or_default();
         format!(
-            "{left} {width} • {right} {}    Release to finish    \\ reset",
-            columns - width
+            "{left} {size} • {right} {}    Release to finish    \\ reset",
+            total - size
         )
     } else if app.composing && app.review.is_none() {
         if app.notice.is_empty() {
@@ -1121,7 +1123,7 @@ fn numbers_restart_at_each_hunk() {
 }
 #[cfg(test)]
 #[test]
-fn quick_help_explains_both_drag_handles_and_the_keyboard_fallback() {
+fn quick_help_explains_drag_handles_and_the_keyboard_fallback() {
     let mut app = App::default();
     app.status =
         Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
@@ -1140,7 +1142,8 @@ fn quick_help_explains_both_drag_handles_and_the_keyboard_fallback() {
         "drag ◀▶",
         "[ ] resize files",
         "{ } resize split diff",
-        "\\ reset both",
+        "- + resize commit",
+        "\\ reset all",
         "Esc close help",
     ] {
         assert!(screen.contains(hint), "{hint}");

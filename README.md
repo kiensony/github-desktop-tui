@@ -79,14 +79,15 @@ to refresh.
 | Switch between Git diff and Color | Click **Color** or **Git diff** below the patch in Changes or History. | `z` |
 | Compare revisions side by side | Click **Split** at the bottom of the patch. | `v` |
 | Resize the old and new sides | Drag the divider inside the split patch. | `{` / `}` |
-| Restore both defaults | **View → Reset pane widths** | `\` |
+| Resize the commit panel below Changes | | `-` / `+` |
+| Restore all pane sizes | **View → Reset pane sizes** | `\` |
 
 **Git diff** uses colored text by default. **Color** highlights added lines
 with a green background and removed lines with red. Both show + and - signs.
 The commit review follows the same setting. If your shell sets `NO_COLOR`,
 run `env -u NO_COLOR cargo run --locked -- .` for one color session. A
 configured `desktop.appearance` setting takes priority.
-Your choice and pane widths last for the session. Below 78 columns, or in
+Your choice and pane sizes last for the session. Below 78 columns, or in
 accessible mode, use Tab to switch panes or click a file and **← Files** to
 go back. A split diff appears once the patch has at least 74 columns.
 

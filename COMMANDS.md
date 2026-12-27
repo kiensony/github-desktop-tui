@@ -21,8 +21,9 @@ Left and Right pan long lines. Home resets the view.
   click a file to open its patch and ← Files to return. Tab switches panes.
 - Click Split or press v. The two revisions appear when the patch has
   74 columns. Drag the second divider or use { and } to move it.
-  Choose View → Reset pane widths or press \ to restore both defaults.
-  Widths stay in memory across repository switches until you quit.
+- In Changes, press + to grow the commit panel or - to shrink it by one row.
+  Choose View → Reset pane sizes or press \ to restore all defaults.
+  Pane sizes stay in memory across repository switches until you quit.
 - Click Summary or Description to edit that field. Click text to move the caret.
   Review the displayed target before pressing and releasing on a yellow
   confirmation button. Drag off to cancel the click. Escape cancels the review.

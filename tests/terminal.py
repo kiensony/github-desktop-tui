@@ -155,6 +155,10 @@ with tempfile.TemporaryDirectory() as directory:
     session([(b"", b"clean"), (b"]", b"Files 43"), (b"[", b"Files 39"),
              (b"[", b"Files 35"), (b"\\", b"Files 39"), (b"resize", b"Changes"),
              (b"]", b"single pane")])
+    session([(b"", b"clean"), (b"-", b"Commit 5"), (b"+", b"Commit 6"),
+             (b"c", b"Ctrl-S"), (b"Title\rFirst\rNext\x1b", b"Edit draft"),
+             (b"+", b"Next"), (b"\\", b"Files 39"), (b"+", b"Commit 7"),
+             (b"resize", b"Changes"), (b"+", b"enlarge")])
     session([(b"", b"F10"), (b"m", b"Open repository"), (b"\r", b"Enter open"), (b"\x1b", b"Changes")])
     session([(b"", b"clean"), (click(2, 0), b"Open repository"),
              (click(9, 0), b"Commit history"), (click(11, 2), b"initial"),
@@ -306,7 +310,7 @@ with tempfile.TemporaryDirectory() as directory:
              (mouse(42, 7, release=True), b"Tab focus"),
              (mouse(70, 8, 32) + mouse(43, 12), b"Files 43"),
              (mouse(55, 8, 32), b"Files 55"), (mouse(55, 8, release=True), b"Tab focus"),
-             (b"]", b"Files 59"), (click(8, 0), b"Reset pane widths"),
+             (b"]", b"Files 59"), (click(8, 0), b"Reset pane sizes"),
              (click(11, 9), b"Files 39")])
     assert snapshot() == original
     session([(b"", b"work-only"), (b"c", "› Summary".encode()),

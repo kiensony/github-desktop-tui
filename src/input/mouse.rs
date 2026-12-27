@@ -293,6 +293,7 @@ impl Mouse {
             .saturating_sub(drag.bounds.x)
             .saturating_add(drag.offset);
         let changed = match drag.kind {
+            Divider::Commit => false,
             Divider::Files => {
                 let before = app.sidebar_width(columns);
                 if before != Some(desired) {

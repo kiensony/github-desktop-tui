@@ -41,7 +41,7 @@ pub(crate) const MENUS: &[(&str, &[Item])] = &[
             ("Split patch", "v", Shortcut('v')),
             ("Ignore whitespace", "w", Shortcut('w')),
             ("Full context", "e", Shortcut('e')),
-            ("Reset pane widths", "\\", Shortcut('\\')),
+            ("Reset pane sizes", "\\", Shortcut('\\')),
             ("Color / Git diff", "z", Shortcut('z')),
         ],
     ),

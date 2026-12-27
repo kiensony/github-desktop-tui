@@ -29,7 +29,7 @@ pub fn capture(enabled: bool) -> std::io::Result<()> {
 
 pub const HINTS: &str = "q quit  ? help  Space check  c commit  g AI  Ctrl-A all  i staged  Tab focus  s staged/work  / filter";
 pub const MOUSE_HINTS: &str = "Click controls and checkboxes, scroll panes or drag ◀▶ to resize.
-[ ] resize files • { } resize split diff • \\ reset both";
+[ ] resize files • { } resize split diff • - + resize commit • \\ reset all";
 pub const HELP: &str = "m or F10 menu • o open repository • l clone • A accounts • g AI draft • p Preferences\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
 ? untracked • U unresolved • . unchanged • T type change • C copied
@@ -45,22 +45,88 @@ h History / Changes • Enter files / diff • Home details • Esc back
 b branches • :range BASE TIP • :compare REF
 Review with j/k • Ctrl-Y confirm • Esc cancel";
 
+#[cfg(test)]
+#[test]
+fn commit_size_keys_use_visible_rows_and_reset_restores_all_panes() {
+    let mut app = App::default();
+    let adjust = |a: &mut App, c, width, height| {
+        let Intent::Resize(divider, delta) = key(a, Char(c).into()) else {
+            panic!("expected resize for {c}");
+        };
+        divider.adjust(a, ratatui::layout::Size::new(width, height), delta);
+    };
+    adjust(&mut app, '+', 110, 24);
+    assert_eq!(app.commit_rows, Some(7));
+    adjust(&mut app, '-', 110, 24);
+    assert_eq!(app.commit_rows, Some(6));
+    app.commit_rows = Some(12);
+    adjust(&mut app, '-', 34, 16);
+    assert_eq!(app.commit_rows, Some(6));
+    adjust(&mut app, '+', 34, 10);
+    assert_eq!(app.commit_rows, Some(6));
+    assert!(app.notice.contains("enlarge"));
+    app.focus_patch = true;
+    adjust(&mut app, '+', 34, 24);
+    assert_eq!(app.commit_rows, Some(6));
+    assert!(app.notice.contains("Tab"));
+    app.sidebar = Some(45);
+    app.old_width = Some(30);
+    adjust(&mut app, '\\', 110, 24);
+    assert_eq!(
+        (app.commit_rows, app.sidebar, app.old_width),
+        (None, None, None)
+    );
+    app.composing = true;
+    for c in ['+', '-'] {
+        assert!(matches!(
+            workflow_key(&mut app, Char(c).into()),
+            Workflow::Stay
+        ));
+    }
+    assert_eq!(app.draft, "+-");
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Divider {
     Files,
     Revisions,
+    Commit,
 }
 
 impl Divider {
-    /// Move relative to the drawn width so the first step always works,
+    /// Move relative to the drawn size so the first step always works,
     /// including after a terminal resize has clamped a previous choice.
-    pub fn adjust(self, app: &mut App, columns: u16, delta: i16) {
+    pub fn adjust(self, app: &mut App, size: ratatui::layout::Size, delta: i16) {
+        let columns = size.width;
         if delta == 0 {
             app.sidebar = None;
             app.old_width = None;
+            app.commit_rows = None;
         }
         let sidebar = app.sidebar_width(columns);
         match self {
+            Self::Commit => {
+                if sidebar.is_none() && app.focus_patch {
+                    app.notice = "Tab to show Files".into();
+                    return;
+                }
+                // Menu, repository, path and footer occupy four rows in Changes.
+                let rows = size.height.saturating_sub(4);
+                let width = sidebar.unwrap_or(columns);
+                let Some(current) = app.commit_height(width, rows) else {
+                    app.notice = "Please enlarge terminal".into();
+                    return;
+                };
+                if delta != 0 {
+                    app.commit_rows = Some(current.saturating_add_signed(delta));
+                    app.commit_rows = app.commit_height(width, rows);
+                }
+                let height = app.commit_rows.unwrap_or(current);
+                app.notice = format!(
+                    "Commit {height} • Files {}    - + resize    \\ reset",
+                    rows - height
+                );
+            }
             Self::Files => {
                 let Some(current) = sidebar else {
                     app.notice = "Using a single pane • Tab switches panes".into();
@@ -169,6 +235,8 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
         Char(']') => return Resize(Divider::Files, 4),
         Char('{') => return Resize(Divider::Revisions, -4),
         Char('}') => return Resize(Divider::Revisions, 4),
+        Char('-') => return Resize(Divider::Commit, -1),
+        Char('+') => return Resize(Divider::Commit, 1),
         Char('\\') => return Resize(Divider::Files, 0),
         Char('v') => app.split ^= true,
         Char('f') => {

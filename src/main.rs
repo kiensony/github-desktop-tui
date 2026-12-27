@@ -647,7 +647,7 @@ fn main() -> Result<(), String> {
                             Intent::Quit => break,
                             Intent::Stay => {}
                             Intent::Resize(divider, delta) => {
-                                divider.adjust(&mut app, terminal.size()?.width, delta)
+                                divider.adjust(&mut app, terminal.size()?, delta)
                             }
                             Intent::Refresh => match inspect(&app.root) {
                                 Ok((_, status)) => action = Some(Action::Refresh(status)),

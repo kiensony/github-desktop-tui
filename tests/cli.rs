@@ -43,7 +43,8 @@ fn help_explains_launch_and_desktop_shortcuts_without_opening_git() {
         "drag ◀▶",
         "[ ] resize files",
         "{ } resize split diff",
-        "\\ reset both",
+        "- + resize commit",
+        "\\ reset all",
         "GDT_NO_MOUSE=1",
     ] {
         assert!(text.contains(term), "{term}");
