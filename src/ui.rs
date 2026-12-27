@@ -839,12 +839,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         );
         return history::render_history(frame, body, bottom, app, view, mouse);
     }
-    let dragging = mouse.drag;
-    let mut buttons = |keys: &'static str| {
-        mouse.shortcuts(bottom, keys);
-        keys.to_owned()
-    };
-    let hints = if let Some(drag) = dragging {
+    let mut notice = None;
+    let hints = if let Some(drag) = mouse.drag {
         let columns = drag.bounds.width;
         let rows = drag.bounds.height;
         let (left, right, size, total) = match drag.kind {
@@ -853,14 +849,15 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
             Divider::Commit => ("Commit", "Files", app.commit_height(columns, rows), rows),
         };
         let size = size.unwrap_or_default();
-        format!(
+        notice = Some(format!(
             "{left} {size} • {right} {}    Release to finish    \\ reset",
             total - size
-        )
+        ));
+        ""
     } else if app.composing && app.review.is_none() {
         if app.notice.is_empty() {
             use crate::app::DraftField;
-            let mut keys = match (bottom.width, app.draft_field) {
+            match (bottom.width, app.draft_field) {
                 (0..34, _) => "Esc  Ctrl-S  Tab field",
                 (34..54, _) => "Esc keep  Ctrl-S review  Tab field  Ctrl-G AI",
                 (_, DraftField::Summary) => {
@@ -869,42 +866,33 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
                 (_, DraftField::Description) => {
                     "Esc keep  Ctrl-S review  Tab field/complete  Ctrl-G AI  Enter new line  Ctrl-A co-author  Ctrl-U clear"
                 }
-            };
-            while keys.len() > usize::from(bottom.width)
-                && let Some((shorter, _)) = keys.rsplit_once("  ")
-            {
-                keys = shorter;
             }
-            buttons(keys)
         } else {
-            format!(
-                "{}  {}",
-                buttons("Esc keep  Ctrl-S review"),
-                safe(&app.notice)
-            )
+            notice = Some(safe(&app.notice));
+            "Esc keep  Ctrl-S review"
         }
     } else if let Some(plan) = &app.review {
         if plan.steps.is_empty() {
             if plan.title == "settings" {
-                buttons("Esc back  p AI models  j/k scroll")
+                "Esc back  p AI models  j/k scroll"
             } else if plan.title.split_whitespace().next() == Some("repos") {
-                buttons("Esc back  j/k select top  Enter open repository")
+                "Esc back  j/k select top  Enter open repository"
             } else {
-                buttons("Esc back  j/k scroll")
+                "Esc back  j/k scroll"
             }
         } else if height < 8 || area.width < 40 {
-            buttons("Esc cancel  enlarge terminal")
+            "Esc cancel  enlarge terminal"
         } else {
-            buttons("Esc cancel  j/k scroll  ←→ pan  Home reset")
+            "Esc cancel  j/k scroll  ←→ pan  Home reset"
         }
     } else if app.command.is_some() || app.editing.is_some() {
         // The prompt owns the footer and blocks the controls drawn below it.
-        String::new()
+        ""
     } else if app.help {
-        buttons("Esc close help")
+        "Esc close help"
     } else if app.status.is_none() && (app.notice.is_empty() || height >= 7) {
         // Shorter windows have no row for a notice below the welcome actions.
-        let keys = [
+        [
             "q quit  ? help  o Open repository  l Clone  A Accounts  p Preferences",
             "q quit  ? help  o Open  l Clone",
             "q quit  ? help  o Open",
@@ -912,23 +900,35 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         ]
         .into_iter()
         .find(|keys| keys.len() <= usize::from(bottom.width))
-        .unwrap_or("q quit");
-        buttons(keys)
+        .unwrap_or("q quit")
     } else if !app.notice.is_empty() {
-        format!("{}  {}", buttons("q quit"), safe(&app.notice))
+        notice = Some(safe(&app.notice));
+        "q quit"
     } else if top.is_empty() && bottom.width >= 17 {
-        buttons("q quit  h History  ? help  Tab focus  Space check  c commit  g AI  / filter")
+        "q quit  h History  ? help  Tab focus  Space check  c commit  g AI  / filter"
     } else if app.focus_patch && app.line_patch.is_some() && sidebar.is_none() {
-        buttons(match bottom.width {
-            34.. => "x Line  X Hunk  c commit  Tab back",
-            24.. => "x Line  X Hunk  c commit",
-            14.. => "x Line  X Hunk",
-            _ => "x Line",
-        })
+        "x Line  X Hunk  c commit  Tab back"
     } else {
-        buttons(HINTS)
+        HINTS
     };
-    frame.render_widget(Paragraph::new(hints).black().on_cyan().bold(), bottom);
+    navigation_footer(frame, bottom, mouse, hints);
+    if let Some(text) = notice {
+        // Only static hints above may create targets, even if the notice looks like a key.
+        let offset = if hints.is_empty() {
+            0
+        } else {
+            Line::from(hints).width() as u16 + 2
+        };
+        if offset < bottom.width {
+            let message = Rect::new(
+                bottom.x + offset,
+                bottom.y,
+                bottom.width - offset,
+                bottom.height,
+            );
+            frame.render_widget(Paragraph::new(text).style(BAR), message);
+        }
+    }
     let (root, status) = if let Some(plan) = &app.review {
         (&plan.root, &plan.status)
     } else if let Some(status) = &app.status {
@@ -1378,6 +1378,32 @@ fn changes_respects_requested_width_without_hiding_either_pane() {
     assert_eq!(draw(&app, 77), Some(76));
     app.accessible = true;
     assert_eq!(draw(&app, 100), Some(99));
+}
+#[cfg(test)]
+#[test]
+fn changes_footer_only_highlights_and_binds_complete_shortcuts() {
+    use crossterm::event::KeyCode::Char;
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    for width in [34, 36, 37] {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, 10)).unwrap();
+        let mut mouse = Mouse::default();
+        t.draw(|frame| render_with_mouse(frame, &app, &mut mouse))
+            .unwrap();
+        let bar = t.backend().buffer();
+        let text: String = (0..width).map(|x| bar[(x, 9)].symbol()).collect();
+        let commit = mouse
+            .regions
+            .iter()
+            .any(|(r, target)| r.y == 9 && *target == Target::Key(Char('c')));
+        assert_eq!(commit, width == 37, "{text}");
+        assert!(
+            text.trim_end()
+                .ends_with(if commit { "c commit" } else { "Space check" })
+        );
+        assert_ne!(bar[(0, 9)].fg, bar[(2, 9)].fg);
+    }
 }
 #[cfg(test)]
 #[test]
