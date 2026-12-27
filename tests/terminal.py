@@ -265,6 +265,16 @@ with tempfile.TemporaryDirectory() as directory:
         return (git("rev-parse", "HEAD"), (repo / ".git/index").read_bytes(), file.read_bytes())
 
     original = snapshot()
+    # The commit panel sits below the file list, independent of the patch width.
+    session([(b"", b"work-only"), (b"c", b"Ctrl-S"),
+             (b"Title\rOne\rTwo\rThird row\x1b", b"Edit draft"),
+             (mouse(36, 16), b"Commit 6"), (mouse(50, 14, 32), b"Commit 8"),
+             (mouse(50, 14, release=True), b"Third row"),
+             (click(21, 20), "› Description".encode()), (b"\x1b", b"Edit draft"),
+             (mouse(36, 15), b"Commit 8"), (mouse(12, 23, 32), b"Commit 5"),
+             (mouse(12, 23, release=True), b"Tab focus"), (click(7, 22), b"Ctrl-S"),
+             (b"\x1b", b"Edit draft")])
+    assert snapshot() == original
     session([(b"", b"work-only"), (click(7, 21), b"Ctrl-S"),
              (b"one two", b"one two"), (click(5, 4) + b"more ", b"one more two"),
              (click(3, 23), b"Edit draft")])

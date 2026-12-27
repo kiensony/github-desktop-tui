@@ -958,7 +958,8 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         })
     };
     if wide || !app.focus_patch {
-        let left = if let Some(rows) = app.commit_height(left.width, left.height) {
+        let commit_rows = app.commit_height(left.width, left.height);
+        let files = if let Some(rows) = commit_rows {
             let [files, commit] =
                 Layout::vertical([Constraint::Min(0), Constraint::Length(rows)]).areas(left);
             commit_panel(frame, commit, app, &branch, mouse);
@@ -966,7 +967,10 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         } else {
             left
         };
-        files::render_files(frame, left, app, mouse, &scope, status.files.is_empty());
+        files::render_files(frame, files, app, mouse, &scope, status.files.is_empty());
+        if active && let Some(rows) = commit_rows {
+            divider(frame, mouse, left, rows, Divider::Commit);
+        }
     }
     if wide || app.focus_patch {
         mouse.regions.push((right, Target::Patch));
@@ -1092,18 +1096,28 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     }
 }
 
-fn divider(frame: &mut Frame, mouse: &mut Mouse, bounds: Rect, width: u16, kind: Divider) {
-    let seam = Rect::new(bounds.x + width - 1, bounds.y, 2, bounds.height);
-    mouse.regions.push((seam, Target::Divider(kind, bounds)));
+fn divider(frame: &mut Frame, mouse: &mut Mouse, bounds: Rect, size: u16, kind: Divider) {
+    let target = Target::Divider(kind, bounds);
+    let (seam, grip, arrows) = if kind == Divider::Commit {
+        let seam = Rect::new(bounds.x, bounds.bottom() - size - 1, bounds.width, 2);
+        // File shortcuts and the commit heading still own their labeled cells.
+        mouse.regions.insert(0, (seam, target));
+        (seam, Rect::new(seam.right() - 3, seam.y, 1, 2), "▲\n▼")
+    } else {
+        let seam = Rect::new(bounds.x + size - 1, bounds.y, 2, bounds.height);
+        mouse.regions.push((seam, target));
+        (
+            seam,
+            Rect::new(seam.x, seam.y + seam.height / 2, 2, 1),
+            "◀▶",
+        )
+    };
     if mouse.drag.is_some_and(|d| d.kind == kind) || mouse.hover == Some(seam) {
         frame
             .buffer_mut()
             .set_style(seam, Style::new().black().on_cyan().bold());
     }
-    frame.render_widget(
-        Paragraph::new("◀▶").black().on_cyan().bold(),
-        Rect::new(seam.x, seam.y + seam.height / 2, 2, 1),
-    );
+    frame.render_widget(Paragraph::new(arrows).black().on_cyan().bold(), grip);
 }
 
 #[cfg(test)]
@@ -1140,6 +1154,7 @@ fn quick_help_explains_drag_handles_and_the_keyboard_fallback() {
     for hint in [
         "Keyboard and mouse",
         "drag ◀▶",
+        "▲▼",
         "[ ] resize files",
         "{ } resize split diff",
         "- + resize commit",

@@ -555,6 +555,38 @@ mod tests {
     }
 
     #[test]
+    fn commit_divider_drags_in_changes_without_activating_draft_or_file_actions() {
+        let mut app = App::default();
+        app.update(Action::Refresh(
+            parse_status(b"# branch.head main\0# branch.oid abc\0? example\0").unwrap(),
+        ));
+        app.draft = "Summary\n\nFirst\nSecond\nThird".into();
+        let mut mouse = Mouse::default();
+        let left = MouseButton::Left;
+        send(&mut app, &mut mouse, Down(left), 32, 10);
+        assert!(matches!(mouse.drag, Some(drag) if drag.kind == Divider::Commit));
+        send(&mut app, &mut mouse, Drag(left), 40, 8);
+        send(&mut app, &mut mouse, Up(left), 40, 8);
+        assert_eq!(app.commit_rows, Some(8));
+        assert!(!app.composing && !app.checked);
+        assert!(matches!(send(&mut app, &mut mouse, Down(left), 6, 8),
+                         Response::Key(k) if k.code == KeyCode::Char(' ')));
+        send(&mut app, &mut mouse, Down(left), 25, 9);
+        assert!(mouse.drag.is_some());
+        let mut t = Terminal::new(TestBackend::new(34, 16)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        assert!(mouse.drag.is_none());
+        assert_eq!(t.backend().buffer()[(31, 8)].symbol(), "▼");
+        send(&mut app, &mut mouse, Up(left), 20, 3);
+        assert_eq!(app.commit_rows, Some(8));
+        send(&mut app, &mut mouse, Down(left), 4, 14);
+        assert!(app.composing && app.draft_field == DraftField::Description);
+        send(&mut app, &mut mouse, Down(left), 32, 8);
+        assert!(mouse.drag.is_none());
+        assert_eq!(app.draft, "Summary\n\nFirst\nSecond\nThird");
+    }
+
+    #[test]
     fn commit_drag_tracks_the_grabbed_row_and_clamps_both_ends() {
         for row in [16, 17] {
             let mut app = App::default();

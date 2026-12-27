@@ -79,7 +79,7 @@ to refresh.
 | Switch between Git diff and Color | Click **Color** or **Git diff** below the patch in Changes or History. | `z` |
 | Compare revisions side by side | Click **Split** at the bottom of the patch. | `v` |
 | Resize the old and new sides | Drag the divider inside the split patch. | `{` / `}` |
-| Resize the commit panel below Changes | | `-` / `+` |
+| Resize the commit panel below Changes | Drag **▲▼** above the summary. | `-` / `+` |
 | Restore all pane sizes | **View → Reset pane sizes** | `\` |
 
 **Git diff** uses colored text by default. **Color** highlights added lines

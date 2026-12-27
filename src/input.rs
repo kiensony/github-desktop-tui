@@ -28,7 +28,8 @@ pub fn capture(enabled: bool) -> std::io::Result<()> {
 }
 
 pub const HINTS: &str = "q quit  ? help  Space check  c commit  g AI  Ctrl-A all  i staged  Tab focus  s staged/work  / filter";
-pub const MOUSE_HINTS: &str = "Click controls and checkboxes, scroll panes or drag ◀▶ to resize.
+pub const MOUSE_HINTS: &str =
+    "Click controls and checkboxes, scroll panes or drag ◀▶ or ▲▼ to resize.
 [ ] resize files • { } resize split diff • - + resize commit • \\ reset all";
 pub const HELP: &str = "m or F10 menu • o open repository • l clone • A accounts • g AI draft • p Preferences\nEsc clear filter • / path or :M :A :D :R :? :conflict :staged :unstaged
 I index • W worktree • M modified • A added • D deleted • R renamed
