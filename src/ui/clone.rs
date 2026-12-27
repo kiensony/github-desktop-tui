@@ -73,7 +73,7 @@ fn render_sources(frame: &mut Frame, area: Rect, selected: usize, mouse: &mut Mo
         let label = Line::from(format!("{} {key}  {name}", if active { "›" } else { " " })).bold();
         frame.render_widget(
             if active {
-                label.black().on_cyan()
+                selected_row(label, row.width)
             } else {
                 label
             },
@@ -243,10 +243,7 @@ fn render_source_input(frame: &mut Frame, area: Rect, panel: &CloneDialog, mouse
             let row = Rect::new(list.x, list.y + (i - offset) as u16, list.width, 1);
             mouse.regions.push((row, Target::Repository(i)));
             if panel.selected == i {
-                Line::from(format!("› {}", safe(s)))
-                    .black()
-                    .on_cyan()
-                    .bold()
+                selected_row(Line::from(format!("› {}", safe(s))), row.width)
             } else {
                 Line::from(format!("  {}", safe(s)))
             }

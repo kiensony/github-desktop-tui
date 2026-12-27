@@ -252,7 +252,7 @@ pub(super) fn render_preferences(
         };
         let line = Line::from(format!("{cursor} {mark}  {label}"));
         let line = if active {
-            line.black().on_cyan().bold()
+            selected_row(line, row.width)
         } else if default == index {
             line.green().bold()
         } else {

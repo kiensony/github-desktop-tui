@@ -125,7 +125,7 @@ pub(super) fn render_accounts(
             let row = Rect::new(list.x, list.y + (i - offset) as u16, list.width, 1);
             mouse.regions.push((row, Target::Account(i)));
             if i == panel.selected {
-                Line::from(format!("› {s}")).black().on_cyan().bold()
+                selected_row(Line::from(format!("› {s}")), row.width)
             } else {
                 Line::from(format!("  {s}"))
             }

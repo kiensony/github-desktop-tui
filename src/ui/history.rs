@@ -78,36 +78,36 @@ pub(super) fn render_history(
                 .take(inner.width.into())
                 .collect::<String>()
         };
-        let selection = |i: usize| {
-            if i != selected {
-                (" ", Style::new())
-            } else if active {
-                ("›", Style::new().black().on_cyan().bold())
-            } else {
-                ("•", Style::new().cyan().bold())
-            }
+        let marker = |i| match (i == selected, active) {
+            (true, true) => "›",
+            (true, false) => "•",
+            _ => " ",
+        };
+        let selection = |i, line: Line<'static>| match (i == selected, active) {
+            (true, true) => selected_row(line, inner.width),
+            (true, false) => line.fg(ACCENT).bold(),
+            _ => line,
         };
         let mut lines = Vec::new();
         if pane == Commits {
             for (i, entry) in view.entries.iter().enumerate().skip(start).take(capacity) {
-                let (mark, style) = selection(i);
+                let mark = marker(i);
                 let row = Rect::new(inner.x, inner.y + lines.len() as u16, inner.width, step);
                 mouse.regions.push((row, Target::History(pane, Some(i))));
-                lines.push(Line::from(format!("{mark} {}", clip(&entry.subject))).style(style));
+                lines.push(selection(
+                    i,
+                    Line::from(format!("{mark} {}", clip(&entry.subject))),
+                ));
                 if step == 2 {
                     let state = if entry.unpushed { "↑" } else { " " };
                     let short = entry.oid.chars().take(8).collect::<String>();
                     let text = format!("{state} {short}  {}", entry.author_date);
-                    lines.push(Line::from(clip(&text)).style(if i == selected {
-                        style
-                    } else {
-                        style.fg(MUTED)
-                    }));
+                    lines.push(selection(i, Line::from(clip(&text)).fg(MUTED)));
                 }
             }
         } else {
             for (i, file) in changed.iter().enumerate().skip(start).take(capacity) {
-                let (mark, style) = selection(i);
+                let mark = marker(i);
                 let row = Rect::new(inner.x, inner.y + lines.len() as u16, inner.width, step);
                 mouse.regions.push((row, Target::History(pane, Some(i))));
                 let old = file
@@ -116,7 +116,10 @@ pub(super) fn render_history(
                     .map(|p| format!("{} → ", p.to_string_lossy()))
                     .unwrap_or_default();
                 let path = clip(&format!("{old}{}", file.path.to_string_lossy()));
-                lines.push(Line::from(format!("{mark} {} {path}", file.kind)).style(style));
+                lines.push(selection(
+                    i,
+                    Line::from(format!("{mark} {} {path}", file.kind)),
+                ));
             }
         }
         if total == 0 {

@@ -2,6 +2,7 @@ use crate::app::palette::PaletteSettings;
 use ratatui::{
     buffer::Buffer,
     style::{Color, Style},
+    text::Line,
     widgets::{Block, BorderType},
 };
 
@@ -33,6 +34,13 @@ pub(super) fn apply(buffer: &mut Buffer, palette: PaletteSettings, plain: bool) 
         cell.fg = resolve(cell.fg);
         cell.bg = resolve(cell.bg);
     }
+}
+
+/// Keep keyboard selection as wide as the mouse target, even for short names.
+pub(super) fn selected_row(mut line: Line<'_>, width: u16) -> Line<'_> {
+    let padding = usize::from(width).saturating_sub(line.width());
+    line.push_span(" ".repeat(padding));
+    line.style(SELECTED)
 }
 
 /// The frame owns the border and title. Patch and image contents keep their own colors.

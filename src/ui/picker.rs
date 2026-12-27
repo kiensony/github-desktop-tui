@@ -140,7 +140,7 @@ pub(super) fn render_picker(
             let active = i == selected && picker.typed.is_empty();
             let tag = format!("{} {tag:<7}", if active { "›" } else { " " });
             if active {
-                Line::from(format!("{tag}{label}")).black().on_cyan().bold()
+                selected_row(Line::from(format!("{tag}{label}")), rows.width)
             } else {
                 Line::from(vec![
                     if e.kind == Location::Repository {

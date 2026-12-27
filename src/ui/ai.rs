@@ -85,7 +85,7 @@ pub(super) fn render_ai(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mo
                 mouse.regions.push((row, Target::Provider(i)));
             }
             if chooser.selected == i {
-                Line::from(format!("› {name}")).black().on_cyan().bold()
+                selected_row(Line::from(format!("› {name}")), list.width)
             } else {
                 Line::from(format!("  {name}"))
             }
