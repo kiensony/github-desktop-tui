@@ -78,6 +78,9 @@ const CODE: Style = Style::new()
     .bg(Color::Rgb(38, 41, 46));
 const ADDED: Style = CODE.bg(Color::Rgb(28, 56, 30));
 const REMOVED: Style = CODE.bg(Color::Rgb(70, 34, 40));
+const CHECKED_GUTTER: Style = Style::new()
+    .fg(Color::Rgb(229, 237, 255))
+    .bg(Color::Rgb(26, 64, 133));
 
 /// Rows already start at the visible offset in either Changes or History.
 #[derive(Default)]
@@ -102,16 +105,16 @@ struct PatchChecks<'a> {
 impl PatchChecks<'_> {
     /// Called in display order. Paired deletions and additions have different
     /// source offsets even when drawn on the same terminal row.
-    fn checkbox(&mut self, offset: usize, old: bool, y: usize) -> Span<'static> {
+    fn checkbox(&mut self, offset: usize, old: bool, y: usize) -> (Span<'static>, bool) {
         let app = self.app;
         let index = app.scroll + offset;
         let row = &app.rows[index];
         let hunk = row.text.starts_with("@@ ");
         if !hunk && row.numbers.0.is_some() == row.numbers.1.is_some() {
-            return "    ".into();
+            return ("    ".into(), false);
         }
         let Some(file) = app.visible.get(app.selected) else {
-            return "    ".into();
+            return ("    ".into(), false);
         };
         let x = self.area.x + 1 + if old { 0 } else { self.split };
         let rect = Rect::new(x, self.area.y + 1 + y as u16, 3, 1);
@@ -139,7 +142,8 @@ impl PatchChecks<'_> {
             _ => " ",
         };
         let cursor = !hunk && std::mem::take(&mut self.cursor);
-        format!("[{mark}]{}", if cursor { "›" } else { " " }).bold()
+        let checkbox = format!("[{mark}]{}", if cursor { "›" } else { " " }).bold();
+        (checkbox, !hunk && mark == "x")
     }
 }
 
@@ -157,8 +161,15 @@ fn patch_lines(
     let mut line = |offset: usize, old: bool, y: usize| {
         let row = &patch.rows[offset];
         let mut spans = vec![];
+        let mut gutter = Style::new().fg(Color::Rgb(157, 168, 180));
         if let Some(checks) = &mut patch.checks {
-            spans.push(checks.checkbox(offset, old, y));
+            let (checkbox, checked) = checks.checkbox(offset, old, y);
+            if patch.color && checked {
+                gutter = CHECKED_GUTTER;
+                spans.push(checkbox.patch_style(gutter));
+            } else {
+                spans.push(checkbox);
+            }
         }
         let (a, b) = row.numbers;
         let background = match (patch.color, a, b) {
@@ -177,7 +188,7 @@ fn patch_lines(
             };
             if width >= 26 {
                 spans.push(if background.is_some() {
-                    prefix.fg(Color::Rgb(157, 168, 180))
+                    Span::styled(prefix, gutter)
                 } else {
                     prefix.dark_gray()
                 });
@@ -1751,6 +1762,51 @@ fn long_repository_names_leave_room_for_branch_and_change_count() {
     app.command = Some("show ".to_owned() + &"a".repeat(45) + "last");
     t.draw(|f| render(f, &app)).unwrap();
     assert!(format!("{}", t.backend()).contains("last▏"));
+}
+#[cfg(test)]
+#[test]
+fn color_highlights_only_the_checked_gutter_and_keeps_the_code_background() {
+    use crate::{app::Action, input::workflow_key};
+    let mut app = App::default();
+    let request = app
+        .update(Action::Refresh(
+            crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0? note\0")
+                .unwrap(),
+        ))
+        .unwrap();
+    app.update(Action::Loaded(
+        request,
+        Ok("@@ -1,2 +1,2 @@\n-const a = 1\n+const a = 2\n same".into()),
+    ));
+    app.diff_style = DiffStyle::Color;
+    app.accessible = true;
+    workflow_key(&mut app, crossterm::event::KeyCode::Char('x').into());
+    app.scroll = 0;
+    let draw = |app: &App| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(104, 16)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        t.backend().buffer().clone()
+    };
+    let blue = Color::Rgb(26, 64, 133);
+    let unified = draw(&app);
+    assert_eq!(unified[(2, 5)].symbol(), "x");
+    assert_eq!(unified[(8, 5)].symbol(), "1");
+    assert_eq!(unified[(8, 5)].bg, blue);
+    assert_ne!(unified[(13, 6)].bg, blue);
+    assert_ne!(unified[(8, 7)].bg, blue);
+    assert_eq!(unified[(17, 5)].bg, REMOVED.bg.unwrap());
+    assert_eq!(unified[(17, 6)].bg, ADDED.bg.unwrap());
+    assert_eq!(unified[(18, 5)].fg, unified[(18, 6)].fg);
+    app.split = true;
+    let split = draw(&app);
+    assert_eq!(split[(8, 5)].bg, blue);
+    assert_ne!(split[(60, 5)].bg, blue);
+    app.partial.clear(); // the whole file is now checked
+    let all = draw(&app);
+    assert_eq!(all[(60, 5)].bg, blue);
+    assert_eq!(all[(65, 5)].bg, ADDED.bg.unwrap());
+    app.diff_style = DiffStyle::Git;
+    assert_eq!(draw(&app)[(60, 5)].bg, Color::Reset);
 }
 #[cfg(test)]
 #[test]

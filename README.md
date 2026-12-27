@@ -114,7 +114,8 @@ to refresh.
 
 **Git diff** uses colored text by default. Press **z** for **Color**.
 It keeps code colors consistent on charcoal context lines, green additions
-and red removals. Both modes show + and - signs.
+and red removals. A blue strip behind line numbers marks the edits you
+checked in Changes. Both modes show + and - signs.
 The commit review follows the same setting. If your shell sets `NO_COLOR`,
 run `env -u NO_COLOR cargo run --locked -- .` for one color session. A
 configured `desktop.appearance` setting takes priority.
