@@ -71,12 +71,12 @@ pub fn safe(value: &str) -> String {
     out
 }
 
-const ADDED: Style = Style::new()
-    .fg(Color::Rgb(209, 255, 221))
-    .bg(Color::Rgb(18, 72, 44));
-const REMOVED: Style = Style::new()
-    .fg(Color::Rgb(255, 221, 225))
-    .bg(Color::Rgb(98, 33, 46));
+// A single ink color keeps the code legible on all three diff backgrounds.
+const CODE: Style = Style::new()
+    .fg(Color::Rgb(211, 218, 226))
+    .bg(Color::Rgb(38, 41, 46));
+const ADDED: Style = CODE.bg(Color::Rgb(28, 56, 30));
+const REMOVED: Style = CODE.bg(Color::Rgb(70, 34, 40));
 
 /// Rows already start at the visible offset in either Changes or History.
 #[derive(Default)]
@@ -163,6 +163,7 @@ fn patch_lines(
         let background = match (patch.color, a, b) {
             (true, Some(_), None) => Some(REMOVED),
             (true, None, Some(_)) => Some(ADDED),
+            (true, Some(_), Some(_)) => Some(CODE),
             _ => None,
         };
         let text = if (a, b) != (None, None) {
@@ -174,7 +175,7 @@ fn patch_lines(
             };
             if width >= 26 {
                 spans.push(if background.is_some() {
-                    prefix.into()
+                    prefix.fg(Color::Rgb(157, 168, 180))
                 } else {
                     prefix.dark_gray()
                 });
@@ -1620,6 +1621,34 @@ fn review_shows_target_and_confirmation() {
 }
 #[cfg(test)]
 #[test]
+fn color_diff_preserves_code_colors_across_context_and_changes() {
+    let rows = numbered("@@ -1,2 +1,2 @@\n let value = 1;\n-let value = 1;\n+let value = 1;");
+    for split in [false, true] {
+        let patch = PatchView {
+            rows: &rows[1..],
+            color: true,
+            ..Default::default()
+        };
+        let (old, new) = patch_lines(patch, split, 24, 3);
+        let mut cells = Buffer::empty(Rect::new(0, 0, 24, 3));
+        for (y, line) in [&old[0], &old[1], if split { &new[1] } else { &old[2] }]
+            .into_iter()
+            .enumerate()
+        {
+            cells.set_line(0, y as u16, line, 24);
+        }
+        for x in 0..15 {
+            assert_eq!(cells[(x, 0)].fg, cells[(x, 1)].fg, "removed at {x}");
+            assert_eq!(cells[(x, 0)].fg, cells[(x, 2)].fg, "added at {x}");
+        }
+        assert_ne!(cells[(1, 0)].fg, cells[(5, 0)].fg);
+        assert_eq!(cells[(23, 0)].bg, Color::Rgb(38, 41, 46));
+        assert_eq!(cells[(23, 1)].bg, Color::Rgb(70, 34, 40));
+        assert_eq!(cells[(23, 2)].bg, Color::Rgb(28, 56, 30));
+    }
+}
+#[cfg(test)]
+#[test]
 fn color_diff_fills_only_changes_including_empty_lines_and_split_replacements() {
     let mut app = App::default();
     app.status =
@@ -1648,7 +1677,8 @@ fn color_diff_fills_only_changes_including_empty_lines_and_split_replacements() 
         assert!(!colored[(x, 7)].modifier.contains(Modifier::REVERSED));
         assert_eq!(colored[(x, 8)].bg, green);
         assert_eq!(colored[(x, 9)].bg, green);
-        for y in [4, 5, 6, 10] {
+        assert_eq!(colored[(x, 10)].bg, Color::Rgb(38, 41, 46));
+        for y in [4, 5, 6] {
             assert_eq!(colored[(x, y)].bg, Color::Reset);
         }
     }

@@ -279,7 +279,7 @@ with tempfile.TemporaryDirectory() as directory:
         (work / "other").write_text("keep staged\n")
         git("-C", work, "add", "other")
         index = (work / ".git/index").read_bytes()
-        session([(b"", b"+extra line"), (click(104, 22), b"48;2;98;33;46"),
+        session([(b"", b"+extra line"), (click(104, 22), b"48;2;70;34;40"),
                  (click(41, 8), b"3 lines"), (click(41, 12), b"2 lines"),
                  (b"c", b"Commit \xe2\x80\xa2 2 lines"), (b"selected\x13", b"Selected lines only"),
                  (b"\x1b", b"2 lines"), (b"resize", b"x Line"),
@@ -287,7 +287,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert index == (work / ".git/index").read_bytes()
         assert git("-C", work, "log", "-1", "--format=%s") == b"base\n"
         session([(b"", b"+extra line"), (b"x", b"1 line"), (b"jx", b"2 lines"),
-                 (b"z", b"48;2;18;72;44"), (b"c", "› Summary".encode()),
+                 (b"z", b"48;2;28;56;30"), (b"c", "› Summary".encode()),
                  (b"only replacement\x13", b"Selected lines only"), (b"\x19", b"Completed"),
                  (b"h", b"+new text"), (b"h", b"+extra line")], cwd=work)
         assert git("-C", work, "show", "HEAD:note") == b"start\nnew text\ntail\n"

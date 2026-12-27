@@ -112,8 +112,9 @@ to refresh.
 | Resize the commit panel below Changes | Drag **▲▼** above the summary. | `-` / `+` |
 | Restore all pane sizes | **View → Reset pane sizes** | `\` |
 
-**Git diff** uses colored text by default. **Color** highlights added lines
-with a green background and removed lines with red. Both show + and - signs.
+**Git diff** uses colored text by default. Press **z** for **Color**.
+It keeps code colors consistent on charcoal context lines, green additions
+and red removals. Both modes show + and - signs.
 The commit review follows the same setting. If your shell sets `NO_COLOR`,
 run `env -u NO_COLOR cargo run --locked -- .` for one color session. A
 configured `desktop.appearance` setting takes priority.
