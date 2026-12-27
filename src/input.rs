@@ -296,6 +296,7 @@ pub fn key(app: &mut App, event: KeyEvent) -> Intent {
 
 pub enum Workflow {
     AddModel,
+    SavePalette(crate::app::palette::PaletteSettings),
     SaveModel(crate::app::ModelChange),
     Clone(ClonePage),
     StartClone,

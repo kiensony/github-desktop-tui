@@ -1,5 +1,6 @@
 use super::Workflow;
 use crate::app::ModelPreferences;
+use crate::app::palette::{COLOR_LABELS, PALETTES, PaletteEditor};
 use crate::app::{App, ModelChange, ModelForm};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 
@@ -13,6 +14,13 @@ pub(super) fn key(app: &mut App, event: KeyEvent) -> Workflow {
     let armed = std::mem::take(&mut app.armed);
     let selected = panel.selected.checked_sub(1);
     panel.notice.clear();
+    if let Some(editor) = &panel.palette {
+        if editor.field.is_none() && matches!(code, Esc | Char('q')) {
+            app.model_preferences = None;
+            return Stay;
+        }
+        return palette_key(panel, event);
+    }
     if panel.removing {
         match code {
             Esc | Char('q') => panel.removing = false,
@@ -74,6 +82,12 @@ pub(super) fn key(app: &mut App, event: KeyEvent) -> Workflow {
     let count = panel.models.saved.len();
     match code {
         Esc | Char('q') => app.model_preferences = None,
+        Tab | BackTab => {
+            panel.palette = Some(PaletteEditor {
+                draft: app.palette,
+                ..Default::default()
+            });
+        }
         Char('a') => panel.form = Some(ModelForm::default()),
         Char('e') => {
             if let Some(i) = selected
@@ -98,6 +112,74 @@ pub(super) fn key(app: &mut App, event: KeyEvent) -> Workflow {
         End => panel.selected = count,
         Enter => return SaveModel(ModelChange::Prefer(selected)),
         _ => {}
+    }
+    Stay
+}
+
+fn palette_key(panel: &mut ModelPreferences, event: KeyEvent) -> Workflow {
+    use Workflow::{SavePalette, Stay};
+    let Some(editor) = &mut panel.palette else {
+        return Stay;
+    };
+    let ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
+    let code = event.code;
+    if (ctrl && code == Char('s')) || (code == Enter && editor.field.is_none()) {
+        return match editor.preview() {
+            Ok(next) => SavePalette(next),
+            Err(message) => {
+                panel.notice = message.into();
+                Stay
+            }
+        };
+    }
+    if let Some(field) = editor.field {
+        match code {
+            Esc => {
+                editor.hex.clear();
+                editor.field = None;
+            }
+            Enter => {
+                panel.focus_color(None);
+            }
+            Tab | Down | BackTab | Up => {
+                let n = COLOR_LABELS.len();
+                let step = if matches!(code, Up | BackTab) {
+                    n - 1
+                } else {
+                    1
+                };
+                panel.focus_color(Some((field + step) % n));
+            }
+            Backspace => {
+                editor.hex.pop();
+            }
+            Char('u') if ctrl => editor.hex.clear(),
+            Char(c) if !ctrl => panel.insert(&c.to_string()),
+            _ => {}
+        }
+        return Stay;
+    }
+    let index = PALETTES
+        .iter()
+        .position(|&(p, _)| p == editor.draft.selected)
+        .unwrap_or_default();
+    let last = PALETTES.len() - 1;
+    match code {
+        Tab | BackTab => panel.palette = None,
+        Char('e') => {
+            panel.focus_color(Some(0));
+        }
+        _ => {
+            let i = match code {
+                Up | Char('k') => index.saturating_sub(1),
+                Down | Char('j') => (index + 1).min(last),
+                Home => 0,
+                End => last,
+                Char(c @ '1'..='5') => usize::from(c as u8 - b'1'),
+                _ => return Stay,
+            };
+            editor.draft.selected = PALETTES[i].0;
+        }
     }
     Stay
 }
@@ -157,6 +239,104 @@ impl ModelPreferences {
         form.caret = at + value.len();
         self.notice.clear();
     }
+}
+
+#[test]
+fn palette_keyboard_previews_presets_edits_custom_and_requires_an_explicit_save() {
+    use crate::app::palette::{Palette, PaletteSettings};
+    use crate::input::{menu_event, workflow_key};
+    let mut app = App::default();
+    app.palette.selected = Palette::Forest;
+    app.model_preferences = Some(ModelPreferences::default());
+    let send = |app: &mut App, code| {
+        let key = menu_event(app, KeyEvent::from(code)).unwrap();
+        workflow_key(app, key)
+    };
+    let ctrl = |app: &mut App, c| workflow_key(app, KeyEvent::new(Char(c), KeyModifiers::CONTROL));
+    let state = |app: &App| {
+        let editor = app
+            .model_preferences
+            .as_ref()
+            .unwrap()
+            .palette
+            .as_ref()
+            .unwrap();
+        (editor.draft.selected, editor.field)
+    };
+    send(&mut app, Tab);
+    assert_eq!(state(&app), (Palette::Forest, None));
+    for (code, selection) in [
+        (Down, Palette::Dusk),
+        (Home, Palette::Slate),
+        (End, Palette::Custom),
+        (Up, Palette::Paper),
+        (Char('2'), Palette::Forest),
+    ] {
+        assert!(matches!(send(&mut app, code), Workflow::Stay));
+        assert_eq!(state(&app), (selection, None));
+    }
+    send(&mut app, Tab);
+    assert!(app.model_preferences.as_ref().unwrap().palette.is_none());
+    send(&mut app, BackTab);
+    send(&mut app, Char('3'));
+    let Workflow::SavePalette(dusk) = send(&mut app, Enter) else {
+        panic!("save preset")
+    };
+    assert_eq!(
+        dusk,
+        PaletteSettings {
+            selected: Palette::Dusk,
+            custom: None
+        }
+    );
+    send(&mut app, Char('e'));
+    send(&mut app, BackTab);
+    assert_eq!(state(&app), (Palette::Dusk, Some(7)));
+    send(&mut app, Char('A'));
+    assert!(matches!(ctrl(&mut app, 's'), Workflow::Stay));
+    assert!(
+        app.model_preferences
+            .as_ref()
+            .unwrap()
+            .notice
+            .contains("six")
+    );
+    send(&mut app, Tab);
+    assert_eq!(state(&app), (Palette::Dusk, Some(7)));
+    send(&mut app, Esc);
+    assert_eq!(state(&app), (Palette::Dusk, None));
+    send(&mut app, Char('e'));
+    send(&mut app, Char('f'));
+    ctrl(&mut app, 'u');
+    for c in "012343".chars() {
+        send(&mut app, Char(c));
+    }
+    send(&mut app, Backspace);
+    send(&mut app, Char('5'));
+    send(&mut app, Tab);
+    assert_eq!(state(&app), (Palette::Custom, Some(1)));
+    crate::input::paste(&mut app, "#ABCDEF");
+    assert!(matches!(send(&mut app, Enter), Workflow::Stay));
+    assert_eq!(state(&app), (Palette::Custom, None));
+    send(&mut app, Home);
+    send(&mut app, Char('5'));
+    let Workflow::SavePalette(custom) = ctrl(&mut app, 's') else {
+        panic!("save custom")
+    };
+    let mut colors = dusk.swatches();
+    colors[0] = [1, 35, 69];
+    colors[1] = [171, 205, 239];
+    assert_eq!(
+        custom,
+        PaletteSettings {
+            selected: Palette::Custom,
+            custom: Some(colors)
+        }
+    );
+    send(&mut app, Esc);
+    assert!(app.model_preferences.is_none());
+    assert_eq!(app.palette.selected, Palette::Forest);
+    assert!(app.palette.custom.is_none());
 }
 
 #[test]

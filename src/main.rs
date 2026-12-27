@@ -348,6 +348,22 @@ fn main() -> Result<(), String> {
                     match workflow_key(&mut app, k) {
                         Workflow::Stay => {}
                         Workflow::AddModel => app.add_model_from_picker(),
+                        Workflow::SavePalette(next) => {
+                            if let Some(panel) = &mut app.model_preferences
+                                && let Some(editor) = &mut panel.palette
+                            {
+                                match next.save(&palette_file, &app.palette) {
+                                    Ok(()) => {
+                                        app.palette = next;
+                                        editor.draft = next;
+                                        editor.field = None;
+                                        editor.hex.clear();
+                                        panel.notice = "Palette saved".into();
+                                    }
+                                    Err(message) => panel.notice = message,
+                                }
+                            }
+                        }
                         Workflow::SaveModel(change) => {
                             if matches!(change, github_desktop_tui::app::ModelChange::Remove(_)) {
                                 let size = terminal.size()?;
@@ -498,6 +514,9 @@ fn main() -> Result<(), String> {
                         },
                         Workflow::Command(command) => {
                             if matches!(command.as_str(), "preferences" | "models") {
+                                if let Ok(colors) = PaletteSettings::load(&palette_file) {
+                                    app.palette = colors;
+                                }
                                 app.open_model_preferences();
                                 continue;
                             }

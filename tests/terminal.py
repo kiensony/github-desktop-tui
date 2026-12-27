@@ -119,9 +119,13 @@ with tempfile.TemporaryDirectory() as directory:
     # the user has opened a repository. Cancelling the picker saves nothing.
     history = Path(state.name) / "github-desktop-tui" / "repositories"
     palette = Path(env["XDG_CONFIG_HOME"]) / "github-desktop-tui" / "palette.json"
-    palette.parent.mkdir(exist_ok=True)
-    palette.write_text('{"selected":"forest"}\n')
     no_color = env.pop("NO_COLOR", None)
+    session([(b"", b"Welcome"), (b"p", b"AI models"), (b"\t3", b"48;2;42;34;58"),
+             (b"\x1b", b"Welcome")], args=())
+    assert not palette.exists()
+    session([(b"", b"Welcome"), (b"p", b"AI models"), (b"\t2", b"48;2;22;43;43"),
+             (b"\r", b"Palette saved"), (b"\x1b", b"Welcome")], args=())
+    assert json.loads(palette.read_text())["selected"] == "forest"
     session([(b"", b"48;2;22;43;43")], args=())
     if no_color is not None:
         env["NO_COLOR"] = no_color
