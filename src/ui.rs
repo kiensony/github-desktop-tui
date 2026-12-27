@@ -4,6 +4,7 @@ mod clone;
 mod editor;
 mod files;
 mod history;
+mod palette;
 mod picker;
 mod preferences;
 mod review;

@@ -102,6 +102,34 @@ pub(super) fn render_preferences(
     panel: &ModelPreferences,
     mouse: &mut Mouse,
 ) {
+    if let Some(editor) = &panel.palette {
+        let [body, footer] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+        let block = preferences_panel(body, panel, mouse);
+        let inner = block.inner(body);
+        frame.render_widget(block, body);
+        let hints = match (editor.field, area.width) {
+            (Some(_), 60..) => "Esc cancel  Tab next  Enter apply  Ctrl-S save  Ctrl-U clear",
+            (Some(_), 28..) => "Esc  Tab  Enter  Ctrl-S save",
+            (Some(_), _) => "Esc  Ctrl-S  Tab",
+            (None, 47..) => "Esc back  ↑↓ preview  e Edit colors  Enter Save",
+            (None, _) => "Esc  e Edit  Enter Save",
+        };
+        navigation_footer(frame, footer, mouse, hints);
+        let [fields, message] = Layout::vertical([
+            Constraint::Min(1),
+            Constraint::Length(u16::from(inner.height > 1)),
+        ])
+        .areas(inner);
+        palette::render_fields(frame, fields, editor, app.plain, mouse);
+        let tip = if panel.notice.is_empty() {
+            "Enter #RRGGBB to edit Custom"
+        } else {
+            &panel.notice
+        };
+        frame.render_widget(Line::from(tip).fg(ACCENT), message);
+        return;
+    }
     if let Some(form) = &panel.form {
         return render_form(frame, area, panel, form, mouse);
     }

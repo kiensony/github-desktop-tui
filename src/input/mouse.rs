@@ -37,6 +37,7 @@ pub(crate) enum Target {
     Provider(usize),
     ModelRow(usize),
     ModelField(usize, usize),
+    PaletteField(usize),
     Patch,
     CheckLine(usize, bool),
     Menu(usize),
@@ -236,12 +237,18 @@ impl Mouse {
                     }
                     Target::ModelRow(index) => {
                         if let Some(panel) = &mut app.model_preferences
+                            && panel.palette.is_none()
                             && !panel.removing
                             && panel.form.is_none()
                             && index <= panel.models.saved.len()
                         {
                             panel.selected = index;
                             panel.notice.clear();
+                        }
+                    }
+                    Target::PaletteField(field) => {
+                        if let Some(panel) = &mut app.model_preferences {
+                            panel.focus_color(Some(field));
                         }
                     }
                     Target::ModelField(field, offset) => {
