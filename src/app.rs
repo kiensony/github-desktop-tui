@@ -48,6 +48,8 @@ pub enum DraftField {
 pub struct App {
     /// Preferred Changes sidebar width in terminal columns for this session.
     pub sidebar: Option<u16>,
+    /// Preferred height of the commit panel under Changes, including its borders.
+    pub commit_rows: Option<u16>,
     /// Preferred width of the old revision inside a side-by-side diff.
     pub old_width: Option<u16>,
     /// User configuration only. A worktree must never choose a provider URL.
@@ -238,6 +240,14 @@ impl App {
         }
         let default = ((u32::from(columns) * 35 + 50) / 100) as u16;
         Some(self.sidebar.unwrap_or(default).clamp(27, columns - 32))
+    }
+
+    /// Keep both draft fields and at least three file rows between the borders.
+    pub(crate) fn commit_height(&self, columns: u16, rows: u16) -> Option<u16> {
+        if columns < 27 || rows < 12 {
+            return None;
+        }
+        Some(self.commit_rows.unwrap_or(6).clamp(5, rows - 5))
     }
 
     /// A completed account, clipboard or settings action leaves the current

@@ -106,6 +106,7 @@ impl App {
         recent.insert(0, entry);
         *self = Self {
             sidebar: self.sidebar,
+            commit_rows: self.commit_rows,
             old_width: self.old_width,
             diff_style: self.diff_style,
             models_file: std::mem::take(&mut self.models_file),

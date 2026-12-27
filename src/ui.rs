@@ -956,9 +956,9 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
         })
     };
     if wide || !app.focus_patch {
-        let left = if left.height >= 12 && left.width >= 27 {
+        let left = if let Some(rows) = app.commit_height(left.width, left.height) {
             let [files, commit] =
-                Layout::vertical([Constraint::Min(0), Constraint::Length(6)]).areas(left);
+                Layout::vertical([Constraint::Min(0), Constraint::Length(rows)]).areas(left);
             commit_panel(frame, commit, app, &branch, mouse);
             files
         } else {
@@ -2052,6 +2052,33 @@ fn changes_sidebar_keeps_commit_actions_and_existing_draft_visible() {
         text.contains("Full files") && text.contains("Summarize receipts") && text.contains("[x]")
     );
     assert!(text.contains("More detail") && !text.contains("Last line"));
+}
+
+#[cfg(test)]
+#[test]
+fn commit_height_preserves_space_for_files_and_recovers_after_a_short_window() {
+    let mut app = App::default();
+    app.status =
+        Some(crate::git::status::parse_status(b"# branch.head main\0# branch.oid abc\0").unwrap());
+    let draw = |a: &App, w, h| {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, a)).unwrap();
+        (0..h).find(|&y| {
+            let row: String = (0..w)
+                .map(|x| t.backend().buffer()[(x, y)].symbol())
+                .collect();
+            row.contains("Commit to main")
+        })
+    };
+    assert_eq!(draw(&app, 110, 24), Some(17));
+    app.commit_rows = Some(11);
+    assert_eq!(draw(&app, 110, 24), Some(12));
+    assert_eq!(draw(&app, 34, 16), Some(8));
+    assert_eq!(draw(&app, 34, 15), None);
+    assert_eq!(draw(&app, 26, 24), None);
+    assert_eq!(draw(&app, 34, 24), Some(12));
+    app.commit_rows = Some(0);
+    assert_eq!(draw(&app, 110, 24), Some(18));
 }
 
 #[cfg(test)]

@@ -695,9 +695,11 @@ fn switching_worktrees_keeps_the_window_split_and_resets_file_scroll() {
     let mut app = github_desktop_tui::app::App::default();
     app.open_repository(first.path()).unwrap();
     app.sidebar = Some(57);
+    app.commit_rows = Some(10);
     app.file_top = 4;
     app.open_repository(second.path()).unwrap();
     assert_eq!(app.sidebar_width(128), Some(57));
+    assert_eq!(app.commit_rows, Some(10));
     assert_eq!(app.file_top, 0);
     app.sidebar = Some(41);
     app.open_repository(first.path()).unwrap();
