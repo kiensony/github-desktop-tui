@@ -17,7 +17,7 @@ pub struct Mouse {
 pub(crate) struct DividerDrag {
     pub kind: Divider,
     pub bounds: Rect,
-    /// Distance from the grabbed border cell to the start of the right pane.
+    /// Distance from the grabbed cell to the right or lower border.
     offset: u16,
 }
 
@@ -144,7 +144,11 @@ impl Mouse {
                         self.drag = Some(DividerDrag {
                             kind,
                             bounds,
-                            offset: area.right() - 1 - pos.x,
+                            offset: if kind == Divider::Commit {
+                                area.bottom() - 1 - pos.y
+                            } else {
+                                area.right() - 1 - pos.x
+                            },
                         });
                         app.notice.clear();
                     }
@@ -277,23 +281,36 @@ impl Mouse {
                 return Self::wheel(app, event, hit);
             }
             Drag(MouseButton::Left) | Up(MouseButton::Left) => {
-                return self.resize(app, pos.x, matches!(event.kind, Up(_)));
+                return self.resize(app, pos, matches!(event.kind, Up(_)));
             }
             _ => {}
         }
         Response::Ignore
     }
 
-    fn resize(&mut self, app: &mut App, column: u16, released: bool) -> Response {
+    fn resize(&mut self, app: &mut App, pos: Position, released: bool) -> Response {
         let Some(drag) = self.drag else {
             return Response::Ignore;
         };
         let columns = drag.bounds.width;
-        let desired = column
+        let desired = pos
+            .x
             .saturating_sub(drag.bounds.x)
             .saturating_add(drag.offset);
         let changed = match drag.kind {
-            Divider::Commit => false,
+            Divider::Commit => {
+                let rows = drag.bounds.height;
+                let desired = drag
+                    .bounds
+                    .bottom()
+                    .saturating_sub(pos.y.saturating_add(drag.offset));
+                let before = app.commit_height(columns, rows);
+                if before != Some(desired) {
+                    app.commit_rows = Some(desired);
+                    app.commit_rows = app.commit_height(columns, rows);
+                }
+                before != app.commit_height(columns, rows)
+            }
             Divider::Files => {
                 let before = app.sidebar_width(columns);
                 if before != Some(desired) {
@@ -535,6 +552,54 @@ mod tests {
             .as_ref()
             .unwrap();
         assert_eq!((form.field, form.caret), (2, 0));
+    }
+
+    #[test]
+    fn commit_drag_tracks_the_grabbed_row_and_clamps_both_ends() {
+        for row in [16, 17] {
+            let mut app = App::default();
+            let mut mouse = Mouse::default();
+            mouse.regions.push((
+                Rect::new(0, 16, 39, 2),
+                Target::Divider(Divider::Commit, Rect::new(0, 3, 39, 20)),
+            ));
+            let mut send = |app: &mut App, kind, column, row| {
+                mouse.event(
+                    app,
+                    MouseEvent {
+                        kind,
+                        column,
+                        row,
+                        modifiers: KeyModifiers::NONE,
+                    },
+                )
+            };
+            let left = MouseButton::Left;
+            assert!(matches!(
+                send(&mut app, Down(left), 35, row),
+                Response::Redraw
+            ));
+            assert!(matches!(
+                send(&mut app, Drag(left), 1, row),
+                Response::Ignore
+            ));
+            assert_eq!(app.commit_rows, None);
+            assert!(matches!(
+                send(&mut app, Drag(left), 60, row - 3),
+                Response::Redraw
+            ));
+            assert_eq!(app.commit_rows, Some(9));
+            send(&mut app, Drag(left), 10, 0);
+            assert_eq!(app.commit_rows, Some(15));
+            assert!(matches!(
+                send(&mut app, Drag(left), 10, 0),
+                Response::Ignore
+            ));
+            send(&mut app, Up(left), 10, 23);
+            assert_eq!(app.commit_rows, Some(5));
+            assert!(mouse.drag.is_none());
+            assert_eq!((app.sidebar, app.old_width), (None, None));
+        }
     }
 
     #[test]
