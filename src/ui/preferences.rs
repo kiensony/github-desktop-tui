@@ -116,18 +116,7 @@ pub(super) fn render_preferences(
             (None, _) => "Esc  e Edit  Enter Save",
         };
         navigation_footer(frame, footer, mouse, hints);
-        let [fields, message] = Layout::vertical([
-            Constraint::Min(1),
-            Constraint::Length(u16::from(inner.height > 1)),
-        ])
-        .areas(inner);
-        palette::render_fields(frame, fields, editor, app.plain, mouse);
-        let tip = if panel.notice.is_empty() {
-            "Enter #RRGGBB to edit Custom"
-        } else {
-            &panel.notice
-        };
-        frame.render_widget(Line::from(tip).fg(ACCENT), message);
+        palette::render_palette(frame, inner, app, editor, &panel.notice, mouse);
         return;
     }
     if let Some(form) = &panel.form {

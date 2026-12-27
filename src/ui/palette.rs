@@ -1,7 +1,191 @@
 use super::*;
-use crate::app::palette::{COLOR_LABELS, PaletteEditor};
+use crate::app::palette::{COLOR_LABELS, PALETTES, PaletteEditor};
 
-pub(super) fn render_fields(
+#[test]
+fn palette_choices_distinguish_saved_and_preview_and_fit_a_compact_window() {
+    use crate::app::{ModelPreferences, palette::Palette};
+    use crossterm::event::KeyCode;
+    let mut app = App::default();
+    let mut editor = PaletteEditor::default();
+    editor.draft.selected = Palette::Paper;
+    app.model_preferences = Some(ModelPreferences {
+        palette: Some(editor),
+        ..Default::default()
+    });
+    let mut mouse = Mouse::default();
+    for (width, height) in [
+        (110, 24),
+        (76, 16),
+        (46, 11),
+        (34, 10),
+        (28, 8),
+        (12, 5),
+        (2, 2),
+    ] {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+        let screen = format!("{}", t.backend());
+        if width >= 28 {
+            for (i, (_, name)) in PALETTES.iter().enumerate() {
+                assert!(screen.contains(name), "Missing {name} at {width}x{height}");
+                let target = Target::Key(KeyCode::Char((b'1' + i as u8) as char));
+                let (area, _) = mouse.regions.iter().find(|(_, t)| *t == target).unwrap();
+                let row = (area.x..area.right())
+                    .map(|x| t.backend().buffer()[(x, area.y)].symbol())
+                    .collect::<String>();
+                assert!(row.contains(name));
+                assert_eq!(row.contains("Saved"), *name == "Slate");
+                assert_eq!(row.contains('›'), *name == "Paper");
+            }
+            assert!(screen.contains("Enter Save") && screen.contains("e Edit"));
+            assert!(
+                mouse
+                    .regions
+                    .iter()
+                    .any(|(_, t)| *t == Target::Key(KeyCode::Enter))
+            );
+        }
+        if width >= 76 {
+            for label in ["#F8FAFC", "Preview", "Accent", "Hover", "Border"] {
+                assert!(screen.contains(label), "Missing {label}");
+            }
+            assert!(
+                mouse
+                    .regions
+                    .iter()
+                    .any(|(_, t)| *t == Target::PaletteField(4))
+            );
+        }
+    }
+    app.plain = true;
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(34, 10)).unwrap();
+    t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+    let text = format!("{}", t.backend());
+    assert!(text.contains("Plain mode") && !text.contains('█'));
+}
+
+pub(super) fn render_palette(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    editor: &PaletteEditor,
+    notice: &str,
+    mouse: &mut Mouse,
+) {
+    use crate::app::palette::PaletteSettings;
+    use crossterm::event::KeyCode;
+    if area.is_empty() {
+        return;
+    }
+    let preview = editor.preview().unwrap_or(editor.draft);
+    let editing = editor.field.is_some();
+    let split = area.width >= 58 && area.height >= 9;
+    let inset = (area.width.saturating_sub(86) / 2).max(u16::from(area.width >= 30));
+    let inner = area.inner(Margin::new(inset, u16::from(area.height >= 20)));
+    let heading = match inner.height {
+        11.. => 2,
+        10 => 1,
+        _ => 0,
+    };
+    let note_rows = if !notice.is_empty() && notice.len() > usize::from(inner.width) {
+        2.min(inner.height.saturating_sub(1))
+    } else {
+        u16::from(inner.height >= 6 || (inner.height >= 2 && (editing || !notice.is_empty())))
+    };
+    let [content, note] =
+        Layout::vertical([Constraint::Min(1), Constraint::Length(note_rows)]).areas(inner);
+    let (list, fields) = if split {
+        let [left, _, right] = Layout::horizontal([
+            Constraint::Length((inner.width - 4) / 2),
+            Constraint::Length(4),
+            Constraint::Min(0),
+        ])
+        .areas(content);
+        (left, right)
+    } else if editing {
+        (Rect::default(), content)
+    } else {
+        (content, Rect::default())
+    };
+    if !fields.is_empty() {
+        let [title, rows] =
+            Layout::vertical([Constraint::Length(heading), Constraint::Min(1)]).areas(fields);
+        let caption = if editing {
+            "Edit Custom   •   #RRGGBB"
+        } else {
+            "Colors   •   e Edit as Custom"
+        };
+        frame.render_widget(Line::from(caption).fg(ACCENT).bold(), title);
+        render_fields(frame, rows, editor, app.plain, mouse);
+    }
+    if !list.is_empty() {
+        let [title, rows] =
+            Layout::vertical([Constraint::Length(heading), Constraint::Min(1)]).areas(list);
+        frame.render_widget(Line::from("Palettes").fg(ACCENT).bold(), title);
+        let index = PALETTES
+            .iter()
+            .position(|&(p, _)| p == preview.selected)
+            .unwrap_or_default();
+        let first = index.saturating_sub(usize::from(rows.height.saturating_sub(1)));
+        let step = if rows.height >= 12 { 2 } else { 1 };
+        let visible = (rows.y..rows.bottom()).step_by(step);
+        for ((i, &(selected, name)), y) in PALETTES.iter().enumerate().skip(first).zip(visible) {
+            let active = i == index;
+            let marker = if active { "›" } else { " " };
+            let label = format!("{marker} {}  {name:<6}", i + 1);
+            let row = Rect {
+                y,
+                height: 1,
+                ..rows
+            };
+            let style = if active {
+                SELECTED
+            } else if editing {
+                SURFACE.fg(MUTED)
+            } else {
+                SURFACE
+            };
+            frame.render_widget(Paragraph::new(label).style(style), row);
+            if row.width >= 26 && !app.plain {
+                let colors = PaletteSettings {
+                    selected,
+                    ..preview
+                }
+                .swatches();
+                let x = row.x + 12;
+                for (n, role) in [4, 5, 6, 7].into_iter().enumerate() {
+                    let chip = Rect::new(x + n as u16 * 2, row.y, 2, 1);
+                    frame.render_widget("██".fg(Color::from(colors[role])), chip);
+                }
+            }
+            if app.palette.selected == selected && row.width >= 17 {
+                let badge = Rect::new(row.right() - 5, y, 5, 1);
+                frame.render_widget("Saved".bold(), badge);
+            }
+            if !editing {
+                let key = KeyCode::Char((b'1' + i as u8) as char);
+                mouse.regions.push((row, Target::Key(key)));
+            }
+        }
+    }
+    let message = if !notice.is_empty() {
+        notice
+    } else if app.plain {
+        "Plain mode • colors hidden"
+    } else if editing {
+        "Type or paste #RRGGBB"
+    } else if preview != app.palette {
+        "Preview • Enter to save"
+    } else {
+        "Applies to all repositories"
+    };
+    frame.render_widget(
+        Paragraph::new(message).fg(ACCENT).wrap(Wrap { trim: true }),
+        note,
+    );
+}
+
+fn render_fields(
     frame: &mut Frame,
     area: Rect,
     editor: &PaletteEditor,
