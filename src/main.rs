@@ -1,6 +1,6 @@
 use crossterm::event::{self, Event, KeyEventKind};
 use github_desktop_tui::{
-    app::{Action, App, CloneDialog, Request},
+    app::{Action, App, CloneDialog, Request, palette::PaletteSettings},
     git::{diff::patch, inspect},
     input::{
         Intent, Workflow, capture, key,
@@ -159,6 +159,12 @@ fn main() -> Result<(), String> {
             None
         }
     };
+    let palette_file = app.models_file.with_file_name("palette.json");
+    match PaletteSettings::load(&palette_file) {
+        Ok(palette) => app.palette = palette,
+        Err(message) if app.notice.is_empty() => app.notice = message,
+        Err(_) => {}
+    }
     let (tx, rx) = mpsc::channel::<Request>();
     let (done, results) = mpsc::channel();
     thread::spawn(move || {

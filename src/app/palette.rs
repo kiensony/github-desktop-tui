@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -40,6 +41,39 @@ pub const PALETTES: [(Palette, &str); 5] = [
 ];
 
 impl PaletteSettings {
+    /// Missing preferences select Slate. Never follow a link or copy file contents into an error.
+    pub fn load(path: &Path) -> Result<Self, String> {
+        use rustix::fs::OFlags;
+        use std::{
+            fs::OpenOptions,
+            io::{ErrorKind, Read},
+            os::unix::fs::OpenOptionsExt,
+        };
+        const READ: &str = "Cannot read palette.json. Check its type and permissions.";
+        const INVALID: &str = "Invalid palette.json. Fix the file before saving colors.";
+        if !path.is_absolute() {
+            return Err("Set XDG_CONFIG_HOME or HOME to an absolute directory for colors.".into());
+        }
+        let file = match OpenOptions::new()
+            .read(true)
+            .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::default()),
+            Err(_) => return Err(READ.into()),
+        };
+        if !file.metadata().map_err(|_| READ)?.is_file() {
+            return Err(READ.into());
+        }
+        let mut bytes = Vec::new();
+        file.take(4097).read_to_end(&mut bytes).map_err(|_| READ)?;
+        if bytes.len() > 4096 {
+            return Err(INVALID.into());
+        }
+        serde_json::from_slice(&bytes).map_err(|_| INVALID.into())
+    }
+
     /// Colors follow COLOR_LABELS in the editor and the saved custom palette.
     pub fn swatches(self) -> Swatches {
         let colors: [u32; 8] = match self.selected {
@@ -61,5 +95,39 @@ impl PaletteSettings {
             let [_, r, g, b] = value.to_be_bytes();
             [r, g, b]
         })
+    }
+}
+
+#[test]
+fn palette_loading_is_bounded_and_does_not_follow_redirected_files() {
+    use std::{fs, os::unix::fs::symlink};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("palette.json");
+    assert_eq!(
+        PaletteSettings::load(&path).unwrap(),
+        PaletteSettings::default()
+    );
+    assert!(!path.exists());
+    assert!(PaletteSettings::load(Path::new("palette.json")).is_err());
+    assert!(PaletteSettings::load(dir.path()).is_err());
+    fs::write(&path, r#"{"selected":"paper"}"#).unwrap();
+    assert_eq!(
+        PaletteSettings::load(&path).unwrap().selected,
+        Palette::Paper
+    );
+    let link = dir.path().join("link");
+    symlink(&path, &link).unwrap();
+    assert!(PaletteSettings::load(&link).is_err());
+    for bad in [
+        r#"{"selected":"sensitive"}"#,
+        r#"{"selected":"custom","custom":[[255,1,2]]}"#,
+        &format!("{{}}{}", " ".repeat(4096)),
+    ] {
+        fs::write(&path, bad).unwrap();
+        assert!(
+            !PaletteSettings::load(&path)
+                .unwrap_err()
+                .contains("sensitive")
+        );
     }
 }

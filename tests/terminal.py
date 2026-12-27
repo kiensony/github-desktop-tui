@@ -118,6 +118,14 @@ with tempfile.TemporaryDirectory() as directory:
     # With no argument, even a launch inside Git starts at Welcome until
     # the user has opened a repository. Cancelling the picker saves nothing.
     history = Path(state.name) / "github-desktop-tui" / "repositories"
+    palette = Path(env["XDG_CONFIG_HOME"]) / "github-desktop-tui" / "palette.json"
+    palette.parent.mkdir(exist_ok=True)
+    palette.write_text('{"selected":"forest"}\n')
+    no_color = env.pop("NO_COLOR", None)
+    session([(b"", b"48;2;22;43;43")], args=())
+    if no_color is not None:
+        env["NO_COLOR"] = no_color
+    palette.unlink()
     session([(b"", b"Welcome to GitHub Desktop TUI"), (b"o", b"This folder"),
              (b"\x1b", b"Welcome"), (b"resize", b"Clone repository"),
              (b"p", b"AI models"), (b"\x1b", b"Welcome")], args=())
