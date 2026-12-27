@@ -109,6 +109,7 @@ impl App {
             commit_rows: self.commit_rows,
             old_width: self.old_width,
             diff_style: self.diff_style,
+            palette: self.palette,
             models_file: std::mem::take(&mut self.models_file),
             root,
             draft,

@@ -6,6 +6,7 @@ pub use history::{Entry as HistoryEntry, History, HistoryPane};
 mod image;
 mod models;
 pub use models::{ModelChange, ModelForm, ModelPreferences};
+pub mod palette;
 mod picker;
 pub use picker::{Location, Picker};
 mod session;
@@ -52,6 +53,7 @@ pub struct App {
     pub commit_rows: Option<u16>,
     /// Preferred width of the old revision inside a side-by-side diff.
     pub old_width: Option<u16>,
+    pub palette: palette::PaletteSettings,
     /// User configuration only. A worktree must never choose a provider URL.
     pub models_file: PathBuf,
     pub model_preferences: Option<ModelPreferences>,

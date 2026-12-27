@@ -689,6 +689,25 @@ fn linked_worktrees_block_dirty_removal_and_prune_missing_paths() {
     assert!(!review(&app, "worktrees").unwrap().body.contains("one dir"));
 }
 #[test]
+fn switching_repositories_preserves_palette_even_when_color_is_disabled() {
+    use github_desktop_tui::app::{App, palette::Palette};
+    let color = repo();
+    let plain = repo();
+    git(color.path(), &["config", "desktop.appearance", "color"]);
+    git(plain.path(), &["config", "desktop.appearance", "plain"]);
+    let mut app = App::default();
+    app.palette.selected = Palette::Forest;
+    app.palette.custom = Some([[12, 34, 56]; 8]);
+    let original = app.palette;
+    app.open_repository(plain.path()).unwrap();
+    assert!(app.plain);
+    assert_eq!(app.palette, original);
+    app.open_repository(color.path()).unwrap();
+    assert!(!app.plain);
+    assert_eq!(app.palette, original);
+}
+
+#[test]
 fn switching_worktrees_keeps_the_window_split_and_resets_file_scroll() {
     let first = repo();
     let second = repo();
