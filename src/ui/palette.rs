@@ -2,6 +2,43 @@ use super::*;
 use crate::app::palette::{COLOR_LABELS, PALETTES, PaletteEditor};
 
 #[test]
+fn hovering_a_palette_or_field_keeps_true_color_samples_visible() {
+    use crate::app::ModelPreferences;
+    use crossterm::event::KeyCode;
+    let mut app = App::default();
+    app.model_preferences = Some(ModelPreferences {
+        palette: Some(Default::default()),
+        ..Default::default()
+    });
+    let hover = Color::from(app.palette.swatches()[6]);
+    let mut mouse = Mouse::default();
+    let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
+    for target in [Target::Key(KeyCode::Char('2')), Target::PaletteField(4)] {
+        mouse.hover = None;
+        terminal
+            .draw(|f| render_with_mouse(f, &app, &mut mouse))
+            .unwrap();
+        let row = mouse.regions.iter().find(|(_, t)| *t == target).unwrap().0;
+        let cells = terminal.backend().buffer();
+        let samples: Vec<_> = (row.x..row.right())
+            .filter(|&x| cells[(x, row.y)].symbol() == "█")
+            .map(|x| (x, cells[(x, row.y)].fg))
+            .collect();
+        assert!(!samples.is_empty());
+        mouse.hover = Some(row);
+        terminal
+            .draw(|f| render_with_mouse(f, &app, &mut mouse))
+            .unwrap();
+        let cells = terminal.backend().buffer();
+        assert_eq!(cells[(row.x, row.y)].bg, hover);
+        for (x, fg) in samples {
+            assert_eq!(cells[(x, row.y)].fg, fg);
+            assert!(!cells[(x, row.y)].modifier.contains(Modifier::UNDERLINED));
+        }
+    }
+}
+
+#[test]
 fn palette_choices_distinguish_saved_and_preview_and_fit_a_compact_window() {
     use crate::app::{ModelPreferences, palette::Palette};
     use crossterm::event::KeyCode;

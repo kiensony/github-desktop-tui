@@ -466,6 +466,10 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         frame.render_widget(Paragraph::new(lines).style(base), inside);
     }
 
+    let editor = app
+        .model_preferences
+        .as_ref()
+        .and_then(|p| p.palette.as_ref());
     // Paint once, after the dropdown and its shortcuts have covered the content.
     if let Some(rect) = hover {
         let style = if mouse.regions.contains(&(rect, Target::Control('y'))) {
@@ -477,18 +481,20 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
             }
         } else if app.plain {
             Style::new().reversed()
+        } else if editor.is_some() {
+            // Keep the actual swatch colors when highlighting the entire row.
+            Style {
+                fg: None,
+                ..HOVERED
+            }
         } else {
             HOVERED
         };
         frame.buffer_mut().set_style(rect, style.not_underlined());
     }
-    let palette = app
-        .model_preferences
-        .as_ref()
-        .and_then(|panel| panel.palette.as_ref())
-        .map_or(app.palette, |editor| {
-            editor.preview().unwrap_or(editor.draft)
-        });
+    let palette = editor.map_or(app.palette, |editor| {
+        editor.preview().unwrap_or(editor.draft)
+    });
     theme::apply(frame.buffer_mut(), palette, app.plain);
 }
 
