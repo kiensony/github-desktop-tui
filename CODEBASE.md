@@ -30,6 +30,7 @@ feature coverage. [HANDOFF.md](HANDOFF.md) records verification limits.
 | [Picker](src/ui/picker.rs) and [clone view](src/ui/clone.rs) | Folder navigation, source choices, shared destination dialog and scrollable clone review |
 | [Accounts](src/ui/accounts.rs) and [model picker](src/ui/ai.rs) | Authentication and message-generation screens |
 | [src/ui.rs](src/ui.rs) | Ratatui layout, interactive regions, escaping, numbered and paired patches |
+| [Code colors](src/ui/code.rs) | Line-local syntax highlighting and horizontal clipping in Color mode |
 | [Theme](src/ui/theme.rs) | Shared panel frames, focus colors, hover highlights and shortcut bar styles |
 | [Welcome](src/ui/welcome.rs) and [Changes](src/ui/files.rs) | Recent paths, file rows, checkboxes and list scrolling |
 | [History](src/ui/history.rs) and [navigation](src/input/history.rs) | Commit selection, changed files and scrollable per-file diffs |
@@ -104,9 +105,10 @@ as raw paths. History and Changes share the numbered patch renderer and keep
 separate scroll positions.
 
 `App::diff_style` controls the session's Git diff or Color presentation
-independently of layout. Only changed text rows get a red or green
-background. The review view follows the same choice when wrapping a patch.
-Plain appearance keeps the signs and checkboxes.
+independently of layout. Color draws code on charcoal, green or red according
+to the hunk line. Syntax colors depend only on the source text. The renderer
+scans from the start of each displayed line so panning preserves colors
+inside strings and comments. Plain appearance keeps the signs and checkboxes.
 
 `render_with_mouse` records clickable rectangles as it draws each frame.
 The last matching rectangle wins. Menus and prompts block the controls

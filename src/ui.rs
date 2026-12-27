@@ -1,6 +1,7 @@
 mod accounts;
 mod ai;
 mod clone;
+mod code;
 mod editor;
 mod files;
 mod history;
@@ -166,7 +167,8 @@ fn patch_lines(
             (true, Some(_), Some(_)) => Some(CODE),
             _ => None,
         };
-        let text = if (a, b) != (None, None) {
+        let mut source = row.text.chars();
+        if (a, b) != (None, None) {
             let n = |x: Option<usize>| x.map(|i| i.to_string()).unwrap_or_default();
             let prefix = if split {
                 format!("{:>4} │ ", n(if old { a } else { b }))
@@ -180,48 +182,30 @@ fn patch_lines(
                     prefix.dark_gray()
                 });
             }
-            let sign = row.text.chars().next().unwrap_or(' ');
+            let sign = source.next().unwrap_or(' ');
             spans.push(sign.to_string().bold());
-            row.text
-                .chars()
-                .skip(1 + patch.horizontal.min(row.text.len()))
-                .take(width)
-                .collect::<String>()
+        }
+        if background.is_some() {
+            spans.extend(code::spans(
+                source.as_str(),
+                patch.horizontal,
+                width,
+                patch.tab_width,
+            ));
         } else {
-            row.text
-                .chars()
+            let text = source
                 .skip(patch.horizontal)
                 .take(width)
-                .collect()
-        };
-        let text = safe(&text.replace('\t', &" ".repeat(patch.tab_width.max(2))));
-        for word in text.split_inclusive(char::is_whitespace) {
-            let token = word.trim_end();
-            if matches!(
-                token,
-                "fn" | "let"
-                    | "mut"
-                    | "pub"
-                    | "struct"
-                    | "impl"
-                    | "use"
-                    | "if"
-                    | "else"
-                    | "enum"
-                    | "return"
-                    | "class"
-                    | "def"
-                    | "function"
-                    | "const"
-                    | "import"
-                    | "for"
-                    | "match"
-                    | "async"
-            ) {
-                spans.push(token.to_owned().bold().yellow());
-                spans.push(word[token.len()..].to_owned().into());
-            } else {
-                spans.push(word.to_owned().into())
+                .collect::<String>();
+            let text = safe(&text.replace('\t', &" ".repeat(patch.tab_width.max(2))));
+            for word in text.split_inclusive(char::is_whitespace) {
+                let token = word.trim_end();
+                if code::GIT_KEYWORDS.contains(&token) {
+                    spans.push(token.to_owned().bold().yellow());
+                    spans.push(word[token.len()..].to_owned().into());
+                } else {
+                    spans.push(word.to_owned().into())
+                }
             }
         }
         let mut line = Line::from(spans);
