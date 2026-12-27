@@ -3,6 +3,7 @@ use crate::ai::models::{Model, Models};
 
 #[derive(Default)]
 pub struct ModelPreferences {
+    pub palette: Option<super::palette::PaletteEditor>,
     pub models: Models,
     /// Row zero is Automatic, followed by the saved models in file order.
     pub selected: usize,

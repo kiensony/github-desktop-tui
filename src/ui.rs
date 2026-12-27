@@ -486,7 +486,14 @@ pub fn render_with_mouse(frame: &mut Frame, app: &App, mouse: &mut Mouse) {
         };
         frame.buffer_mut().set_style(rect, style.not_underlined());
     }
-    theme::apply(frame.buffer_mut(), app.palette, app.plain);
+    let palette = app
+        .model_preferences
+        .as_ref()
+        .and_then(|panel| panel.palette.as_ref())
+        .map_or(app.palette, |editor| {
+            editor.preview().unwrap_or(editor.draft)
+        });
+    theme::apply(frame.buffer_mut(), palette, app.plain);
 }
 
 #[cfg(test)]

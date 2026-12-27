@@ -40,6 +40,67 @@ pub const PALETTES: [(Palette, &str); 5] = [
     (Palette::Custom, "Custom"),
 ];
 
+#[derive(Default)]
+pub struct PaletteEditor {
+    pub draft: PaletteSettings,
+    pub field: Option<usize>,
+    pub hex: String,
+}
+
+impl PaletteEditor {
+    /// Preview a complete replacement immediately. Esc can still drop the input.
+    pub fn preview(&self) -> Result<PaletteSettings, &'static str> {
+        const INVALID: &str = "Enter six hex digits, e.g. #38BDF8.";
+        let Some(index) = self.field.filter(|_| !self.hex.is_empty()) else {
+            return Ok(self.draft);
+        };
+        if self.hex.len() != 6 || !self.hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(INVALID);
+        }
+        let [_, r, g, b] = u32::from_str_radix(&self.hex, 16)
+            .map_err(|_| INVALID)?
+            .to_be_bytes();
+        let mut colors = self.draft.swatches();
+        *colors.get_mut(index).ok_or("Choose a color to edit.")? = [r, g, b];
+        Ok(PaletteSettings {
+            selected: Palette::Custom,
+            custom: Some(colors),
+        })
+    }
+}
+
+#[test]
+fn previewing_a_hex_color_copies_the_preset_without_changing_the_draft() {
+    let mut editor = PaletteEditor {
+        draft: PaletteSettings {
+            selected: Palette::Dusk,
+            custom: Some([[8; 3]; 8]),
+        },
+        ..Default::default()
+    };
+    let before = editor.draft;
+    for i in 0..COLOR_LABELS.len() {
+        editor.field = Some(i);
+        editor.hex.clear();
+        assert_eq!(editor.preview().unwrap(), before);
+        editor.hex = "0aFc09".into();
+        let preview = editor.preview().unwrap();
+        let mut copy = before.swatches();
+        copy[i] = [10, 252, 9];
+        assert_eq!(preview.selected, Palette::Custom);
+        assert_eq!(preview.custom, Some(copy));
+        assert_eq!(editor.draft, before);
+    }
+    for bad in ["FA", "GGGGGG", "00112233", "f€ff", "12 345", "+FFFFF"] {
+        editor.hex = bad.into();
+        assert!(editor.preview().is_err());
+        assert_eq!(editor.draft, before);
+    }
+    editor.hex = "FFFFFF".into();
+    editor.field = Some(99);
+    assert!(editor.preview().is_err());
+}
+
 impl PaletteSettings {
     /// Missing preferences select Slate. Never follow a link or copy file contents into an error.
     pub fn load(path: &Path) -> Result<Self, String> {
