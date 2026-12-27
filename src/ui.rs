@@ -867,7 +867,7 @@ fn render_content(frame: &mut Frame, area: Rect, app: &App, mouse: &mut Mouse) {
     } else if let Some(plan) = &app.review {
         if plan.steps.is_empty() {
             if plan.title == "settings" {
-                "Esc back  p AI models  j/k scroll"
+                "Esc back  p Preferences  j/k scroll"
             } else if plan.title.split_whitespace().next() == Some("repos") {
                 "Esc back  j/k select top  Enter open repository"
             } else {

@@ -1,6 +1,33 @@
 use super::*;
 use crossterm::event::KeyCode::Char;
 
+#[test]
+fn welcome_uses_the_saved_palette_and_describes_both_preferences_tabs() {
+    use crate::app::palette::Palette;
+    let mut app = App::default();
+    app.palette.selected = Palette::Paper;
+    let [surface, bar, _, muted, accent, selection, _, _] = app.palette.swatches().map(Color::from);
+    let mut mouse = Mouse::default();
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
+    t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+    let screen = format!("{}", t.backend());
+    assert!(screen.contains("color palette") && screen.contains("AI models"));
+    let cells = t.backend().buffer();
+    assert_eq!(cells[(0, 1)].bg, surface);
+    for (key, bg) in [('p', bar), ('o', selection)] {
+        let (row, _) = mouse
+            .regions
+            .iter()
+            .find(|(r, t)| r.height == 2 && *t == Target::Key(Char(key)))
+            .unwrap();
+        assert_eq!(cells[(row.x, row.y)].bg, bg);
+        assert_eq!(cells[(row.x + 5, row.y + 1)].fg, muted);
+        if key == 'p' {
+            assert_eq!(cells[(row.x + 1, row.y)].fg, accent);
+        }
+    }
+}
+
 fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
     let detailed = panel.width >= 48 && panel.height >= 17;
     let framed = panel.width >= 32 && panel.height >= 8;
@@ -57,7 +84,7 @@ fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
             'p',
             "Preferences",
             "Preferences",
-            "Choose AI models for commit messages",
+            "Set the color palette and AI models",
         ),
     ];
     let mut y = body.y;
@@ -66,24 +93,19 @@ fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
             break;
         }
         let row = Rect::new(body.x, y, body.width, if detailed { 2 } else { 1 });
-        let color = if key == 'o' {
-            Color::Green
-        } else {
-            Color::Cyan
-        };
         let label = if body.width >= 21 { label } else { short };
         let mut line = Line::from(vec![
-            format!(" {key} ").black().bg(color).bold(),
+            Span::styled(format!(" {key} "), control(key == 'o').bold()),
             format!("  {label}").bold(),
         ]);
         if key == 'o' && body.width >= 28 {
             let space = usize::from(body.width) - line.width();
-            line.push_span(format!("{:>space$}", "Ctrl-O").cyan());
+            line.push_span(format!("{:>space$}", "Ctrl-O").fg(ACCENT));
         }
         frame.render_widget(line, row);
         if detailed {
             frame.render_widget(
-                Line::from(format!("     {detail}")).gray(),
+                Line::from(format!("     {detail}")).fg(MUTED),
                 Rect::new(body.x, y + 1, body.width, 1),
             );
         }
@@ -94,7 +116,7 @@ fn render_start_options(frame: &mut Frame, panel: Rect, mouse: &mut Mouse) {
         frame.render_widget(
             Line::from("Work locally without signing in.")
                 .centered()
-                .cyan(),
+                .fg(ACCENT),
             Rect::new(body.x, y, body.width, 1),
         );
     }
@@ -104,16 +126,17 @@ pub(super) fn render_welcome(frame: &mut Frame, panel: Rect, app: &App, mouse: &
     if panel.is_empty() {
         return;
     }
+    frame.buffer_mut().set_style(panel, SURFACE);
     if app.help {
         let help = Paragraph::new(vec![
-            "Open a repository".bold().cyan().into(),
+            "Open a repository".bold().fg(ACCENT).into(),
             "Press o or Ctrl-O to browse.".into(),
             "Type or paste a folder path.".into(),
             "Arrows browse. Enter opens.".into(),
             Line::default(),
             "l opens the clone options.".into(),
             "A opens GitHub accounts.".into(),
-            "p opens Preferences.".into(),
+            "p opens Preferences. Tab for colors.".into(),
         ])
         .centered()
         .wrap(Wrap { trim: true });
@@ -130,7 +153,7 @@ pub(super) fn render_welcome(frame: &mut Frame, panel: Rect, app: &App, mouse: &
     };
     let mut lines = vec![(message, None)];
     if !app.recent.is_empty() {
-        lines.push(("Recent repositories".cyan().into(), None));
+        lines.push(("Recent repositories".fg(ACCENT).into(), None));
         for (i, repo) in app.recent.iter().take(5).enumerate() {
             lines.push((
                 Line::from(safe(&repo.path.to_string_lossy())),
