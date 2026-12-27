@@ -1,6 +1,100 @@
 use super::*;
 use crate::app::{ModelForm, ModelPreferences};
 
+#[test]
+fn preferences_tabs_keep_the_switch_visible_and_clickable_without_covering_model_actions() {
+    use crossterm::event::KeyCode;
+    let mut app = App::default();
+    app.model_preferences = Some(Default::default());
+    let mut mouse = Mouse::default();
+    for (width, height) in [(110, 24), (46, 12), (34, 10), (28, 7)] {
+        let mut t = Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        for colors in [false, true] {
+            app.model_preferences.as_mut().unwrap().palette = colors.then(Default::default);
+            t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+            let text = format!("{}", t.backend());
+            let title = if width >= 32 {
+                "Color palette"
+            } else {
+                "Colors"
+            };
+            assert!(text.contains(title) && text.contains("AI models"), "{text}");
+            if width >= 46 {
+                assert!(text.contains("Preferences"));
+            }
+            let (tab, _) = mouse
+                .regions
+                .iter()
+                .find(|(_, target)| *target == Target::Key(KeyCode::Tab))
+                .unwrap();
+            let row = u16::from(height >= 10);
+            assert_eq!(tab.y, row);
+            let cells = t.backend().buffer();
+            let switch = (tab.x..tab.right())
+                .map(|x| cells[(x, row)].symbol())
+                .collect::<String>();
+            assert_eq!(
+                switch.trim(),
+                format!("Tab {}", if colors { "AI models" } else { title })
+            );
+        }
+    }
+    let panel = app.model_preferences.as_mut().unwrap();
+    panel.palette = None;
+    panel.removing = true;
+    let mut t = Terminal::new(ratatui::backend::TestBackend::new(90, 20)).unwrap();
+    t.draw(|f| render_with_mouse(f, &app, &mut mouse)).unwrap();
+    assert!(
+        !mouse
+            .regions
+            .iter()
+            .any(|(_, target)| *target == Target::Key(KeyCode::Tab))
+    );
+}
+
+fn preferences_panel(
+    area: Rect,
+    panel: &ModelPreferences,
+    mouse: &mut Mouse,
+) -> ratatui::widgets::Block<'static> {
+    use crossterm::event::KeyCode;
+    let palette = if area.width >= 32 {
+        "Color palette"
+    } else {
+        "Colors"
+    };
+    let (current, other) = if panel.palette.is_some() {
+        (palette, "AI models")
+    } else {
+        ("AI models", palette)
+    };
+    let title = if area.width >= 46 {
+        format!(" Preferences • {current} ")
+    } else {
+        format!(" {current} ")
+    };
+    let can_switch = !panel.removing
+        && panel
+            .palette
+            .as_ref()
+            .is_none_or(|editor| editor.field.is_none());
+    let switch = Line::from(vec![
+        " Tab ".fg(ACCENT).bold(),
+        format!("{other} ").fg(TEXT),
+    ])
+    .style(BAR);
+    let fits = title.chars().count() + switch.width() + 2 <= usize::from(area.width);
+    let block = theme::panel(true).style(SURFACE).title(title);
+    if can_switch && fits && area.height > 0 {
+        let width = switch.width() as u16;
+        let tab = Rect::new(area.right() - 1 - width, area.y, width, 1);
+        mouse.regions.push((tab, Target::Key(KeyCode::Tab)));
+        block.title(switch.right_aligned())
+    } else {
+        block
+    }
+}
+
 pub(super) fn render_preferences(
     frame: &mut Frame,
     area: Rect,
@@ -22,9 +116,7 @@ pub(super) fn render_preferences(
         Constraint::Length(1),
     ])
     .areas(area);
-    let block = theme::panel(true)
-        .style(SURFACE)
-        .title(" Preferences • AI models ");
+    let block = preferences_panel(body, panel, mouse);
     let inner = block
         .inner(body)
         .inner(Margin::new(u16::from(area.width >= 40), 0));
